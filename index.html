@@ -35,6 +35,18 @@
       <button id="runHistoryBtn" class="app-tab top-nav-run-history-btn" type="button" disabled>Run History</button>
     </div>
   </header>
+  <div class="record-tools">
+    <form id="syncClock">
+      <strong>Official clock</strong>
+      <button type="button" id="minusSecond">−1 s</button>
+      <button type="button" id="plusSecond">+1 s</button>
+      <details><summary>Sync</summary>
+        <label>Adjust by seconds (+ or −) <input type="number" step="1" required id="syncSeconds"></label>
+        <button type="submit" formnovalidate>Apply</button>
+      </details>
+    </form>
+    <button id="timingNote" type="button" hidden title="Dismiss notice"></button>
+  </div>
 
   <section id="breakOverlay" class="break-overlay" aria-live="polite" hidden>
     <div class="break-overlay-card">
@@ -305,6 +317,7 @@
               <button class="day-config-section-toggle section-icon-btn" type="button" aria-expanded="true" aria-label="Collapse Session Details section">−</button>
             </div>
           </header>
+
           <div class="panel-section-content">
             <div class="form-grid">
               <label for="sessionDate">Session Date</label>
@@ -329,6 +342,7 @@
               <button class="day-config-section-toggle section-icon-btn" type="button" aria-expanded="true" aria-label="Collapse Run Setup section">−</button>
             </div>
           </header>
+
           <div class="panel-section-content">
             <div class="form-grid">
               <label for="runType">Time System</label>
@@ -380,6 +394,7 @@
                 <button class="perf-section-toggle section-icon-btn" type="button" aria-expanded="true" aria-label="Collapse Sheep Count section">−</button>
               </div>
             </header>
+
             <div class="perf-section-content panel-section-content">
               <div class="perf-metric-row panel-metric-row">
                 <span class="perf-metric-label panel-metric-label">Total Sheep Shorn</span>
@@ -413,6 +428,7 @@
                 <button class="perf-section-toggle section-icon-btn" type="button" aria-expanded="true" aria-label="Collapse Averages section">−</button>
               </div>
             </header>
+
             <div class="perf-section-content panel-section-content">
               <div class="perf-metric-row panel-metric-row">
                 <span class="perf-metric-label panel-metric-label">Average catch time</span>
@@ -457,6 +473,7 @@
                 <button class="perf-section-toggle section-icon-btn" type="button" aria-expanded="true" aria-label="Collapse Latest and Extremes section">−</button>
               </div>
             </header>
+
             <div class="perf-section-content panel-section-content">
               <div class="perf-metric-row panel-metric-row">
                 <span id="lastCatchTimeLabel" class="perf-metric-label panel-metric-label">Last catch time:</span>
@@ -948,6 +965,7 @@
           <header class="panel-section-header">
             <h3 id="reviews-content-title" class="panel-section-title">Review Feed</h3>
           </header>
+
           <div class="panel-section-content">
             <div id="reviewList" class="scroll-list">No quarter reviews yet.</div>
           </div>
@@ -969,6 +987,7 @@
           <header class="panel-section-header">
             <h3 id="run-review-content-title" class="panel-section-title">Run Summary</h3>
           </header>
+
           <div class="panel-section-content">
             <div id="runReviewText" class="status-box">Run review will be generated when you stop a run.</div>
           </div>
@@ -990,6 +1009,7 @@
           <header class="panel-section-header">
             <h3 id="trend-flags-content-title" class="panel-section-title">Flag Status</h3>
           </header>
+
           <div class="panel-section-content">
             <div id="trendFlags" class="status-box">Set a target to enable trend flags.</div>
           </div>

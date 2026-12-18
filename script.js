@@ -202,7 +202,7 @@ function buildManualMarker(type, customLabel = "") {
       type: MANUAL_MARKER_CUSTOM_TYPE,
       label: normalizedCustomLabel,
       customLabel: normalizedCustomLabel,
-      timestamp: Date.now()
+      timestamp: recordNow()
     };
   }
   if (!isValidManualMarkerType(type)) return null;
@@ -210,7 +210,7 @@ function buildManualMarker(type, customLabel = "") {
     type,
     label: MANUAL_MARKER_TYPES[type],
     customLabel: "",
-    timestamp: Date.now()
+    timestamp: recordNow()
   };
 }
 
@@ -232,7 +232,7 @@ function sanitizeManualMarker(manualMarker) {
       type: MANUAL_MARKER_CUSTOM_TYPE,
       label: customLabel,
       customLabel,
-      timestamp: Number.isFinite(timestamp) ? timestamp : Date.now()
+      timestamp: Number.isFinite(timestamp) ? timestamp : recordNow()
     };
   }
   if (!isValidManualMarkerType(manualMarker.type)) return null;
@@ -240,7 +240,7 @@ function sanitizeManualMarker(manualMarker) {
     type: manualMarker.type,
     label: MANUAL_MARKER_TYPES[manualMarker.type],
     customLabel: "",
-    timestamp: Number.isFinite(timestamp) ? timestamp : Date.now()
+    timestamp: Number.isFinite(timestamp) ? timestamp : recordNow()
   };
 }
 
@@ -349,7 +349,7 @@ function updateSheepStatusById(sheepId, status, metadata = {}) {
 function rejectSheepById(sheepId, options = {}) {
   const rejectedReason = normalizeSheepStatusReason(options.reason || options.rejectedReason);
   return updateSheepStatusById(sheepId, SHEEP_STATUS.REJECTED, {
-    rejectedAt: Date.now(),
+    rejectedAt: recordNow(),
     rejectedReason: rejectedReason || undefined
   });
 }
@@ -357,7 +357,7 @@ function rejectSheepById(sheepId, options = {}) {
 function restoreSheepById(sheepId, options = {}) {
   const restoreReason = normalizeSheepStatusReason(options.reason || options.restoreReason);
   return updateSheepStatusById(sheepId, SHEEP_STATUS.ACCEPTED, {
-    restoredAt: Date.now(),
+    restoredAt: recordNow(),
     restoreReason: restoreReason || undefined
   });
 }
@@ -413,7 +413,7 @@ function migrateLegacyRejectedSheepStatusesToAdjustment() {
     return 0;
   }
 
-  const migratedAt = Date.now();
+  const migratedAt = recordNow();
   setOfficialRejectedAdjustmentCount(getOfficialRejectedAdjustmentCount() + legacyRejectedCount);
   [appState.daySheep, appState.sheep].forEach((entries) => {
     if (!Array.isArray(entries)) return;
@@ -955,7 +955,7 @@ function createPenFillEventId() {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return crypto.randomUUID();
   }
-  return `pen-fill-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  return `pen-fill-${recordNow()}-${Math.random().toString(36).slice(2)}`;
 }
 
 function isManualCurrentPenCountCorrectionEvent(event) {
@@ -2255,8 +2255,8 @@ function createCurrentPenCountCorrectionEventDraft(options = {}) {
     : Number(getEffectiveElapsedSeconds());
   const wallClockTime = Object.prototype.hasOwnProperty.call(options, "wallClockTime")
     ? options.wallClockTime
-    : Date.now();
-  const createdAt = Date.now();
+    : recordNow();
+  const createdAt = recordNow();
   const sheepNumber = Number.isFinite(physicalSheepTakenFromPen) ? physicalSheepTakenFromPen : null;
 
   return {
@@ -2323,8 +2323,8 @@ function createPenFillEventDraft(options = {}) {
     : Number(getEffectiveElapsedSeconds());
   const wallClockTime = Object.prototype.hasOwnProperty.call(options, "wallClockTime")
     ? options.wallClockTime
-    : Date.now();
-  const createdAt = Date.now();
+    : recordNow();
+  const createdAt = recordNow();
   const sheepNumber = Number.isFinite(physicalSheepTakenFromPen)
     ? physicalSheepTakenFromPen
     : null;
@@ -2561,7 +2561,7 @@ function getSheepEntryWallClockTime(entry) {
   if (Number.isFinite(endTime) && endTime > 0) return endTime;
   const startTime = Number(entry?.startTime);
   if (Number.isFinite(startTime) && startTime > 0) return startTime;
-  return Date.now();
+  return recordNow();
 }
 
 function refreshAfterSheepLogPenFillEvent(message = "") {
@@ -2588,7 +2588,7 @@ function undoPenFillEventById(eventId, options = {}) {
     return fail("This linked event cannot be removed from the Sheep Log marker editor.");
   }
 
-  const now = Date.now();
+  const now = recordNow();
   event.undone = true;
   event.undoneAt = now;
   event.updatedAt = now;
@@ -2675,7 +2675,7 @@ function recordPenFillEventForSheepEntry(entry, options = {}) {
   }
 
   if (shouldOverrideAssumedFill) {
-    const now = Date.now();
+    const now = recordNow();
     assumedEvent.undone = true;
     assumedEvent.undoneAt = now;
     assumedEvent.overriddenAt = now;
@@ -3049,8 +3049,8 @@ function maybeRecordAssumedPenFillEvent(context = {}) {
     ? Math.max(currentEffectiveElapsedSeconds - (Number.isFinite(avgCycleSeconds) && avgCycleSeconds > 0 ? sheepPastFillPoint * avgCycleSeconds : 0), 0)
     : null;
   const wallClockTime = Number.isFinite(avgCycleSeconds) && avgCycleSeconds > 0
-    ? Date.now() - (sheepPastFillPoint * avgCycleSeconds * 1000)
-    : Date.now();
+    ? recordNow() - (sheepPastFillPoint * avgCycleSeconds * 1000)
+    : recordNow();
 
   const draft = createPenFillEventDraft({
     recordType,
@@ -3150,7 +3150,7 @@ function recordPenFillEvent(options = {}) {
   }
 
   if (shouldOverrideAssumedFill) {
-    const now = Date.now();
+    const now = recordNow();
     existingFillEvent.undone = true;
     existingFillEvent.undoneAt = now;
     existingFillEvent.overriddenAt = now;
@@ -3195,7 +3195,7 @@ async function undoLastPenFillEvent() {
     return { success: false, event: latestEvent, message: "—", error: "Undo cancelled." };
   }
 
-  const now = Date.now();
+  const now = recordNow();
   latestEvent.undone = true;
   latestEvent.undoneAt = now;
   latestEvent.updatedAt = now;
@@ -3240,7 +3240,7 @@ function adjustLatestPenFillEventAmount(correctedAmount) {
     return { success: false, event: latestEvent, message: validation.reason, error: validation.reason, validation };
   }
 
-  const now = Date.now();
+  const now = recordNow();
   latestEvent.undone = true;
   latestEvent.undoneAt = now;
   latestEvent.overriddenAt = now;
@@ -5859,7 +5859,7 @@ function sanitizeQualityRatingRecord(record) {
   const enteredAt = Number(record.enteredAt);
 
   return {
-    id: typeof record.id === "string" && record.id.trim() ? record.id.trim().slice(0, 80) : `quality-${enteredAt || Date.now()}`,
+    id: typeof record.id === "string" && record.id.trim() ? record.id.trim().slice(0, 80) : `quality-${enteredAt || recordNow()}`,
     qualityRating,
     periodNumber: sanitizeFiniteOrNull(record.periodNumber),
     blockStartElapsedSeconds: sanitizeFiniteOrNull(record.blockStartElapsedSeconds),
@@ -5870,7 +5870,7 @@ function sanitizeQualityRatingRecord(record) {
     officialWarning,
     warningReason,
     warningNotes,
-    enteredAt: Number.isFinite(enteredAt) ? enteredAt : Date.now()
+    enteredAt: Number.isFinite(enteredAt) ? enteredAt : recordNow()
   };
 }
 
@@ -5977,7 +5977,7 @@ function createQualityRatingRecordFromForm() {
   const editId = elements.qualityRatingEditId?.value || appState.qualityRatingEditId || "";
   return {
     record: {
-      id: editId || `quality-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      id: editId || `quality-${recordNow()}-${Math.random().toString(36).slice(2)}`,
       qualityRating,
       periodNumber,
       blockStartElapsedSeconds: bounds.start,
@@ -5989,8 +5989,8 @@ function createQualityRatingRecordFromForm() {
       warningReason,
       warningNotes,
       enteredAt: editId
-        ? (appState.qualityRatings.find((rating) => rating.id === editId)?.enteredAt || Date.now())
-        : Date.now()
+        ? (appState.qualityRatings.find((rating) => rating.id === editId)?.enteredAt || recordNow())
+        : recordNow()
     }
   };
 }
@@ -6279,6 +6279,73 @@ function formatCountdown(totalSeconds) {
   return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
 }
 
+// Keep the timestamp shape used by older saves. Only the initial origin is
+// epoch based. Never infer elapsed time from a change in Windows time.
+let recordOrigin = performance.timeOrigin;
+function recordNow() { return recordOrigin + performance.now(); }
+let pollGeneration = 0;
+let lastSample = null;
+let lastTick = performance.now();
+let lastWall = Date.now();
+let storageError = false;
+
+function timingNote(message) {
+  const entry = { run: appState.currentRunIndex + 1, clock: getCurrentDayClockSeconds(), message };
+  (appState.timingNotes ??= []).push(entry);
+  showTimingNote(message);
+}
+
+function showTimingNote(message) {
+  const note = document.getElementById("timingNote");
+  if (!note) return;
+  note.textContent = storageError ? "Autosave failed. Export your session now." : message;
+  note.hidden = !note.textContent;
+}
+
+function interruptObservation(reason) {
+  pollGeneration++;
+  lastSample = null;
+  if (!appState.runActive) return;
+  if (!appState.signalGap) timingNote(reason + " • Check tally. Incomplete cycle excluded.");
+  appState.signalGap = true;
+  appState.lastMotorState = null;
+  appState.currentMotorDisplay = "Unknown";
+  Object.assign(appState.currentCycle, { motorOn:false, shearStart:null, catchStart:null });
+  if (appState.pendingBreakAfterCurrentSheep) {
+    finishRunAndEnterBreak(appState.pendingBreakSource, appState.pendingBreakStartedAtMs);
+  }
+}
+
+function checkContinuity() {
+  const now = performance.now(), wall = Date.now();
+  const elapsed = now - lastTick;
+  const drift = wall - lastWall - elapsed;
+  lastTick = now;
+  lastWall = wall;
+  if (appState.paused || appState.dayComplete || !(appState.runActive || appState.breakActive)) return;
+  if (elapsed > 3000 && appState.runActive && !appState.simulationMode) interruptObservation("Monitoring interrupted");
+  if (Math.abs(drift) > 1500) timingNote("Device time changed or sleep detected • Check referee clock");
+}
+
+function correctClock(seconds) {
+  if (!Number.isInteger(seconds) || !seconds || appState.dayComplete ||
+      appState.pendingBreakAfterCurrentSheep || !(appState.runActive || appState.breakActive)) return;
+  const ms = seconds * 1000;
+  if (appState.runActive && getEffectiveElapsedSeconds() + seconds < 0) return;
+  if (appState.breakActive && recordNow() + ms < appState.breakStartedAtMs) return;
+  timingNote("Clock adjustment " + (seconds > 0 ? "+" : "") + seconds + " s");
+  // Shift schedule anchors together. Never move observed motor edges.
+  for (const key of ["runStartTime","dayClockStartRealMs","runEndTimeMs","officialRunEndTimeMs","breakStartedAtMs"]) {
+    if (Number.isFinite(appState[key])) appState[key] -= ms;
+  }
+  if (appState.paused) appState.dayClockPausedSecondsFromMidnight += seconds;
+  if (appState.runActive) appState.effectiveElapsedBeforePauseMs += ms;
+  updateDayClockDisplay();
+  updateLivePanel();
+  updateStatsPanel();
+  autosaveState();
+}
+
 function getDiscardedResetElapsedMs() {
   const discardedResetElapsedMs = Number(appState.discardedResetElapsedMs);
   return Number.isFinite(discardedResetElapsedMs) ? Math.max(discardedResetElapsedMs, 0) : 0;
@@ -6287,7 +6354,7 @@ function getDiscardedResetElapsedMs() {
 function getEffectiveElapsedSeconds() {
   let elapsedMs = Number(appState.effectiveElapsedBeforePauseMs) || 0;
   if (appState.runActive && !appState.paused && appState.effectiveResumeRealMs !== null) {
-    elapsedMs += Math.max(Date.now() - appState.effectiveResumeRealMs, 0);
+    elapsedMs += Math.max(recordNow() - appState.effectiveResumeRealMs, 0);
   }
   return Math.max(elapsedMs - getDiscardedResetElapsedMs(), 0) / 1000;
 }
@@ -6296,7 +6363,7 @@ function getCurrentAppTimelineMs() {
   if (Number.isFinite(appState.runStartTime)) {
     return appState.runStartTime + (getEffectiveElapsedSeconds() * 1000);
   }
-  return Date.now();
+  return recordNow();
 }
 
 function formatElapsedMMSS(seconds) {
@@ -6335,15 +6402,12 @@ function formatSecondsFromMidnightClockAmPm(secondsFromMidnight) {
 }
 
 function formatClock(ms) {
+  if (!Number.isFinite(ms)) return "—";
   if (Number.isFinite(appState.runStartTime) && Number.isFinite(appState.dayClockStartSecondsFromMidnight)) {
     const elapsedSecondsFromRunStart = (ms - appState.runStartTime) / 1000;
     return formatSecondsFromMidnightClock(appState.dayClockStartSecondsFromMidnight + elapsedSecondsFromRunStart);
   }
-  const date = new Date(ms);
-  const hours = String(date.getHours()).padStart(2, "0");
-  const minutes = String(date.getMinutes()).padStart(2, "0");
-  const seconds = String(date.getSeconds()).padStart(2, "0");
-  return `${hours}:${minutes}:${seconds}`;
+  return "—";
 }
 
 function getFiniteClockNumber(value) {
@@ -6363,7 +6427,7 @@ function getDayClockSecondsFromEffectiveElapsed(effectiveElapsedSeconds) {
 }
 
 function getDayClockSecondsForTimestamp(timestampMs) {
-  const timestamp = Number(timestampMs);
+  const timestamp = getFiniteClockNumber(timestampMs);
   const runStartTime = Number(appState.runStartTime);
   const dayClockStartSeconds = getFiniteClockNumber(appState.dayClockStartSecondsFromMidnight);
   if (!Number.isFinite(timestamp) || !Number.isFinite(runStartTime) || !Number.isFinite(dayClockStartSeconds)) return null;
@@ -6843,7 +6907,7 @@ function getBreakInfoForCompletedRun(runIndex = appState.currentRunIndex) {
   return { label: "Official Break", durationSeconds: null };
 }
 
-function getBreakDisplayDetails(now = Date.now()) {
+function getBreakDisplayDetails(now = recordNow()) {
   if (!isPreparedForNextRunBreak()) {
     return {
       status: "—",
@@ -6979,7 +7043,7 @@ function getCurrentDayClockSeconds() {
   if (appState.dayClockStartRealMs === null) {
     return null;
   }
-  const elapsedSeconds = (Date.now() - appState.dayClockStartRealMs) / 1000;
+  const elapsedSeconds = (recordNow() - appState.dayClockStartRealMs) / 1000;
   return appState.dayClockStartSecondsFromMidnight + elapsedSeconds;
 }
 
@@ -6989,13 +7053,17 @@ function updateDayClockDisplay() {
   }
   const dayClockSeconds = getCurrentDayClockSeconds();
   if (!Number.isFinite(dayClockSeconds)) {
-    setText(elements.dayClock, "12:00:00 AM");
+    setText(elements.dayClock, "—");
     return;
   }
   setText(elements.dayClock, formatSecondsFromMidnightClockAmPm(dayClockSeconds));
 }
 
 function resetRunState() {
+  pollGeneration++;
+  appState.timingNotes = [];
+  appState.signalGap = false;
+  showTimingNote("");
   appState.runActive = false;
   appState.runStartTime = null;
   appState.sheep = [];
@@ -7090,7 +7158,7 @@ function getOfficialScheduledRunEndTimeMs() {
 
 function resolveOfficialBreakStartedAtMs(source = "official", breakStartedAtMs = null) {
   if (source !== "record-day-break") {
-    return Number.isFinite(breakStartedAtMs) ? breakStartedAtMs : Date.now();
+    return Number.isFinite(breakStartedAtMs) ? breakStartedAtMs : recordNow();
   }
 
   if (Number.isFinite(breakStartedAtMs)) return breakStartedAtMs;
@@ -7098,7 +7166,7 @@ function resolveOfficialBreakStartedAtMs(source = "official", breakStartedAtMs =
   const officialScheduledRunEndTimeMs = getOfficialScheduledRunEndTimeMs();
   if (Number.isFinite(officialScheduledRunEndTimeMs)) return officialScheduledRunEndTimeMs;
 
-  return Date.now();
+  return recordNow();
 }
 
 function getScheduledRunEndStatus() {
@@ -7209,12 +7277,12 @@ async function handleFinishRunBreakClick() {
   finishRunAndEnterBreak(breakSource, breakStartedAtMs);
 }
 
-function startRun(startedAtMs = Date.now()) {
+function startRun(startedAtMs = recordNow()) {
   if (!elements.farmInput || !elements.targetSheepInput || !elements.startRunBtn || !elements.stopRunBtn || !elements.runStatus) {
     return;
   }
 
-  const resolvedStartedAtMs = Number.isFinite(startedAtMs) ? startedAtMs : Date.now();
+  const resolvedStartedAtMs = Number.isFinite(startedAtMs) ? startedAtMs : recordNow();
   const hasPreviousRunAnchor = appState.runStartTime !== null;
   const startedAtDayClockSeconds = hasPreviousRunAnchor
     ? getDayClockSecondsForTimestamp(resolvedStartedAtMs)
@@ -7227,6 +7295,12 @@ function startRun(startedAtMs = Date.now()) {
     const schedule = getScheduleForCurrentType();
     appState.currentRunIndex = Math.min(appState.currentRunIndex + 1, schedule.length - 1);
   }
+  pollGeneration++;
+  lastSample = null;
+  lastTick = performance.now();
+  lastWall = Date.now();
+  appState.signalGap = false;
+  appState.awaitingCatchBaseline = false;
   appState.runStartTime = resolvedStartedAtMs;
   appState.sheep = [];
   appState.currentCycle.motorOn = false;
@@ -7295,12 +7369,15 @@ function startRun(startedAtMs = Date.now()) {
   scrollSheepLogToLatest();
   drawTrendGraph();
   updateTrendFlags();
+  startRealtimeLoops();
+  if (!appState.simulationMode) pollShelly();
+  autosaveState();
 }
 
 function stopRun() {
   if (!elements.startRunBtn || !elements.stopRunBtn || !elements.runStatus) return;
   if (appState.effectiveResumeRealMs !== null) {
-    appState.effectiveElapsedBeforePauseMs += Math.max(Date.now() - appState.effectiveResumeRealMs, 0);
+    appState.effectiveElapsedBeforePauseMs += Math.max(recordNow() - appState.effectiveResumeRealMs, 0);
     appState.effectiveResumeRealMs = null;
   }
   appState.runActive = false;
@@ -7346,7 +7423,7 @@ function finishRunAndEnterBreak(source = "record-day-break", breakStartedAtMs = 
   }
 
   if (appState.effectiveResumeRealMs !== null) {
-    appState.effectiveElapsedBeforePauseMs += Math.max(Date.now() - appState.effectiveResumeRealMs, 0);
+    appState.effectiveElapsedBeforePauseMs += Math.max(recordNow() - appState.effectiveResumeRealMs, 0);
     appState.effectiveResumeRealMs = null;
   }
 
@@ -7509,7 +7586,7 @@ function isEndOfDayBreak(runIndex = appState.currentRunIndex) {
   return breakInfo?.label === "End of Day";
 }
 
-function isBreakComplete(now = Date.now()) {
+function isBreakComplete(now = recordNow()) {
   if (!isPreparedForNextRunBreak()) return false;
   const breakInfo = getBreakInfoForCompletedRun(appState.currentRunIndex);
   if (!breakInfo || !Number.isFinite(breakInfo.durationSeconds)) return false;
@@ -7523,7 +7600,7 @@ function isBreakComplete(now = Date.now()) {
   return now >= breakEndMs;
 }
 
-function maybeAutoStartNextRunAfterBreak(now = Date.now()) {
+function maybeAutoStartNextRunAfterBreak(now = recordNow()) {
   if (!isAutoScheduleType()) return false;
   if (!isPreparedForNextRunBreak()) return false;
   if (appState.runActive) return false;
@@ -7597,7 +7674,7 @@ function skipBreakForTesting() {
     return false;
   }
 
-  const testingRunStartRealMs = Date.now();
+  const testingRunStartRealMs = recordNow();
   const dayClockStartSeconds = getFiniteClockNumber(appState.dayClockStartSecondsFromMidnight);
   if (Number.isFinite(dayClockStartSeconds)) {
     appState.runStartTime = testingRunStartRealMs - Math.max(
@@ -7695,7 +7772,7 @@ function clearPenFillPromptKeyBeyondSheepCount(keyName, newPhysicalSheepCount) {
   }
 }
 
-function markFuturePenFillEventsUndone(newPhysicalSheepCount, now = Date.now()) {
+function markFuturePenFillEventsUndone(newPhysicalSheepCount, now = recordNow()) {
   if (!Array.isArray(appState.penFillEvents)) return;
   const currentRunIndex = Number(appState.currentRunIndex);
   appState.penFillEvents.forEach((event) => {
@@ -7849,7 +7926,7 @@ function createMergedSheepEntry(firstEntry, secondEntry, overrides = {}) {
     status: getMergedSheepStatus(firstEntry, secondEntry),
     mergedFromIds: [firstEntry.id, secondEntry.id].filter(Boolean),
     mergedFromNumbers: [firstEntry.number, secondEntry.number].filter((number) => Number.isFinite(Number(number))),
-    mergedAt: Date.now(),
+    mergedAt: recordNow(),
     interruptionDuration
   };
 
@@ -7904,7 +7981,7 @@ function validatePenFillEventsForSheepMerge(secondSheepNumber) {
   return { safe: true, affectedEvents };
 }
 
-function markAffectedAssumedPenFillEventsUndone(events, now = Date.now()) {
+function markAffectedAssumedPenFillEventsUndone(events, now = recordNow()) {
   events.forEach((event) => {
     event.undone = true;
     event.undoneAt = now;
@@ -7970,7 +8047,7 @@ function mergeAdjacentSheepEntries(firstEntry, secondEntry) {
     return { success: false, error: "Matching adjacent day sheep entries were not found; merge skipped to keep run/day logs aligned." };
   }
 
-  const now = Date.now();
+  const now = recordNow();
   const mergedRunEntry = createMergedSheepEntry(firstEntry, secondEntry, { number: firstEntry.number, dayNumber: firstEntry.dayNumber });
   const mergedDayEntry = createMergedSheepEntry(appState.daySheep[firstDayIndex], appState.daySheep[secondDayIndex], {
     number: appState.daySheep[firstDayIndex].number,
@@ -8095,7 +8172,7 @@ function applyUndoLastSheepRestorePoint(restorePoint) {
   if (Number.isFinite(appState.runEndTimeMs)) {
     const runDurationSeconds = getCurrentRunDurationSeconds();
     if (Number.isFinite(runDurationSeconds) && runDurationSeconds > 0) {
-      appState.runEndTimeMs = Date.now() + Math.max(runDurationSeconds - restoredElapsedSeconds, 0) * 1000;
+      appState.runEndTimeMs = recordNow() + Math.max(runDurationSeconds - restoredElapsedSeconds, 0) * 1000;
     } else if (rewindSeconds > 0) {
       appState.runEndTimeMs += rewindSeconds * 1000;
     }
@@ -8103,7 +8180,7 @@ function applyUndoLastSheepRestorePoint(restorePoint) {
   if (Number.isFinite(appState.officialRunEndTimeMs)) {
     const runDurationSeconds = getCurrentRunDurationSeconds();
     if (Number.isFinite(runDurationSeconds) && runDurationSeconds > 0) {
-      appState.officialRunEndTimeMs = Date.now() + Math.max(runDurationSeconds - restoredElapsedSeconds, 0) * 1000;
+      appState.officialRunEndTimeMs = recordNow() + Math.max(runDurationSeconds - restoredElapsedSeconds, 0) * 1000;
     } else if (rewindSeconds > 0) {
       appState.officialRunEndTimeMs += rewindSeconds * 1000;
     }
@@ -8114,7 +8191,7 @@ function applyUndoLastSheepRestorePoint(restorePoint) {
     if (appState.paused) {
       appState.dayClockPausedSecondsFromMidnight = restoredDayClockSeconds;
     } else if (Number.isFinite(appState.dayClockStartSecondsFromMidnight)) {
-      appState.dayClockStartRealMs = Date.now() - Math.max((restoredDayClockSeconds - appState.dayClockStartSecondsFromMidnight) * 1000, 0);
+      appState.dayClockStartRealMs = recordNow() - Math.max((restoredDayClockSeconds - appState.dayClockStartSecondsFromMidnight) * 1000, 0);
     }
   }
 
@@ -8146,7 +8223,7 @@ function rewindSimulationTimingForUndoLastSheep(rewindSeconds, previousSheep = n
       dayClockFloor
     );
   } else if (Number.isFinite(appState.dayClockStartRealMs)) {
-    const elapsedDayClockMs = Math.max(Date.now() - appState.dayClockStartRealMs, 0);
+    const elapsedDayClockMs = Math.max(recordNow() - appState.dayClockStartRealMs, 0);
     appState.dayClockStartRealMs += Math.min(rewindMs, elapsedDayClockMs);
   }
 }
@@ -8178,7 +8255,7 @@ async function undoLastSheep() {
   appState.daySheep.pop();
   const previousRunSheep = appState.sheep[appState.sheep.length - 1] || null;
 
-  const now = Date.now();
+  const now = recordNow();
   appState.currentCycle.motorOn = false;
   appState.currentCycle.shearStart = null;
   appState.currentCycle.catchStart = now;
@@ -8217,7 +8294,7 @@ async function resetCurrentSheepTiming() {
 
   const resetTimeMs = appState.paused && Number.isFinite(appState.pauseStartedAtMs)
     ? appState.pauseStartedAtMs
-    : Date.now();
+    : recordNow();
   const catchStartMs = Number(appState.currentCycle?.catchStart);
   const abandonedElapsedMs = Number.isFinite(catchStartMs)
     ? Math.max(resetTimeMs - catchStartMs, 0)
@@ -8280,7 +8357,7 @@ function maybeHandleRunEndExpired() {
 function applyMotorOnTransition(source = "unknown") {
   if (!appState.runActive || isCountingPaused() || appState.currentCycle.motorOn) return;
 
-  const now = Date.now();
+  const now = recordNow();
   const runEndStatus = getScheduledRunEndStatus();
   if (runEndStatus.ended) {
     maybeHandleRunEndExpired(now);
@@ -8289,6 +8366,7 @@ function applyMotorOnTransition(source = "unknown") {
 
   appState.currentCycle.motorOn = true;
   appState.currentCycle.shearStart = now;
+  appState.currentCycle.officialOn = getCurrentDayClockSeconds();
   appState.currentMotorDisplay = "ON";
 
   if (!appState.currentCycle.catchStart) {
@@ -8297,6 +8375,7 @@ function applyMotorOnTransition(source = "unknown") {
 
   updateLivePanel();
   updateSimulationActionButtonsUI();
+  autosaveState();
 }
 
 function handleMotorOn() {
@@ -8327,7 +8406,7 @@ function applyMotorOffTransition(source = "unknown") {
     return;
   }
 
-  const now = Date.now();
+  const now = recordNow();
   const shearDuration = (now - appState.currentCycle.shearStart) / 1000;
   const catchStart = appState.currentCycle.catchStart ?? appState.currentCycle.shearStart;
   const catchDuration = Math.max((appState.currentCycle.shearStart - catchStart) / 1000, 0);
@@ -8335,11 +8414,11 @@ function applyMotorOffTransition(source = "unknown") {
 
   const effectiveElapsedSeconds = getEffectiveElapsedSeconds();
   const calculatedEndDayClockSeconds = getDayClockSecondsFromEffectiveElapsed(effectiveElapsedSeconds);
-  const calculatedStartDayClockSeconds = Number.isFinite(calculatedEndDayClockSeconds) ? calculatedEndDayClockSeconds - shearDuration : NaN;
+  const calculatedStartDayClockSeconds = appState.currentCycle.officialOn;
   const endDayClockSeconds = Number.isFinite(calculatedEndDayClockSeconds) ? calculatedEndDayClockSeconds : null;
   const startDayClockSeconds = Number.isFinite(calculatedStartDayClockSeconds) ? calculatedStartDayClockSeconds : null;
   const dayNumber = appState.daySheep.length + 1;
-  const sheepId = `sheep-${Date.now()}-${dayNumber}`;
+  const sheepId = `sheep-${recordNow()}-${dayNumber}`;
   const runEntry = {
     id: sheepId,
     status: SHEEP_STATUS.ACCEPTED,
@@ -8369,12 +8448,13 @@ function applyMotorOffTransition(source = "unknown") {
     const pendingBreakSource = appState.pendingBreakSource || "record-day-break";
     const pendingBreakStartedAtMs = Number.isFinite(appState.pendingBreakStartedAtMs)
       ? appState.pendingBreakStartedAtMs
-      : (pendingBreakSource === "record-day-break" ? (getOfficialScheduledRunEndTimeMs() ?? Date.now()) : getCurrentAppTimelineMs());
+      : (pendingBreakSource === "record-day-break" ? (getOfficialScheduledRunEndTimeMs() ?? recordNow()) : getCurrentAppTimelineMs());
     refreshAfterSheepEntry();
     finishRunAndEnterBreak(pendingBreakSource, pendingBreakStartedAtMs);
     return;
   }
 
+  autosaveState();
   refreshAfterSheepEntry();
   updateSimulationActionButtonsUI();
 }
@@ -8418,7 +8498,7 @@ function exitOfficialBreak() {
   // post-break motor ON event.
   appState.currentCycle.motorOn = false;
   appState.currentCycle.shearStart = null;
-  appState.currentCycle.catchStart = Date.now();
+  appState.currentCycle.catchStart = recordNow();
 
   console.log("Official break ended");
   updateFinishRunBreakButtonUI();
@@ -8483,7 +8563,7 @@ function getCurrentFinalCatchPredictionAnchorRunSeconds(elapsedRunSeconds = getE
     return safeElapsedSeconds;
   }
 
-  const secondsSinceActiveStart = Math.max((Date.now() - activeCycleStartMs) / 1000, 0);
+  const secondsSinceActiveStart = Math.max((recordNow() - activeCycleStartMs) / 1000, 0);
   return Math.max(safeElapsedSeconds - secondsSinceActiveStart, 0);
 }
 
@@ -8891,7 +8971,7 @@ function buildQuarterSnapshot(blockIndex, startSec, endSec, requiredCycle, curre
     totalGainedLostSeconds,
     recoveryStatus,
     capturedAtElapsedSeconds: endSec,
-    capturedAtMs: Date.now(),
+    capturedAtMs: recordNow(),
     source: "quarter-boundary-snapshot"
   };
 }
@@ -10489,7 +10569,7 @@ function formatTrendBlockNet(delta, blockCount) {
 
 function formatClockHHMM(timestamp) {
   if (!Number.isFinite(timestamp)) return "--:--";
-  return new Date(timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+  return formatClock(timestamp).slice(0, 5);
 }
 
 function formatTrendWindowClock(entry, field) {
@@ -11566,7 +11646,7 @@ function formatRunPaceGraphClock(point) {
     if (Number.isFinite(elapsedSecondsFromRunStart)) {
       return formatSecondsFromMidnightClockAmPm(appState.dayClockStartSecondsFromMidnight + elapsedSecondsFromRunStart);
     }
-    return new Date(Number(point.entry.endTime)).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", second: "2-digit", hour12: true });
+    return "—";
   }
   return "—";
 }
@@ -13703,7 +13783,7 @@ function getLatchedTimingCadenceNowAlert(alertType, eventTime, elapsedSeconds, r
   if (!Number.isFinite(safeElapsedSeconds) || safeElapsedSeconds < safeEventTime) return null;
 
   const existingLatch = armTimingCadenceAlertLatch(alertType, safeEventTime);
-  const nowMs = Date.now();
+  const nowMs = recordNow();
   const existingExpiresAtMs = Number(existingLatch?.expiresAtMs);
   if (Number.isFinite(existingExpiresAtMs) && existingExpiresAtMs <= nowMs) {
     clearTimingCadenceAlertLatch(alertType);
@@ -13893,7 +13973,7 @@ function normalizePenRefillAlertLatch(latch = appState.penRefillAlertLatch) {
   const runIndex = Number(latch.runIndex);
   const recordType = typeof latch.recordType === "string" ? latch.recordType : appState.recordType;
   if (!Number.isFinite(physicalSheepTakenFromPen) || physicalSheepTakenFromPen <= 0) return null;
-  const createdAtMs = Number.isFinite(Number(latch.createdAtMs)) ? Number(latch.createdAtMs) : Date.now();
+  const createdAtMs = Number.isFinite(Number(latch.createdAtMs)) ? Number(latch.createdAtMs) : recordNow();
   const expiresAtMs = Number.isFinite(Number(latch.expiresAtMs))
     ? Number(latch.expiresAtMs)
     : createdAtMs + (TIMING_NOW_ALERT_TIMEOUT_SECONDS * 1000);
@@ -13946,7 +14026,7 @@ function armPenRefillAlertLatch(penState) {
     return existingLatch.expiredAtMs ? null : existingLatch;
   }
 
-  const createdAtMs = Date.now();
+  const createdAtMs = recordNow();
   const latch = {
     recordType: appState.recordType,
     runIndex: Number(appState.currentRunIndex),
@@ -13989,7 +14069,7 @@ function getActivePenRefillAlertLatch(sheepTakenFromPen) {
     return null;
   }
 
-  const nowMs = Date.now();
+  const nowMs = recordNow();
   const expiresAtMs = Number(latch.expiresAtMs);
   if (Number.isFinite(expiresAtMs) && expiresAtMs <= nowMs) {
     appState.penRefillAlertLatch = { ...latch, expiredAtMs: Number(latch.expiredAtMs) || nowMs };
@@ -14845,7 +14925,7 @@ function updatePenFillForecastDisplay() {
 
 function getLiveDisplayNowMs() {
   if (appState.paused && Number.isFinite(appState.pauseStartedAtMs)) return appState.pauseStartedAtMs;
-  return Date.now();
+  return recordNow();
 }
 
 function getCurrentSheepRuntimeSeconds(displayNowMs = getLiveDisplayNowMs()) {
@@ -15250,37 +15330,51 @@ function updatePollLatency(responseTimeMs) {
 async function pollShelly() {
   if (!appState.runActive || appState.simulationMode || appState.paused || appState.pollInFlight) return;
 
+  const generation = pollGeneration;
   appState.pollInFlight = true;
   try {
     const result = await fetchShellyState();
-    if (appState.paused) return;
-
+    if (generation !== pollGeneration || !appState.runActive || appState.paused || appState.simulationMode) return;
+    const sample = performance.now();
+    const limit = Math.max(1500, 3 * appState.connection.pollInterval);
+    if (!result.ok || result.parsedState == null || result.responseTimeMs > limit ||
+        (lastSample !== null && sample - lastSample > limit)) {
+      interruptObservation("Shelly signal uncertain");
+      updateConnectionStatus({...result, ok:false, parsedState:null});
+      return;
+    }
+    lastSample = sample;
     appState.lastResponseTimeMs = result.responseTimeMs;
     appState.connectionDebug = result.debugText;
     updatePollLatency(result.responseTimeMs);
 
-    if (!result.ok) {
-      updateConnectionStatus(result);
-      return;
-    }
-
     const nextState = result.parsedState;
-    if (nextState === null) {
-      appState.currentMotorDisplay = "Unknown";
-      updateLivePanel();
-      updateConnectionStatus(result);
+    // A high first sample is not an ON edge. Wait for a known OFF baseline.
+    if (appState.lastMotorState === null && nextState) {
+      interruptObservation("Motor already on");
+      updateConnectionStatus({...result, debugText:MOTOR_ALREADY_ON_WARNING});
       return;
     }
-
+    if (appState.signalGap) {
+      appState.signalGap = false;
+      appState.currentCycle.catchStart = null;
+      appState.awaitingCatchBaseline = true;
+    }
     appState.currentMotorDisplay = nextState ? "ON" : "OFF";
 
     if (appState.lastMotorState === null) {
       appState.lastMotorState = nextState;
-      if (nextState) {
-        appState.connectionDebug = MOTOR_ALREADY_ON_WARNING;
-        result.debugText = MOTOR_ALREADY_ON_WARNING;
-      }
+    } else if (appState.awaitingCatchBaseline && appState.lastMotorState && !nextState) {
+      appState.awaitingCatchBaseline = false;
+      appState.lastMotorState = false;
+      appState.currentCycle.motorOn = false;
+      appState.currentCycle.shearStart = null;
+      appState.currentCycle.catchStart = recordNow();
+      timingNote("First OFF after interruption • Catch unknown, shear only " +
+        ((recordNow() - appState.baselineOn) / 1000).toFixed(2) + " s. Excluded from timed count.");
+      autosaveState();
     } else if (nextState !== appState.lastMotorState) {
+      if (nextState && appState.awaitingCatchBaseline) appState.baselineOn = recordNow();
       appState.lastMotorState = nextState;
       if (nextState) {
         applyMotorOnTransition("shelly");
@@ -15292,6 +15386,8 @@ async function pollShelly() {
     updateLivePanel();
     updateConnectionStatus(result);
   } catch (error) {
+    if (generation !== pollGeneration) return;
+    interruptObservation("Shelly disconnected");
     updateConnectionStatus({
       ok: false,
       parsedState: null,
@@ -15337,6 +15433,7 @@ function startLiveLoop() {
   }
 
   appState.liveTimerId = setInterval(() => {
+    checkContinuity();
     updateLivePanel();
   }, 100);
 }
@@ -15393,9 +15490,9 @@ function resumeDayClock() {
       (appState.dayClockPausedSecondsFromMidnight - appState.dayClockStartSecondsFromMidnight) * 1000,
       0
     );
-    appState.dayClockStartRealMs = Date.now() - elapsedDayClockMs;
+    appState.dayClockStartRealMs = recordNow() - elapsedDayClockMs;
   } else if (appState.dayClockStartRealMs === null && Number.isFinite(appState.dayClockStartSecondsFromMidnight)) {
-    appState.dayClockStartRealMs = Date.now();
+    appState.dayClockStartRealMs = recordNow();
   }
   appState.dayClockPausedSecondsFromMidnight = null;
   updateDayClockDisplay();
@@ -15409,9 +15506,10 @@ function setPaused(paused) {
 
   if (appState.paused) {
     pauseDayClock();
-    appState.pauseStartedAtMs = Date.now();
+    if (!appState.simulationMode) interruptObservation("Live monitoring paused");
+    appState.pauseStartedAtMs = recordNow();
     if (appState.effectiveResumeRealMs !== null) {
-      appState.effectiveElapsedBeforePauseMs += Math.max(Date.now() - appState.effectiveResumeRealMs, 0);
+      appState.effectiveElapsedBeforePauseMs += Math.max(recordNow() - appState.effectiveResumeRealMs, 0);
       appState.effectiveResumeRealMs = null;
     }
     stopPollingLoop();
@@ -15425,7 +15523,7 @@ function setPaused(paused) {
   }
 
   if (appState.pauseStartedAtMs !== null) {
-    const pauseDurationMs = Math.max(Date.now() - appState.pauseStartedAtMs, 0);
+    const pauseDurationMs = Math.max(recordNow() - appState.pauseStartedAtMs, 0);
     if (appState.runStartTime) {
       appState.runStartTime += pauseDurationMs;
     }
@@ -15456,7 +15554,7 @@ function setPaused(paused) {
   );
 
   if (shouldRetryCatchOnResume) {
-    appState.currentCycle.catchStart = Date.now();
+    appState.currentCycle.catchStart = recordNow();
     appState.retryCatchOnResume = false;
     updateLivePanel();
     if (typeof autosaveState === "function") {
@@ -15465,7 +15563,7 @@ function setPaused(paused) {
   }
 
   if (appState.runActive && appState.effectiveResumeRealMs === null) {
-    appState.effectiveResumeRealMs = Date.now();
+    appState.effectiveResumeRealMs = recordNow();
   }
 
   if (isDashboardPage()) {
@@ -15497,6 +15595,7 @@ async function togglePauseRun() {
     }
   }
   setPaused(!appState.paused);
+  autosaveState();
 }
 
 function getPanelElements() {
@@ -16480,7 +16579,9 @@ function attachResizeHandles(panel) {
 function getAutosavePayload() {
   appState.farm = getCurrentEventName();
   return {
+    recordStamp: recordNow(),
     state: {
+      timingNotes: appState.timingNotes || [],
       runActive: appState.runActive,
       runStartTime: appState.runStartTime,
       sheep: appState.sheep,
@@ -16553,7 +16654,14 @@ function getAutosavePayload() {
 function autosaveState(options = {}) {
   const force = Boolean(options.force);
   if (!appState.autosaveEnabled && !force) return;
-  localStorage.setItem(getAutosaveStorageKey(), JSON.stringify(getAutosavePayload()));
+  if (!isDashboardPage() || (!force && !appState.runStartTime && !appState.daySheep.length)) return;
+  try {
+    localStorage.setItem(getAutosaveStorageKey(), JSON.stringify(getAutosavePayload()));
+    if (storageError) { storageError = false; showTimingNote("Autosave restored"); }
+  } catch {
+    storageError = true;
+    showTimingNote("");
+  }
 }
 
 function updateAutosaveUI() {
@@ -16824,7 +16932,7 @@ function formatPdfNumber(value, digits = 3) {
 function formatPdfDateTime(ms) {
   const numberValue = Number(ms);
   if (!Number.isFinite(numberValue) || numberValue <= 0) return "—";
-  return new Date(numberValue).toLocaleString();
+  return formatClock(numberValue);
 }
 
 function getPdfExportSnapshot() {
@@ -17079,8 +17187,8 @@ function exportPdf() {
     entry.number ?? "—",
     entry.dayNumber ?? "—",
     entry.status || "—",
-    Number.isFinite(Number(entry.startDayClockSeconds)) ? formatSecondsFromMidnightClock(entry.startDayClockSeconds) : formatPdfDateTime(entry.startTime),
-    Number.isFinite(Number(entry.endDayClockSeconds)) ? formatSecondsFromMidnightClock(entry.endDayClockSeconds) : formatPdfDateTime(entry.endTime),
+    Number.isFinite(getFiniteClockNumber(entry.startDayClockSeconds)) ? formatSecondsFromMidnightClock(entry.startDayClockSeconds) : formatPdfDateTime(entry.startTime),
+    Number.isFinite(getFiniteClockNumber(entry.endDayClockSeconds)) ? formatSecondsFromMidnightClock(entry.endDayClockSeconds) : formatPdfDateTime(entry.endTime),
     `${formatPdfNumber(entry.catchDuration)}s`,
     `${formatPdfNumber(entry.shearDuration)}s`,
     `${formatPdfNumber(entry.fullCycle)}s`,
@@ -17675,11 +17783,24 @@ function shiftTimestampByGap(value, gapMs) {
 function restoreSessionPayload(raw, options = {}) {
   if (!raw || !raw.state) return false;
   const forcePaused = Boolean(options.forcePaused);
-  const restoreTimeMs = Date.now();
-  const savedAtMs = Number(raw.savedAt) || restoreTimeMs;
-  const restoreGapMs = forcePaused ? Math.max(restoreTimeMs - savedAtMs, 0) : 0;
+  // An offline gap is unobservable. Resume from the checkpoint and ask
+  // for a referee cross-check instead of adding arbitrary wall-clock time.
+  const savedAtMs = Number(raw.recordStamp) || Number(raw.savedAt);
+  if (!Number.isFinite(savedAtMs) || !Array.isArray(raw.state.sheep)) return false;
+  recordOrigin = savedAtMs - performance.now();
+  const restoreTimeMs = savedAtMs;
+  const restoreGapMs = 0;
+  pollGeneration++;
+  lastSample = null;
+  lastTick = performance.now();
+  lastWall = Date.now();
   const currentKeyboardShortcuts = appState.keyboardShortcuts;
   Object.assign(appState, raw.state);
+  appState.sessionDate = sanitizeSessionDate(raw.sessionDate) || appState.sessionDate;
+  appState.timingNotes = Array.isArray(raw.state.timingNotes) ? raw.state.timingNotes : [];
+  appState.completedRuns = raw.state.completedRuns || [];
+  appState.signalGap = false;
+  appState.awaitingCatchBaseline = false;
   appState.keyboardShortcuts = currentKeyboardShortcuts;
   if (raw.runType && elements.runType) elements.runType.value = raw.runType;
   if (raw.customHours !== undefined && elements.customHours) elements.customHours.value = raw.customHours;
@@ -17754,6 +17875,10 @@ function restoreSessionPayload(raw, options = {}) {
       appState.dayClockPausedSecondsFromMidnight = savedDayClockSnapshotSeconds;
     }
   }
+  if ((appState.runActive || appState.breakActive) && !appState.dayComplete) {
+    if (appState.runActive && !appState.simulationMode) interruptObservation("Session reopened");
+    timingNote("Restored at saved time • Check referee clock and tally. Use Sync to add missing seconds.");
+  }
   if (elements.recordType) elements.recordType.value = appState.recordType;
   if (Array.isArray(raw.panelOrder) && elements.dashboardPanels) {
     const byId = new Map(getPanelElements().map((panel) => [panel.id, panel]));
@@ -17824,7 +17949,7 @@ function restoreSessionPayload(raw, options = {}) {
   updatePauseButtonUI();
   renderShortcutSettings();
 
-  if (options.source === "manual") {
+  if (options.source === "manual" && !appState.breakActive) {
     stopPollingLoop();
     stopLiveAndStatsLoops();
   } else if (appState.runActive) {
@@ -19958,3 +20083,14 @@ function initialize() {
 }
 
 initialize();
+if (isDashboardPage()) {
+  window.addEventListener("pagehide", () => autosaveState());
+  document.getElementById("syncClock").onsubmit = event => {
+    event.preventDefault();
+    correctClock(Number(document.getElementById("syncSeconds").value));
+    event.target.reset();
+  };
+  document.getElementById("timingNote").onclick = () => showTimingNote("");
+  document.getElementById("minusSecond").onclick = () => correctClock(-1);
+  document.getElementById("plusSecond").onclick = () => correctClock(1);
+}

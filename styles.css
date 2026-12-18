@@ -4901,3 +4901,11 @@ td.pace-neutral {
     position: static;
   }
 }
+
+.record-tools, #syncClock {
+  display:flex; align-items:center; gap:8px; flex-wrap:wrap;
+}
+.record-tools {margin:6px 0 12px; font-size:14px}
+.record-tools button, #syncClock summary {padding:5px 10px; cursor:pointer}
+#syncClock input {width:100px}
+#timingNote {background:#ffebae;color:#4a3004}
