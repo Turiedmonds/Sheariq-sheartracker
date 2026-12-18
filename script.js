@@ -7045,6 +7045,9 @@ function updateBreakOverlayDisplay() {
   const badge = document.getElementById("breakBadge");
   if (badge) {
     badge.hidden = !isPreparedForNextRunBreak() || appState.dayComplete;
+    if (document.querySelector("dialog[open]")) {
+      document.querySelectorAll(".dialogBreak").forEach(el=>el.textContent=badge.hidden ? "" : getBreakDisplayDetails().remainingText);
+    }
     if (!badge.hidden) {
       const info = getBreakDisplayDetails();
       badge.textContent = info.label + " · " + info.remaining + " " + info.warningText;
@@ -12592,6 +12595,7 @@ function createSheepLogMarkerNoteEditor(entry, manualMarkers, noteText) {
   const editor = document.createElement("div");
   editor.className = "sheep-log-marker-note-editor";
   editor.dataset.sheepId = entry.id || "";
+  editor.dataset.originalCustom = JSON.stringify(manualMarkers.filter(m=>m.type==="custom").slice(1));
 
   const selectedMarkers = sanitizeManualMarkerArray(manualMarkers);
   const selectedBuiltInTypes = new Set(selectedMarkers
@@ -12670,6 +12674,8 @@ function createSheepLogMarkerNoteEditor(entry, manualMarkers, noteText) {
   customInput.type = "text";
   customInput.className = "sheep-log-marker-custom-input";
   customInput.dataset.role = "custom-label";
+  refreshCustomChoices();
+  customInput.setAttribute("list","customChoices");
   customInput.maxLength = 60;
   customInput.placeholder = "e.g. Crutching delay";
   customInput.value = customMarker?.customLabel || "";
@@ -12797,7 +12803,7 @@ function createMarkerStatBucket() {
 function addMarkerStatCatchDuration(bucket, catchDuration) {
   if (!bucket) return;
   bucket.count += 1;
-  const numericCatchDuration = Number(catchDuration);
+  const numericCatchDuration = getFiniteClockNumber(catchDuration);
   if (Number.isFinite(numericCatchDuration)) {
     bucket.catchTotal += numericCatchDuration;
     bucket.catchCount += 1;
@@ -12815,6 +12821,8 @@ function getConfirmedMarkersForStats(entry) {
 function buildResolvedMarkerStats(entries, markerSettings) {
   const markerTypes = Object.keys(MANUAL_MARKER_TYPES);
   const stats = {
+    activities: new Map(),
+    combinations: new Map(),
     buckets: Object.fromEntries([
       ...markerTypes.map((type) => [type, createMarkerStatBucket()]),
       [MANUAL_MARKER_CUSTOM_TYPE, createMarkerStatBucket()]
@@ -12824,12 +12832,24 @@ function buildResolvedMarkerStats(entries, markerSettings) {
   if (!Array.isArray(entries)) return stats;
 
   entries.forEach((entry) => {
-    getConfirmedMarkersForStats(entry).forEach((marker) => {
+    const markers = getConfirmedMarkersForStats(entry);
+    if (!markers.length) return;
+    const labels = markers.map(marker => {
+      const label = marker.type==="custom" ? "Custom · "+marker.label : marker.label;
+      const key = label.toLowerCase();
+      const activity = stats.activities.get(key) || {label,count:0};
+      activity.count++;
+      stats.activities.set(key,activity);
       const bucket = stats.buckets[marker.type];
-      if (bucket) addMarkerStatCatchDuration(bucket, entry?.catchDuration);
-    });
+      if (markers.length===1) addMarkerStatCatchDuration(bucket,entry.catchDuration);
+      else bucket.count++;
+      return activity.label;
+    }).sort();
+    const key=JSON.stringify(labels);
+    const group=stats.combinations.get(key) || {...createMarkerStatBucket(),label:labels.join(" + ")};
+    addMarkerStatCatchDuration(group,entry.catchDuration);
+    stats.combinations.set(key,group);
   });
-
   return stats;
 }
 
@@ -12858,25 +12878,122 @@ function formatMarkerAverageCatch(bucket) {
   return `${averageCatchSeconds.toFixed(1)}s avg`;
 }
 
-function formatMarkerStatLine(label, bucket) {
-  if (!bucket?.count) return `${label}: 0`;
-  const averageCatch = bucket.catchCount > 0 ? bucket.catchTotal / bucket.catchCount : null;
-  const averageText = Number.isFinite(averageCatch) ? `, avg catch ${averageCatch.toFixed(1)}s` : "";
-  return `${label}: ${bucket.count}${averageText}`;
+function eventLines(stats) {
+  if (!stats.activities.size) return ["No confirmed activities"];
+  const counts = [...stats.activities.values()].map(v=>v.label+" × "+v.count).join(", ");
+  return [counts, ...Array.from(stats.combinations.values(),group=>
+    group.label+" · "+group.count+" cycles · "+group.catchTotal.toFixed(1)+" s catch · "+formatMarkerAverageCatch(group))];
 }
 
 function formatMarkerStatsSummary(stats) {
-  const buckets = stats?.buckets || {};
-  const hasStats = ["drink", "cutter", "comb", MANUAL_MARKER_CUSTOM_TYPE].some((type) => buckets[type]?.count > 0);
-  if (!hasStats) return "Marker Summary: No marker data recorded for this run.";
+  return ["Marker Summary",...eventLines(stats)].join("\n");
+}
 
-  return [
-    "Marker Summary",
-    formatMarkerStatLine("Drink", buckets.drink),
-    formatMarkerStatLine("Cutter", buckets.cutter),
-    formatMarkerStatLine("Comb", buckets.comb),
-    formatMarkerStatLine("Custom", buckets[MANUAL_MARKER_CUSTOM_TYPE])
-  ].join("\n");
+function savedCustomLabels() {
+  const labels=new Map();
+  for (const entry of appState.daySheep) {
+    for (const marker of getConfirmedManualMarkersForEntry(entry)) {
+      if (marker.type==="custom") labels.set(marker.label.toLowerCase(),marker.label);
+    }
+  }
+  return Array.from(labels.values());
+}
+
+function refreshCustomChoices() {
+  const list=document.getElementById("customChoices");
+  if (!list) return;
+  list.replaceChildren();
+  for (const name of savedCustomLabels()) {
+    const option=document.createElement("option");
+    option.value=name;
+    list.appendChild(option);
+  }
+}
+
+function runEntries(index) {
+  return index===appState.currentRunIndex ? appState.sheep :
+    appState.completedRuns.find(run=>run.runIndex===index)?.sheep ?? [];
+}
+
+function eventReviewRows(index) {
+  const rows=runEntries(index);
+  const hints=buildPlannedDelayMarkerMap(rows,appState.markerSettings);
+  const centre=medianTiming(rows.map(row=>row.fullCycle));
+  const spread=medianTiming(rows.map(row=>Math.abs(row.fullCycle-centre)));
+  return rows.map(entry=>{
+    const marked=getConfirmedManualMarkersForEntry(entry);
+    const possible=hints.get(entry.number)?.map(marker=>marker.shortLabel).join(" / ");
+    const unusual=rows.length>=4 && entry.fullCycle>centre+Math.max(2,3*spread);
+    const clue=possible || (unusual ? "Long cycle" : "");
+    return {entry,clue,unresolved:!!clue && !marked.length && !entry.note};
+  });
+}
+
+function fillEventEditor() {
+  const entry=appState.daySheep.find(row=>row.id===document.getElementById("eventSheep").value);
+  const selected=getConfirmedManualMarkersForEntry(entry);
+  const box=document.getElementById("eventChoices");
+  box.replaceChildren();
+  for (const [type,label] of [...Object.entries(MANUAL_MARKER_TYPES),...savedCustomLabels().map(v=>["custom",v])]) {
+    const check=document.createElement("input");
+    check.type="checkbox";
+    check.value=type;
+    check.dataset.label=label;
+    check.checked=selected.some(m=>m.type===type && m.label.toLowerCase()===label.toLowerCase());
+    const wrap=document.createElement("label");
+    wrap.append(check,(type==="custom"?"Custom · ":"")+label);
+    box.appendChild(wrap);
+  }
+  document.getElementById("eventCustom").value="";
+  document.getElementById("eventNote").value=entry?.note || "";
+  document.getElementById("eventSave").disabled=!entry;
+}
+
+function listEventRows(preferred="") {
+  const index=Number(document.getElementById("eventRun").value);
+  const select=document.getElementById("eventSheep");
+  select.replaceChildren();
+  const rows=eventReviewRows(index);
+  const unresolved=rows.filter(r=>r.unresolved);
+  for (const {entry,clue,unresolved} of rows) {
+    const option=document.createElement("option");
+    option.value=entry.id;
+    option.textContent="#"+entry.number+" · "+formatReviewRunDayClockSeconds(entry.endDayClockSeconds)+
+      " · "+formatSeconds(entry.fullCycle)+(unresolved?" · Review? "+clue:"");
+    select.appendChild(option);
+  }
+  select.value=preferred || unresolved[0]?.entry.id || rows.at(-1)?.entry.id || "";
+  document.getElementById("eventSummary").textContent=unresolved.length+" optional checks. Catch intervals include ordinary catch time.\n"+
+    eventLines(buildResolvedMarkerStats(runEntries(index))).join("\n");
+  fillEventEditor();
+}
+
+function openEventReview() {
+  const select=document.getElementById("eventRun");
+  select.replaceChildren();
+  for (const {index} of dayTallies()) {
+    const option=document.createElement("option");
+    option.value=String(index);
+    option.textContent="Run "+(index+1);
+    select.appendChild(option);
+  }
+  select.value=String(appState.currentRunIndex);
+  listEventRows();
+  document.getElementById("eventReview").showModal();
+}
+
+function saveReviewedEvent() {
+  const id=document.getElementById("eventSheep").value;
+  const markers=Array.from(document.querySelectorAll("#eventChoices input:checked"),el=>buildManualMarker(el.value,el.dataset.label));
+  const extra=buildManualMarker("custom",document.getElementById("eventCustom").value);
+  if (extra) markers.push(extra);
+  const note=normalizeSheepNote(document.getElementById("eventNote").value);
+  if (!updateSheepEntryMarkerNoteById(id,markers,note)) return;
+  autosaveState();
+  renderLogTable();
+  updateStatsPanel();
+  updateTrendFlags();
+  listEventRows(id);
 }
 
 function getPlannedDelayMarkersBySheepNumber() {
@@ -13126,7 +13243,8 @@ function updateSheepEntryMarkerNoteById(sheepId, manualMarkers, noteText) {
   let updated = false;
   const sanitizedManualMarkers = sanitizeManualMarkerArray(manualMarkers);
 
-  [appState.sheep, appState.daySheep].forEach((entries) => {
+  const snapshots=[...appState.completedRuns,appState.latestCompletedRunSnapshot].filter(Boolean);
+  [appState.sheep, appState.daySheep,...snapshots.map(run=>run.sheep)].forEach((entries) => {
     if (!Array.isArray(entries)) return;
     entries.forEach((entry) => {
       if (entry?.id !== sheepId) return;
@@ -13146,6 +13264,16 @@ function updateSheepEntryMarkerNoteById(sheepId, manualMarkers, noteText) {
     });
   });
 
+  for (const run of snapshots) {
+    if (!run.sheep?.some(row=>row.id===sheepId)) continue;
+    const stats=buildResolvedMarkerStats(run.sheep);
+    run.runReviewText=(run.runReviewText||"").split("Marker Summary")[0]+formatMarkerStatsSummary(stats);
+    for (const [key,type] of [["Drink average","drink"],["Cutter change average","cutter"],["Comb/handpiece change average","comb"]]) {
+      const item=run.display?.performanceRows?.find(row=>row[0]===key);
+      if (item) item[1]=formatMarkerAverageCatch(stats.buckets[type]);
+    }
+    if (run.runIndex===appState.currentRunIndex) appState.runReviewText=run.runReviewText;
+  }
   return updated;
 }
 
@@ -13375,7 +13503,7 @@ async function saveSheepLogMarkerNoteFromEditor(editor) {
         if (customInput instanceof HTMLInputElement) customInput.focus();
         return;
       }
-      manualMarkers.push(customMarker);
+      manualMarkers.push(customMarker, ...JSON.parse(editor.dataset.originalCustom || "[]"));
     }
 
     const penFillCheckbox = editor.querySelector('[data-role="pen-fill-checkbox"]');
@@ -19683,6 +19811,7 @@ function bindEvents() {
     });
   }
   document.addEventListener("keydown", (event) => {
+    if (document.querySelector("dialog[open]")) return;
     handleShortcutKeydown(event);
     if (event.key === "Escape") {
       closeDayConfigHelpModal();
@@ -20207,6 +20336,10 @@ function initialize() {
 
 initialize();
 if (isDashboardPage()) {
+  document.getElementById("eventsBtn").onclick=openEventReview;
+  document.getElementById("eventRun").onchange=()=>listEventRows();
+  document.getElementById("eventSheep").onchange=fillEventEditor;
+  document.getElementById("eventSave").onclick=saveReviewedEvent;
   window.addEventListener("pagehide", () => autosaveState());
   document.getElementById("syncClock").onsubmit = event => {
     event.preventDefault();

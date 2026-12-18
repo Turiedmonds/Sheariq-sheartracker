@@ -163,5 +163,29 @@ async function test(){
     assert.equal(appState.sheep[0].shearDuration,33);
     assert.equal(appState.sheep[0].fullCycle,37);assert.equal(appState.daySheep[1].number,2)`);
   console.log("Noise, single delay, sustained changes ahead of target and paused merge passed");
+  fresh()(`
+    begin();cycle();cycle();cycle();cycle(12,30);
+    const drink=buildManualMarker("drink"),cutter=buildManualMarker("cutter");
+    const last=appState.sheep.at(-1);
+    assert.ok(eventReviewRows(0).at(-1).unresolved);
+    updateSheepEntryMarkerNoteById(last.id,[drink,cutter,drink],"");
+    const stats=buildResolvedMarkerStats(appState.sheep);
+    assert.equal(stats.buckets.drink.count,1);
+    assert.equal(stats.buckets.cutter.catchTotal,0);
+    assert.equal([...stats.combinations.values()][0].catchTotal,12);
+    assert.equal(eventReviewRows(0).at(-1).unresolved,false);
+    advance(9000-getEffectiveElapsedSeconds());
+    updateSheepEntryMarkerNoteById(last.id,[drink,cutter,buildManualMarker("custom","Gate")],"Checked");
+    assert.equal(savedCustomLabels()[0],"Gate");
+    assert.equal(appState.completedRuns[0].sheep.at(-1).note,"Checked");
+    assert.equal(appState.latestCompletedRunSnapshot.sheep.at(-1).fullCycle,42);
+    assert.equal(appState.sheep.length,0);
+    cycle();cycle();
+    updateSheepEntryMarkerNoteById(appState.sheep[0].id,[drink],"");
+    updateSheepEntryMarkerNoteById(appState.sheep[1].id,[cutter],"");
+    assert.ok(mergeAdjacentSheepEntries(...appState.sheep).success);
+    assert.equal(getConfirmedManualMarkersForEntry(appState.sheep[0]).length,2)
+  `);
+  console.log("Shared event intervals, duplicates, retrospective notes, custom reuse and merged markers passed");
 }
 test().catch(e=>{console.error(e);process.exitCode=1});

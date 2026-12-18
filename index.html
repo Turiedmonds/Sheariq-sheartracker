@@ -36,6 +36,7 @@
     </div>
   </header>
   <div class="record-tools">
+    <button type="button" id="eventsBtn">Review events</button>
     <button type="button" id="refereeBtn">Refereeing</button>
     <span id="progressLine"></span>
     <strong id="dayOutlook"></strong>
@@ -451,7 +452,7 @@
                 <strong id="sheepPerHour" class="perf-metric-value panel-metric-value">0.00</strong>
               </div>
               <div class="perf-marker-averages" aria-label="Secondary average catch times">
-                <h4 class="perf-subsection-title">Secondary averages</h4>
+                <h4 class="perf-subsection-title">Catch averages · single activities only</h4>
                 <div class="perf-metric-row panel-metric-row">
                   <span class="perf-metric-label panel-metric-label">Drink average</span>
                   <strong id="markerAvgDrink" class="perf-metric-value panel-metric-value">—</strong>
@@ -1690,6 +1691,19 @@
     <button id="customHorizontalScrollThumb" class="custom-scroll-thumb custom-scroll-thumb-horizontal" type="button" tabindex="-1"></button>
   </div>
 
+  <datalist id="customChoices"></datalist>
+  <dialog id="eventReview" class="record-dialog">
+    <form method="dialog"><button>Close</button></form>
+    <h2>Review events <small class="dialogBreak"></small></h2>
+    <p>Optional. Select every activity that occurred together. Suggestions never count until confirmed.</p>
+    <select aria-label="Run" id="eventRun"></select>
+    <select aria-label="Sheep" id="eventSheep"></select>
+    <fieldset id="eventChoices"></fieldset>
+    <label>Add custom activity <input id="eventCustom" maxlength="60"></label>
+    <label>Notes <input id="eventNote" maxlength="200"></label>
+    <button type="button" id="eventSave">Save event</button>
+    <p id="eventSummary"></p>
+  </dialog>
   <script src="vendor/jspdf.umd.min.js"></script>
   <script src="vendor/jspdf.plugin.autotable.min.js"></script>
   <script src="script.js"></script>

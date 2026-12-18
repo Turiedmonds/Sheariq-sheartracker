@@ -4910,3 +4910,13 @@ td.pace-neutral {
 #syncClock input {width:100px}
 #timingNote {background:#ffebae;color:#4a3004}
 #breakBadge {position:fixed;top:3px;left:50%;transform:translateX(-50%);z-index:10001;background:#153748;color:white;padding:6px 15px;border-radius:16px}
+.record-dialog {width:min(92vw,840px);max-height:85vh;overflow:auto;border:1px solid #aabac7;border-radius:14px;padding:22px;background:#fff;color:#182d40}
+.record-dialog::backdrop {background:#10263788}
+.record-dialog h2 {margin:0 0 14px}
+.record-dialog form[method="dialog"] {float:right}
+.record-dialog label {display:inline-flex;align-items:center;gap:6px;margin:6px}
+.record-dialog fieldset {margin:12px 0;border:1px solid #acc3d0;border-radius:8px}
+.record-dialog input[type=checkbox] {width:18px;height:18px}
+.record-dialog input,.record-dialog select {padding:6px;max-width:100%}
+.record-dialog button {padding:8px 14px}
+#eventSummary {white-space:pre-wrap;line-height:1.6}
