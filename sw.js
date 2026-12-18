@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sheariq-shear-tracker-v14';
+const CACHE_NAME = 'sheariq-shear-tracker-v15';
 const APP_SHELL = [
   './',
   './index.html',
@@ -17,18 +17,10 @@ const APP_SHELL = [
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
-    await Promise.all(APP_SHELL.map(async (asset) => {
-      try {
-        const response = await fetch(asset, { cache: 'no-store' });
-        if (response.ok) {
-          await cache.put(asset, response.clone());
-        }
-      } catch (error) {
-        // Ignore optional assets (like icons) that are not present.
-      }
-    }));
+    // Do not retire a working cache if a local file is missing.
+    await cache.addAll(APP_SHELL.map(asset=>new Request(asset,{cache:"reload"})));
+    await self.skipWaiting();
   })());
-  self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
@@ -51,7 +43,7 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
 
   const requestUrl = new URL(event.request.url);
-  if (requestUrl.origin !== self.location.origin) {
+  if (requestUrl.origin !== self.location.origin || !APP_SHELL.includes('.'+requestUrl.pathname)) {
     return;
   }
 
@@ -68,7 +60,7 @@ self.addEventListener('fetch', (event) => {
       } catch (error) {
         const cached = await cache.match(event.request);
         if (cached) return cached;
-        const fallback = await cache.match('./index.html');
+        const fallback = event.request.mode === 'navigate' && await cache.match('./index.html');
         if (fallback) return fallback;
         throw error;
       }
@@ -86,7 +78,7 @@ self.addEventListener('fetch', (event) => {
       }
       return networkResponse;
     } catch (error) {
-      const fallback = await cache.match('./index.html');
+      const fallback = event.request.mode === 'navigate' && await cache.match('./index.html');
       if (fallback) return fallback;
       throw error;
     }

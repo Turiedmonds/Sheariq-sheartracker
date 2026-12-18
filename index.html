@@ -43,7 +43,7 @@
     <span id="progressLine"></span>
     <strong id="dayOutlook"></strong>
     <form id="syncClock">
-      <strong>Official clock</strong>
+      <strong>Official clock <span id="officialNow">—</span></strong>
       <button type="button" id="minusSecond">−1 s</button>
       <button type="button" id="plusSecond">+1 s</button>
       <details><summary>Sync</summary>
@@ -557,7 +557,7 @@
             </div>
             <div class="metric-row panel-metric-row">
               <span class="metric-label panel-metric-label">Day clock:</span>
-              <strong id="dayClock" class="panel-metric-value">12:00:00 AM</strong>
+              <strong id="dayClock" class="panel-metric-value">—</strong>
             </div>
             <div id="breakTimingRows" class="break-timing-rows" hidden>
               <div class="metric-row panel-metric-row break-timing-row">
@@ -779,7 +779,7 @@
               <option value="run">Run Clock</option>
             </select>
           </div>
-          <p class="target-pace-settings-help">Day Clock shows the actual time of day. Run Clock shows the time within the current run.</p>
+          <p class="target-pace-settings-help">Day Clock shows official record time. Run Clock shows the time within the current run.</p>
         </div>
         <div id="targetPaceSections" class="metrics-grid target-pace-grid">
           <section class="target-panel-section panel-section" data-section-id="required">
@@ -1554,8 +1554,8 @@
         <h4 class="connection-help-title">Run Controls</h4>
         <p>Start Run, Pause, Stop Run, Finish Run / Break, and other run controls are app controls, not physical motor controls.</p>
         <p><strong>Start Run:</strong> Starts the current run timer.</p>
-        <p><strong>Stop Run:</strong> Stops the current run.</p>
-        <p><strong>Pause:</strong> Pauses or resumes the run timer.</p>
+        <p><strong>Stop Run:</strong> Saves and stops this run. For automatic breaks, let the run finish on its own.</p>
+        <p><strong>Pause:</strong> Freezes the record clock. Motor changes during a pause are unknown. Check against the referee on resuming.</p>
         <p><strong>Reset Run:</strong> Clears the current run back to its starting state.</p>
         <p><strong>Finish Run / Break:</strong> Ends the run and opens the official break banner. If the scheduled run time has not finished yet, the app asks you to confirm before starting the break early.</p>
 
@@ -1572,7 +1572,7 @@
           <li>accidental tab closure</li>
           <li>unexpected interruption</li>
         </ul>
-        <p>Use <strong>Load Last Autosave</strong> to restore the most recent automatic save.</p>
+        <p>Use <strong>Load Last Autosave</strong> after refresh. Check the saved clock against the referee. Sync adds or subtracts seconds. Check the tally for missed sheep.</p>
         <p>Only the latest autosave is kept.</p>
         <p>Each autosave overwrites the previous autosave for that session date.</p>
 

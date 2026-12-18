@@ -37,7 +37,7 @@ const APP_ZOOM_STORAGE_KEY = "sheariq.appZoomPercent";
 const APP_ZOOM_MIN_PERCENT = 50;
 const APP_ZOOM_MAX_PERCENT = 125;
 const APP_ZOOM_DEFAULT_PERCENT = 100;
-const SW_CACHE_NAME = "sheariq-shear-tracker-v14";
+const SW_CACHE_NAME = "sheariq-shear-tracker-v15";
 const SHEEP_NOTE_MAX_LENGTH = 200;
 const DEFAULT_AUTOSAVE_INTERVAL_SECONDS = 60;
 const SESSION_TRANSFER_APP = "SHEARiQ Shear Tracker";
@@ -2299,6 +2299,7 @@ function createCurrentPenCountCorrectionEventDraft(options = {}) {
     source: PEN_FILL_EVENT_SOURCE.MANUAL_CURRENT_PEN_COUNT_CORRECTION,
     note: options.note || "Manual current pen count correction",
     effectiveElapsedSeconds: Number.isFinite(effectiveElapsedSeconds) ? effectiveElapsedSeconds : null,
+    eventDayClockSeconds:getDayClockSecondsFromEffectiveElapsed(effectiveElapsedSeconds),
     wallClockTime,
     mode: appState.simulationMode ? "simulation" : "real",
     simulationRunLengthMode: appState.simulationMode ? appState.simulationRunLengthMode : "real",
@@ -2365,6 +2366,7 @@ function createPenFillEventDraft(options = {}) {
     sheepId,
     physicalSheepTakenFromPen,
     effectiveElapsedSeconds: Number.isFinite(effectiveElapsedSeconds) ? effectiveElapsedSeconds : null,
+    eventDayClockSeconds:getDayClockSecondsFromEffectiveElapsed(effectiveElapsedSeconds),
     wallClockTime,
     fullFillAmount: Number(rule.defaultRefillAmount),
     recommendedFillAmount: Number.isFinite(Number(options.recommendedFillAmount))
@@ -5927,6 +5929,13 @@ function formatQualityRatingSummary() {
   return latestRating ? latestRating.qualityRating : "—";
 }
 
+function receiptClock() {
+  if (!appState.dayComplete) return getCurrentDayClockSeconds();
+  // Results can arrive after the last bell. The displayed finish stays
+  // frozen. After reopening, that additional elapsed time is unknowable.
+  return appState.reopenedFinal ? null : getDayClockSecondsForTimestamp(recordNow());
+}
+
 function resultRun() {
   return Number(document.getElementById("resultRun")?.value || appState.currentRunIndex + 1)-1;
 }
@@ -6026,7 +6035,7 @@ function createQualityRatingRecordFromForm() {
       qualityRating, runIndex, manualResult:true, periodNumber:order,
       officialCountForPeriod, rejected, through,
       reason:document.getElementById("resultReason").value,
-      enteredClock:previous?.enteredClock ?? getCurrentDayClockSeconds(),
+      enteredClock:previous?.manualResult ? previous.enteredClock : receiptClock(),
       notes,
       officialWarning,
       warningReason,
@@ -6166,7 +6175,7 @@ function renderQualityRatingModal() {
     details.className = "quality-rating-history-details";
 
     const heading = document.createElement("strong");
-    heading.textContent = `${formatQualityPeriodLabel(record)} • Rating ${record.qualityRating}`;
+    heading.textContent = `${formatQualityPeriodLabel(record)} • Rating ${record.qualityRating || "—"}`;
     details.appendChild(heading);
 
     const meta = document.createElement("span");
@@ -6376,14 +6385,17 @@ function interruptObservation(reason) {
   pollGeneration++;
   lastSample = null;
   if (!appState.runActive) return;
-  if (!appState.signalGap) timingNote(reason + " • Check tally. Incomplete cycle excluded.");
+  const firstGap = !appState.signalGap;
+  if (firstGap) timingNote(reason + " • Check tally. Incomplete cycle excluded.");
   appState.signalGap = true;
+  appState.observedHigh = false;
+  appState.awaitingCatchBaseline = false;
   appState.lastMotorState = null;
   appState.currentMotorDisplay = "Unknown";
   Object.assign(appState.currentCycle, { motorOn:false, shearStart:null, catchStart:null });
   if (appState.pendingBreakAfterCurrentSheep) {
     finishRunAndEnterBreak(appState.pendingBreakSource, appState.pendingBreakStartedAtMs);
-  }
+  } else if (firstGap) autosaveState();
 }
 
 function checkContinuity() {
@@ -6398,11 +6410,12 @@ function checkContinuity() {
 }
 
 function correctClock(seconds) {
-  if (!Number.isInteger(seconds) || !seconds || appState.dayComplete ||
-      appState.pendingBreakAfterCurrentSheep || !(appState.runActive || appState.breakActive)) return;
+  if (!Number.isSafeInteger(seconds) || !seconds || Math.abs(seconds)>86400 ||
+      appState.dayComplete || !(appState.runActive || appState.breakActive)) return;
+  if (appState.pendingBreakAfterCurrentSheep) return showTimingNote("Clock unchanged • Waiting for final OFF");
   const ms = seconds * 1000;
-  if (appState.runActive && getEffectiveElapsedSeconds() + seconds < 0) return;
-  if (appState.breakActive && recordNow() + ms < appState.breakStartedAtMs) return;
+  if (appState.runActive && getEffectiveElapsedSeconds() + seconds < 0) return showTimingNote("Clock unchanged • Before run start");
+  if (appState.breakActive && recordNow() + ms < appState.breakStartedAtMs) return showTimingNote("Clock unchanged • Before break start");
   timingNote("Clock adjustment " + (seconds > 0 ? "+" : "") + seconds + " s");
   // Shift schedule anchors together. Never move observed motor edges.
   for (const key of ["runStartTime","dayClockStartRealMs","runEndTimeMs","officialRunEndTimeMs","breakStartedAtMs"]) {
@@ -6410,6 +6423,7 @@ function correctClock(seconds) {
   }
   if (appState.paused) appState.dayClockPausedSecondsFromMidnight += seconds;
   if (appState.runActive) appState.effectiveElapsedBeforePauseMs += ms;
+  appState.targetPacePredictionSnapshot = null;
   updateDayClockDisplay();
   updateLivePanel();
   updateStatsPanel();
@@ -6498,7 +6512,7 @@ function getDayClockSecondsFromEffectiveElapsed(effectiveElapsedSeconds) {
 
 function getDayClockSecondsForTimestamp(timestampMs) {
   const timestamp = getFiniteClockNumber(timestampMs);
-  const runStartTime = Number(appState.runStartTime);
+  const runStartTime = getFiniteClockNumber(appState.runStartTime);
   const dayClockStartSeconds = getFiniteClockNumber(appState.dayClockStartSecondsFromMidnight);
   if (!Number.isFinite(timestamp) || !Number.isFinite(runStartTime) || !Number.isFinite(dayClockStartSeconds)) return null;
   return dayClockStartSeconds + ((timestamp - runStartTime) / 1000);
@@ -6855,7 +6869,7 @@ function getSimulationRunLengthMinutesLabel() {
 
 function updateSimulationRunLengthControls() {
   const simulationEnabled = Boolean(appState.simulationMode);
-  const runActive = Boolean(appState.runActive);
+  const runActive = Boolean(appState.runActive || appState.breakActive);
   const mode = simulationEnabled ? appState.simulationRunLengthMode : "real";
   const customMode = simulationEnabled && mode === "custom";
 
@@ -7143,6 +7157,7 @@ function updateDayClockDisplay() {
     return;
   }
   const dayClockSeconds = getCurrentDayClockSeconds();
+  setText(document.getElementById("officialNow"),formatReviewRunDayClockSeconds(dayClockSeconds));
   if (!Number.isFinite(dayClockSeconds)) {
     setText(elements.dayClock, "—");
     return;
@@ -7153,6 +7168,7 @@ function updateDayClockDisplay() {
 function resetRunState() {
   pollGeneration++;
   appState.timingNotes = [];
+  appState.reopenedFinal=false;
   appState.signalGap = false;
   showTimingNote("");
   appState.runActive = false;
@@ -7373,6 +7389,13 @@ async function handleFinishRunBreakClick() {
 
 function startRun(startedAtMs = recordNow()) {
   if (appState.runActive || appState.dayComplete) return;
+  if (!appState.breakActive && isAutoScheduleType() && appState.completedRuns.length &&
+      appState.currentRunIndex===getScheduleForCurrentType().length-1) {
+    return showTimingNote("Last run already saved • Use Start New Day for another attempt");
+  }
+  if (!appState.runStartTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(elements.dayStartTimeInput?.value || "")) {
+    return showTimingNote("Enter the official start time first.");
+  }
   if (appState.breakActive && isAutoScheduleType() && !Number.isFinite(startedAtMs)) return;
   if (!elements.farmInput || !elements.targetSheepInput || !elements.startRunBtn || !elements.stopRunBtn || !elements.runStatus) {
     return;
@@ -7385,6 +7408,7 @@ function startRun(startedAtMs = recordNow()) {
     : null;
 
   saveFarmFromInput();
+  if (!hasPreviousRunAnchor) showTimingNote("");
 
   appState.runActive = true;
   if (hasPreviousRunAnchor) {
@@ -7396,6 +7420,7 @@ function startRun(startedAtMs = recordNow()) {
   lastTick = performance.now();
   lastWall = Date.now();
   appState.signalGap = false;
+  appState.observedHigh = false;
   appState.awaitingCatchBaseline = false;
   appState.runStartTime = resolvedStartedAtMs;
   if (elements.qualityRatingModalOverlay?.hidden === false) setupResultRun(resultRun());
@@ -7817,6 +7842,7 @@ function canRunSimulationMotorOffShortcut() {
 }
 
 function toggleSimulationModeShortcut() {
+  if (appState.runStartTime !== null) return;
   setSimulationMode(!appState.simulationMode);
 }
 
@@ -7838,6 +7864,9 @@ function updateModeStatusUI() {
 }
 
 function getMotorStateDisplay() {
+  if (!appState.simulationMode && appState.runActive && appState.lastMotorState===null) {
+    return appState.observedHigh ? "ON · start unknown" : "Unknown";
+  }
   return appState.currentCycle.motorOn ? "ON" : "OFF";
 }
 
@@ -8413,12 +8442,18 @@ async function resetCurrentSheepTiming() {
   const resetTimeMs = appState.paused && Number.isFinite(appState.pauseStartedAtMs)
     ? appState.pauseStartedAtMs
     : recordNow();
-  const catchStartMs = Number(appState.currentCycle?.catchStart);
+  const catchStartMs = getFiniteClockNumber(appState.currentCycle?.catchStart);
   const abandonedElapsedMs = Number.isFinite(catchStartMs)
     ? Math.max(resetTimeMs - catchStartMs, 0)
     : 0;
 
+  if (!appState.simulationMode) {
+    interruptObservation("Live cycle reset");
+    updateLivePanel();
+    return;
+  }
   if (abandonedElapsedMs > 0) {
+    appState.runStartTime += abandonedElapsedMs;
     appState.discardedResetElapsedMs = getDiscardedResetElapsedMs() + abandonedElapsedMs;
     if (Number.isFinite(appState.runEndTimeMs)) {
       appState.runEndTimeMs += abandonedElapsedMs;
@@ -8484,10 +8519,10 @@ function applyMotorOnTransition(source = "unknown") {
 
   appState.currentCycle.motorOn = true;
   appState.currentCycle.shearStart = now;
-  appState.currentCycle.officialOn = getCurrentDayClockSeconds();
+  appState.currentCycle.officialOn = getDayClockSecondsForTimestamp(now);
   appState.currentMotorDisplay = "ON";
 
-  if (!appState.currentCycle.catchStart) {
+  if (!appState.currentCycle.catchStart && !appState.awaitingCatchBaseline) {
     appState.currentCycle.catchStart = now;
   }
 
@@ -8531,8 +8566,8 @@ function applyMotorOffTransition(source = "unknown") {
   const fullCycle = shearDuration + catchDuration;
 
   const effectiveElapsedSeconds = getEffectiveElapsedSeconds();
-  const calculatedEndDayClockSeconds = getDayClockSecondsFromEffectiveElapsed(effectiveElapsedSeconds);
-  const calculatedStartDayClockSeconds = appState.currentCycle.officialOn;
+  const calculatedEndDayClockSeconds = getDayClockSecondsForTimestamp(now);
+  const calculatedStartDayClockSeconds = appState.currentCycle.officialOn ?? getDayClockSecondsForTimestamp(appState.currentCycle.shearStart);
   const endDayClockSeconds = Number.isFinite(calculatedEndDayClockSeconds) ? calculatedEndDayClockSeconds : null;
   const startDayClockSeconds = Number.isFinite(calculatedStartDayClockSeconds) ? calculatedStartDayClockSeconds : null;
   const dayNumber = appState.daySheep.length + 1;
@@ -8640,7 +8675,7 @@ function calculateAverages() {
   );
 
   const runElapsedSeconds = Math.max(
-    getEffectiveElapsedSeconds(),
+    appState.breakActive ? (appState.latestCompletedRunSnapshot?.effectiveElapsedSeconds ?? 0) : getEffectiveElapsedSeconds(),
     1
   );
   appState.currentStats = {
@@ -10416,7 +10451,7 @@ function formatReviewRunSnapshotEventClock(snapshot, event) {
     return formatReviewRunDayClockSecondsShort(runStartDayClockSeconds + sheepEffectiveElapsedSeconds);
   }
 
-  const eventTimestamp = event?.timestamp || event?.createdAt;
+  const eventTimestamp = event?.wallClockTime || event?.timestamp || event?.createdAt;
   const fallbackSeconds = getReviewRunDayClockSecondsFromTimestamp(
     eventTimestamp,
     snapshot?.runStartTime,
@@ -10489,7 +10524,7 @@ function renderCompletedRunReport(container, snapshot, options = {}) {
 
   const intro = document.createElement("div");
   intro.className = "review-run-intro status-box minimal-status";
-  intro.textContent = options.introText || `Frozen snapshot captured ${snapshot.capturedAt ? new Date(snapshot.capturedAt).toLocaleString() : "at run finish"}. Live panels continue to update separately.`;
+  intro.textContent = options.introText || `Timing at run finish. Referee results and event notes include saved corrections.`;
   container.appendChild(intro);
 
   const runInfo = appendReviewRunSection(container, "Run Info");
@@ -10618,7 +10653,7 @@ function renderSelectedHistoricalRun(container, snapshot) {
     titleElement: elements.runHistoryModalTitle,
     titlePrefix: "Run History",
     emptyText: "Select a completed run to view its saved report.",
-    introText: `Historical run snapshot. Live panels continue separately. Saved ${snapshot?.capturedAt ? new Date(snapshot.capturedAt).toLocaleString() : "at run finish"}.`
+    introText: `Historical timing. Referee results and event notes include saved corrections. Live timing continues separately.`
   });
 }
 
@@ -15261,13 +15296,14 @@ function updateLivePanel() {
   if (preparedForNextRunBreak) {
     const schedule = getScheduleForCurrentType();
     const nextRunIndex = Math.min(appState.currentRunIndex + 1, schedule.length - 1);
-    countdownSeconds = schedule[nextRunIndex] || getCurrentRunDurationSeconds();
+    countdownSeconds = appState.dayComplete ? 0 : schedule[nextRunIndex] || getCurrentRunDurationSeconds();
   }
 
   setText(elements.motorState, getMotorStateDisplay());
   updateModeStatusUI();
-  setText(elements.currentShear, formatSeconds(shearCurrent));
-  setText(elements.currentCatch, formatSeconds(catchCurrent));
+  const uncertain=appState.runActive && !appState.simulationMode && appState.lastMotorState===null;
+  setText(elements.currentShear, uncertain ? "—" : formatSeconds(shearCurrent));
+  setText(elements.currentCatch, uncertain || appState.awaitingCatchBaseline ? "—" : formatSeconds(catchCurrent));
   updateTotalSheepTimeDisplay(calculateTargetMetrics().requiredCycle, liveDisplayNowMs);
   setText(elements.runClock, formatCountdown(preparedForNextRunBreak ? 0 : getEffectiveElapsedSeconds()));
   setText(elements.runCountdown, formatCountdown(countdownSeconds));
@@ -15496,10 +15532,7 @@ function getMotorStateFromResponse(data, mode) {
           if (parsed !== null) return parsed;
         }
       }
-      for (const value of Object.values(components)) {
-        const parsed = readSwitchState(value);
-        if (parsed !== null) return parsed;
-      }
+
     }
 
     const directCandidates = [data?.switches?.[0], data?.inputs?.[0], data?.["switch:0"], data?.["input:0"]];
@@ -15525,14 +15558,15 @@ async function fetchShellyState() {
 
   const url = getShellyUrl();
   const started = performance.now();
-  const response = await fetch(url, { cache: "no-store" });
-  const responseTimeMs = performance.now() - started;
+  const response = await fetch(url, { cache: "no-store", signal:AbortSignal.timeout(5000) });
+  let responseTimeMs = performance.now() - started;
 
   if (!response.ok) {
     return { ok: false, parsedState: null, responseTimeMs, debugText: `HTTP ${response.status}` };
   }
 
   const rawText = await response.text();
+  responseTimeMs = performance.now() - started;
   let data;
   try {
     data = JSON.parse(rawText);
@@ -15591,13 +15625,20 @@ async function pollShelly() {
     // A high first sample is not an ON edge. Wait for a known OFF baseline.
     if (appState.lastMotorState === null && nextState) {
       interruptObservation("Motor already on");
+      appState.observedHigh = true;
       updateConnectionStatus({...result, debugText:MOTOR_ALREADY_ON_WARNING});
       return;
     }
     if (appState.signalGap) {
       appState.signalGap = false;
-      appState.currentCycle.catchStart = null;
-      appState.awaitingCatchBaseline = true;
+      // If we just saw high then low, this is a known OFF edge. We
+      // cannot time the missed shear, but the next catch is measurable.
+      appState.currentCycle.catchStart = appState.observedHigh ? recordNow() : null;
+      appState.awaitingCatchBaseline = !appState.observedHigh;
+      appState.observedHigh = false;
+      timingNote(appState.awaitingCatchBaseline ?
+        "Shelly restored OFF • Waiting for next complete catch interval" :
+        "Shelly restored • OFF observed, timing next catch");
     }
     appState.currentMotorDisplay = nextState ? "ON" : "OFF";
 
@@ -15743,6 +15784,12 @@ function resumeDayClock() {
 function setPaused(paused) {
   const nextPaused = Boolean(paused);
   if (appState.paused === nextPaused) return;
+  if (nextPaused && appState.pendingBreakAfterCurrentSheep) {
+    showTimingNote("Waiting for the last sheep to finish");
+    return;
+  }
+  lastTick = performance.now();
+  lastWall = Date.now();
 
   appState.paused = nextPaused;
 
@@ -15781,6 +15828,7 @@ function setPaused(paused) {
     if (appState.officialRunEndTimeMs) {
       appState.officialRunEndTimeMs += pauseDurationMs;
     }
+    if (Number.isFinite(appState.pendingBreakStartedAtMs)) appState.pendingBreakStartedAtMs += pauseDurationMs;
     appState.pauseStartedAtMs = null;
   }
 
@@ -17009,9 +17057,7 @@ function createManualSaveSummary(payload, name) {
   const state = payload?.state || {};
   const savedAt = Number(payload?.savedAt) || Date.now();
   const runNumber = Math.max((Number(state.currentRunIndex) || 0) + 1, 1);
-  const dayClockSeconds = Number.isFinite(state.dayClockSnapshotSeconds)
-    ? state.dayClockSnapshotSeconds
-    : getCurrentDayClockSeconds();
+  const dayClockSeconds = state.dayClockSnapshotSeconds;
   let status = "Stopped";
   if (state.dayComplete) status = "End of Day";
   else if (state.breakActive || state.preparedForNextRunBreak) status = "Break";
@@ -17026,7 +17072,7 @@ function createManualSaveSummary(payload, name) {
     status,
     sessionIdentity: getSessionIdentity(payload),
     runType: getTimeSystemLabel(payload?.runType),
-    dayClock: Number.isFinite(dayClockSeconds) ? formatSecondsFromMidnightClock(dayClockSeconds) : "00:00:00"
+    dayClock: Number.isFinite(dayClockSeconds) ? formatSecondsFromMidnightClock(dayClockSeconds) : "—"
   };
 }
 
@@ -17068,7 +17114,7 @@ function exportSession() {
     summary: createManualSaveSummary(payload, "Session export"),
     payload
   };
-  const blob = new Blob([JSON.stringify(envelope, null, 2)], { type: "application/json" });
+  const blob = new Blob([JSON.stringify(envelope)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const downloadLink = document.createElement("a");
   downloadLink.href = url;
@@ -17153,9 +17199,7 @@ function sanitizePdfFilenamePart(value) {
 }
 
 function getPdfExportFilename(snapshot = getPdfExportSnapshot()) {
-  const exportedAt = snapshot.exportedAtDate || new Date();
-  const pad = (value) => String(value).padStart(2, "0");
-  const timestamp = `${exportedAt.getFullYear()}-${pad(exportedAt.getMonth() + 1)}-${pad(exportedAt.getDate())}_${pad(exportedAt.getHours())}-${pad(exportedAt.getMinutes())}`;
+  const timestamp = sanitizePdfFilenamePart(snapshot.live?.dayClock || "Unknown");
   const sessionDate = sanitizePdfFilenamePart(snapshot.sessionDate || "No-Date");
   const farm = sanitizePdfFilenamePart(snapshot.farm || "Unknown-Event");
   const runNumber = sanitizePdfFilenamePart(snapshot.runNumber || "1");
@@ -17226,7 +17270,7 @@ function getPdfExportSnapshot() {
     targetPaceVisible,
     sheep: clonePdfArray(appState.sheep),
     daySheep: clonePdfArray(appState.daySheep),
-    penFillEvents: clonePdfArray(appState.penFillEvents),
+    penFillEvents: clonePdfArray(getCurrentRunPenFillEvents()),
     qualityRatings: clonePdfArray(receipts(appState.currentRunIndex)),
     reviewBlocks: clonePdfArray(appState.reviewBlocks),
     trendBuckets: clonePdfArray(trendBuckets),
@@ -17316,7 +17360,7 @@ function exportPdf() {
 
   const snapshot = getPdfExportSnapshot();
   pdfExportCursorY = PDF_EXPORT_MARGIN;
-  pdfExportGeneratedAtLabel = snapshot.exportedAt;
+  pdfExportGeneratedAtLabel = "at record time " + snapshot.live.dayClock;
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(16);
@@ -17325,7 +17369,7 @@ function exportPdf() {
   pdfExportCursorY += 7;
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8);
-  doc.text(`Generated ${snapshot.exportedAt}`, PDF_EXPORT_MARGIN, pdfExportCursorY);
+  doc.text(`Record time ${snapshot.live.dayClock}`, PDF_EXPORT_MARGIN, pdfExportCursorY);
   pdfExportCursorY += 8;
 
   addPdfSectionTitle(doc, "1. Header / Report Info");
@@ -17385,7 +17429,10 @@ function exportPdf() {
     event.sheepNumber ?? event.physicalSheepTakenFromPen ?? "—",
     event.actualFillAmount ?? event.fillAmount ?? event.refillAmount ?? "—",
     event.source || "—",
-    formatPdfDateTime(event.timestamp || event.createdAt),
+    formatReviewRunSnapshotEventClock({
+      sheep:snapshot.sheep, runStartTime:appState.runStartTime,
+      runStartDayClockSeconds:appState.dayClockStartSecondsFromMidnight
+    },event),
     event.note || event.reason || "—"
   ]));
 
@@ -17625,16 +17672,21 @@ function createManualSaveId() {
 function writeManualSave(id, payload, name, index = loadManualSaveIndex()) {
   const summary = createManualSaveSummary(payload, name);
   const entry = { id, ...summary };
-  localStorage.setItem(getManualSaveStorageKey(id), JSON.stringify({ ...payload, manualSave: entry }));
-  saveManualSaveIndex([entry, ...index.filter((item) => item.id !== id)]);
+  const key=getManualSaveStorageKey(id);
+  const original=localStorage.getItem(key);
+  localStorage.setItem(key, JSON.stringify({ ...payload, manualSave: entry }));
+  try {
+    saveManualSaveIndex([entry, ...index.filter((item) => item.id !== id)]);
+  } catch(error) {
+    if (original===null) localStorage.removeItem(key);
+    else localStorage.setItem(key,original);
+    throw error;
+  }
   return entry;
 }
 
 async function saveManualSessionAsNew() {
-  const payload = getAutosavePayload();
-  payload.type = "manual";
-  payload.savedAt = Date.now();
-  const suggestedName = generateSuggestedManualSaveName(payload);
+  const suggestedName = generateSuggestedManualSaveName();
   const enteredName = await showInputModal({
     title: "Save testing session",
     message: "Save testing session as:",
@@ -17655,6 +17707,8 @@ async function saveManualSessionAsNew() {
     return;
   }
 
+  const payload = getAutosavePayload();
+  payload.type = "manual";
   const entry = writeManualSave(createManualSaveId(), payload, name);
   updateManualSessionStatus(`Saved manual session: ${entry.name}`);
 }
@@ -17714,6 +17768,15 @@ async function overwriteManualSession() {
 }
 
 async function saveManualSession() {
+  try {
+    await chooseManualSave();
+  } catch(error) {
+    showTimingNote("Manual save failed • Export session to a file");
+    updateManualSessionStatus("Manual save failed");
+  }
+}
+
+async function chooseManualSave() {
   const choice = await manualSaveChoiceModal();
   if (choice === "new") {
     await saveManualSessionAsNew();
@@ -17749,7 +17812,7 @@ async function loadManualSession(id) {
     cancelText: "Cancel"
   });
   if (!confirmed) return;
-  restoreSessionPayload(payload, { source: "manual", forcePaused: true });
+  if (!restoreSessionPayload(payload, { source: "manual", forcePaused: true })) return showTimingNote("Could not load manual session");
   updateManualSessionStatus(`Loaded manual session: ${name}`);
 }
 
@@ -18020,31 +18083,39 @@ function loadControlsDockSettings() {
   }
 }
 
-function shiftTimestampByGap(value, gapMs) {
-  return Number.isFinite(value) ? value + gapMs : value;
-}
-
 function restoreSessionPayload(raw, options = {}) {
   if (!raw || !raw.state) return false;
   const forcePaused = Boolean(options.forcePaused);
   // An offline gap is unobservable. Resume from the checkpoint and ask
   // for a referee cross-check instead of adding arbitrary wall-clock time.
   const savedAtMs = Number(raw.recordStamp) || Number(raw.savedAt);
-  if (!Number.isFinite(savedAtMs) || !Array.isArray(raw.state.sheep)) return false;
+  if (!Number.isFinite(savedAtMs) || !Array.isArray(raw.state.sheep) ||
+      !raw.state.currentCycle || typeof raw.state.currentCycle!=="object" ||
+      !raw.state.target || typeof raw.state.target!=="object" ||
+      (raw.state.runActive && !Number.isFinite(raw.state.runStartTime))) return false;
   recordOrigin = savedAtMs - performance.now();
   const restoreTimeMs = savedAtMs;
-  const restoreGapMs = 0;
   pollGeneration++;
   lastSample = null;
   lastTick = performance.now();
   lastWall = Date.now();
   const currentKeyboardShortcuts = appState.keyboardShortcuts;
-  Object.assign(appState, raw.state);
+  // Only restore session data, never browser timer IDs or runtime controls.
+  const allowed=new Set(Object.keys(getAutosavePayload().state));
+  appState.qualityRatings=[];
+  appState.daySheep=null;
+  appState.officialRejectedAdjustment=0;
+  for (const [key,value] of Object.entries(raw.state)) {
+    if (allowed.has(key)) appState[key]=value;
+  }
   appState.sessionDate = sanitizeSessionDate(raw.sessionDate) || appState.sessionDate;
+  try { localStorage.setItem(SESSION_DATE_STORAGE_KEY,appState.sessionDate); }
+  catch { showTimingNote("Could not save session date"); }
   appState.finalClock = raw.state.finalClock ?? null;
   appState.timingNotes = Array.isArray(raw.state.timingNotes) ? raw.state.timingNotes : [];
   appState.completedRuns = raw.state.completedRuns || [];
   appState.signalGap = false;
+  appState.observedHigh = false;
   appState.awaitingCatchBaseline = false;
   appState.keyboardShortcuts = currentKeyboardShortcuts;
   if (raw.runType && elements.runType) elements.runType.value = raw.runType;
@@ -18081,6 +18152,7 @@ function restoreSessionPayload(raw, options = {}) {
   appState.breakSource = typeof appState.breakSource === "string" ? appState.breakSource : null;
   appState.preparedForNextRunBreak = appState.breakActive && Boolean(appState.preparedForNextRunBreak);
   appState.dayComplete = Boolean(appState.dayComplete);
+  appState.reopenedFinal=appState.dayComplete;
   appState.breakBannerDismissedForCurrentBreak = Boolean(appState.breakBannerDismissedForCurrentBreak);
   appState.pendingBreakAfterCurrentSheep = Boolean(appState.pendingBreakAfterCurrentSheep);
   appState.pendingBreakStartedAtMs = Number.isFinite(appState.pendingBreakStartedAtMs) ? appState.pendingBreakStartedAtMs : null;
@@ -18099,19 +18171,17 @@ function restoreSessionPayload(raw, options = {}) {
     ? appState.latestCompletedRunSnapshot
     : null;
   appState.completedRuns = sanitizeCompletedRuns(appState.completedRuns);
+  if (!appState.completedRuns.length && Array.isArray(appState.latestCompletedRunSnapshot?.sheep)) {
+    appendCompletedRunSnapshot(appState.latestCompletedRunSnapshot);
+  }
   migrateLegacyRejectedSheepStatusesToAdjustment();
   appState.recordType = appState.recordType === "strongWoolLambs" || appState.recordType === "strongWoolEwes" ? appState.recordType : "none";
   if (forcePaused && appState.runActive) {
-    appState.runStartTime = shiftTimestampByGap(appState.runStartTime, restoreGapMs);
-    if (appState.currentCycle && typeof appState.currentCycle === "object") {
-      appState.currentCycle.shearStart = shiftTimestampByGap(appState.currentCycle.shearStart, restoreGapMs);
-      appState.currentCycle.catchStart = shiftTimestampByGap(appState.currentCycle.catchStart, restoreGapMs);
-    }
-    appState.runEndTimeMs = shiftTimestampByGap(appState.runEndTimeMs, restoreGapMs);
-    appState.officialRunEndTimeMs = shiftTimestampByGap(appState.officialRunEndTimeMs, restoreGapMs);
-
+    // Already-paused checkpoints retain the original pause boundary.
+    const pauseStamp = appState.paused && Number.isFinite(appState.pauseStartedAtMs)
+      ? appState.pauseStartedAtMs : restoreTimeMs;
     appState.paused = true;
-    appState.pauseStartedAtMs = restoreTimeMs;
+    appState.pauseStartedAtMs = pauseStamp;
     if (Number.isFinite(appState.effectiveResumeRealMs)) {
       appState.effectiveElapsedBeforePauseMs += Math.max(savedAtMs - appState.effectiveResumeRealMs, 0);
       appState.effectiveResumeRealMs = null;
@@ -18121,7 +18191,12 @@ function restoreSessionPayload(raw, options = {}) {
     }
   }
   if ((appState.runActive || appState.breakActive) && !appState.dayComplete) {
-    if (appState.runActive && !appState.simulationMode) interruptObservation("Session reopened");
+    if (appState.runActive && !appState.simulationMode) {
+      // Avoid writing a partially restored payload before UI and layout
+      // settings have been restored as well.
+      appState.signalGap=true;
+      interruptObservation("Session reopened");
+    }
     timingNote("Restored at saved time • Check referee clock and tally. Use Sync to add missing seconds.");
   }
   if (elements.recordType) elements.recordType.value = appState.recordType;
@@ -18214,10 +18289,10 @@ function loadLastSave() {
   try {
     const autosaveKey = getAutosaveStorageKey();
     const raw = JSON.parse(localStorage.getItem(autosaveKey) || localStorage.getItem(AUTOSAVE_STORAGE_KEY) || "null");
-    if (!restoreSessionPayload(raw, { source: "autosave" })) return;
+    if (!restoreSessionPayload(raw, { source: "autosave" })) return showTimingNote("No readable autosave for this date");
     updateManualSessionStatus("Loaded last autosave");
   } catch (error) {
-    console.debug("Failed to load autosave", error);
+    showTimingNote("Autosave unreadable • Check your exported session");
   }
 }
 
@@ -20083,7 +20158,7 @@ async function updateOfflineStatusPanel() {
   if (!elements.swInstalledStatus && !elements.offlineCachedStatus && !elements.networkStatus) return;
 
   if (elements.networkStatus) {
-    elements.networkStatus.textContent = navigator.onLine ? "internet available" : "offline / local network only";
+    elements.networkStatus.textContent = navigator.onLine ? "Network connected · internet not required" : "Offline";
   }
 
   if (elements.swInstalledStatus) {
@@ -20095,8 +20170,10 @@ async function updateOfflineStatusPanel() {
   if (elements.offlineCachedStatus) {
     try {
       const cache = await caches.open(SW_CACHE_NAME);
-      const keys = await cache.keys();
-      elements.offlineCachedStatus.textContent = keys.length >= 5 ? "yes" : "no";
+      const files=["index.html","script.js","analysis.js","styles.css","day-pdf.js",
+        "vendor/jspdf.umd.min.js","vendor/jspdf.plugin.autotable.min.js"];
+      const matches=await Promise.all(files.map(file=>cache.match("./"+file)));
+      elements.offlineCachedStatus.textContent = matches.every(Boolean) ? "yes" : "no";
     } catch (error) {
       elements.offlineCachedStatus.textContent = "no";
     }
@@ -20348,6 +20425,9 @@ if (isDashboardPage()) {
     correctClock(Number(document.getElementById("syncSeconds").value));
     event.target.reset();
   };
+  try {
+    if (localStorage.getItem(getAutosaveStorageKey())) showTimingNote("Saved day available • Use Load Last Autosave before starting again");
+  } catch { showTimingNote("Browser storage unavailable"); }
   document.getElementById("timingNote").onclick = () => showTimingNote("");
   document.getElementById("breakBadge").onclick = showBreakBannerForCurrentBreak;
   document.getElementById("minusSecond").onclick = () => correctClock(-1);

@@ -23,7 +23,7 @@ function fresh(storage=new Map()) {
     localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
     document:{...element(),getElementById:id=>ids.get(id)||null,createElement:element,
       createDocumentFragment:element,createTextNode:element,body:element(),documentElement:element()},
-    t:100, navigator:{},location:{protocol:"http:"},addEventListener:noop,HTMLElement:class {},HTMLTableElement:class {},HTMLCanvasElement:class {},HTMLTextAreaElement:class {},HTMLTemplateElement:class {},HTMLInputElement:class {},HTMLButtonElement:class {},HTMLSelectElement:class {},
+    t:100, navigator:{},location:{protocol:"http:"},resizeHandlers:[],addEventListener:(name,fn)=>{if(name==="resize")scope.resizeHandlers.push(fn)},HTMLElement:class {},HTMLTableElement:class {},HTMLCanvasElement:class {},HTMLTextAreaElement:class {},HTMLTemplateElement:class {},HTMLInputElement:class {},HTMLButtonElement:class {},HTMLSelectElement:class {},
     setInterval:noop,clearInterval:noop,setTimeout:noop,clearTimeout:noop, requestAnimationFrame:noop,
     structuredClone,URLSearchParams,TextEncoder,TextDecoder,atob,btoa,Blob};
   scope.window=scope;
@@ -66,7 +66,7 @@ async function test(){
     const seq=[false,true,null,true,false,true,false,true,false];
     fetchShellyState=async()=>{t+=200;let value=seq.shift();return {ok:value!==null,parsedState:value,responseTimeMs:10}};
     while(seq.length)await pollShelly();
-    assert.equal(appState.sheep.length,2);assert.ok(appState.timingNotes.length>=1)
+    assert.equal(appState.sheep.length,3);assert.ok(appState.timingNotes.length>=1)
   })()`);
   console.log("Clock, pause, midnight, reload and mocked Shelly interruption passed");
   for(const type of ["8","9"]){
@@ -208,7 +208,6 @@ async function test(){
     assert.ok(restoreSessionPayload(validateImportedSessionJson(payload).payload,{source:"manual",forcePaused:true}));
     assert.equal(appState.completedRuns.length,2);
     appState.completedRuns.push({...appState.completedRuns[0],runIndex:4,sessionDate:"1999-01-01"});
-    elements.sessionDate.value="2026-12-19";
     assert.equal(recordRuns().length,2);
     startNewDay();assert.equal(recordRuns().length,0);
   `);
@@ -270,5 +269,52 @@ async function test(){
   assert.equal(day.sections[0].body[1][1],995);
   if(process.env.DAY_PDF)fs.writeFileSync(process.env.DAY_PDF,bytes);
   console.log("Five-run 1,000 sheep schedule, 995 accepted, final clock, save size and full PDF passed");
+  await fresh()(`(async()=>{
+    begin();advance(4);handleMotorOn();window.innerWidth=1366;window.innerHeight=768;
+    resizeHandlers.forEach(fn=>fn());window.innerWidth=1920;resizeHandlers.forEach(fn=>fn());
+    advance(15);handleMotorOff();assert.equal(appState.sheep[0].fullCycle,19);
+    toggleSimulationModeShortcut();assert.ok(appState.simulationMode);
+    showInputModal=async()=>{cycle();return "Manual checkpoint"};
+    await saveManualSessionAsNew();
+    const manual=readManualSave(loadManualSaveIndex()[0].id);
+    assert.equal(manual.state.sheep.length,2);
+    advance(10);assert.ok(restoreSessionPayload(manual,{forcePaused:true,source:"manual"}));
+    assert.equal(getEffectiveElapsedSeconds(),53);
+    setPaused(false);cycle();assert.equal(getEffectiveElapsedSeconds(),87);
+    assert.ok(!restoreSessionPayload({state:{sheep:[]},savedAt:123}));
+    localStorage.setItem=()=>{throw Error("Quota")};
+    cycle();assert.ok(storageError);assert.equal(appState.sheep.length,4);
+  })()`);
+  await fresh()(`(async()=>{
+    begin();appState.simulationMode=false;
+    assert.equal(getMotorStateFromResponse({"switch:0":{output:false}},"rpcStatus"),false);
+    assert.equal(getMotorStateFromResponse({components:{"light:1":{output:true}}},"rpcStatus"),null);
+    let reply;
+    fetchShellyState=()=>new Promise(resolve=>{reply=resolve});
+    const waiting=pollShelly();advance(7200);
+    reply({ok:true,parsedState:true,responseTimeMs:10});await waiting;
+    assert.equal(appState.sheep.length,0);assert.equal(appState.lastMotorState,null);
+    const raw=JSON.parse(JSON.stringify(getAutosavePayload()));
+    delete raw.recordStamp;raw.savedAt=recordNow();
+    delete raw.state.completedRuns;
+    assert.ok(restoreSessionPayload(raw,{source:"manual",forcePaused:true}));
+    assert.equal(appState.completedRuns.length,1);
+    advance(1800);assert.equal(appState.currentRunIndex,1);
+  })()`);
+  await fresh()(`(async()=>{
+    begin();cycle();appState.simulationMode=false;
+    const seq=[false,true,null,false,true,false,true,false];
+    fetchShellyState=async()=>{t+=200;const value=seq.shift();return {ok:value!==null,parsedState:value,responseTimeMs:15}};
+    while(seq.length)await pollShelly();
+    assert.equal(appState.sheep.length,2);
+    assert.ok(appState.timingNotes.some(n=>n.message.includes("shear only")));
+    const elapsed=getEffectiveElapsedSeconds();
+    confirmModal=async()=>true;await resetCurrentSheepTiming();
+    assert.equal(getEffectiveElapsedSeconds(),elapsed);
+    assert.ok(!appState.paused);
+  })()`);
+  fresh()(`begin();wall+=3600000;checkContinuity();assert.ok(appState.timingNotes.length);assert.equal(getEffectiveElapsedSeconds(),0);appState.simulationMode=false; t+=4000;checkContinuity();assert.ok(appState.signalGap);assert.equal(getMotorStateDisplay(),"Unknown")`);
+  fresh()(`setSimulationMode(true);setSimulationRunLengthMode("test5");begin();advance(300);assert.ok(appState.breakActive);assert.ok(skipBreakForTesting());assert.equal(getCurrentDayClockSeconds(),27300)`);
+  console.log("Display resize, save during naming, quota, late responses, legacy break reload and live reset passed");
 }
 test().catch(e=>{console.error(e);process.exitCode=1});

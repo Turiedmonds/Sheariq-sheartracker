@@ -31,9 +31,9 @@ Keep the command windows open while using the app. If those windows are closed, 
 
 ## After pulling code updates
 
-After a PR is merged and you run `git pull` in VS Code, use this workflow:
+Before a trial, export any session you need and close the old tab and launcher windows. In VS Code open the Shear Tracker folder and use Terminal → New Terminal. Run `git branch --show-current`. If it shows `main`, run `git pull --ff-only origin main`. If Git reports a conflict, keep the existing files and resolve it before launching.
 
-1. Pull the latest code in VS Code.
+1. Check the pull completed successfully.
 2. Close the old browser tab if needed.
 3. Close old ShearTracker command windows if the app does not refresh properly.
 4. Double-click `start_sheartracker.bat` again.
@@ -99,3 +99,31 @@ Quick meaning of addresses:
 - `localhost` means **this computer**.
 - `8080` is the local app page.
 - `5000` is the local Shelly helper/proxy.
+
+## Record trial checklist
+
+Use one tracker tab in the same Edge or Chrome profile at [localhost](http://localhost:8080/index.html). Keep the laptop on power and awake. Leave both command windows open. For an extra display use Windows + P → Duplicate. No second web session is needed. The app only monitors motor state.
+
+### Rehearse before the attempt
+
+1. Check the four toolbar buttons **Day PDF**, **Compare runs**, **Review events** and **Refereeing**. If missing, press Ctrl + F5. Keep Autosave on. Set the session date, event, day target, Time System and Day Start Time. Select the mode before starting. For simulation use **5 min test** or **Custom test minutes**. For a real attempt use **Real run** with Simulation Mode off.
+2. Start at 07:00 official time while the laptop shows another time. Press Start Run on the referee's go. After about 4 seconds press Motor ON, then Motor OFF about 30 seconds later. Expect one row with roughly 4 seconds catch, 30 shear and 34 total, ending about 07:00:34. Press +1 s then −1 s. The clock should change and the row should stay intact. A Windows time adjustment during a simulation must not change measured durations.
+3. Run a short simulation. Leave a sheep ON across the bell, then press OFF. Expect one last sheep and the break countdown already running. A new ON at or after the bell should add nothing. Hide the banner. Open history or a comparison. The break badge should remain visible. Leave one full break to run down. Expect warnings at 60 and 10 seconds and a fresh run without closing your review. Use **Skip Break for Testing** for other simulated breaks. It is unavailable in real mode.
+4. Open **Refereeing**. Enter counts for one batch, never a running total. Check Run and Through sheep #. With 53 logged, enter 50 accepted, 2 rejected and through 53. Expect 50 official and +1 difference. Two further sheep should give 52 estimated, 50 official. Enter late results by picking the earlier run. Edit a result and check totals, warnings and the PDF. Results without a rating can be saved. If the coverage is unknown, the estimate and difference depend on the boundary you enter.
+5. Confirm drink and cutter together on one row. Under **Review events** expect one of each and a single shared catch. Add a custom marker and check it can be reused. Compare a live run with another using Refresh live data. Confirm the default window is the shorter duration. Test full and custom periods.
+6. **Export session** saves a JSON backup. Save it separately after each run. **Day PDF** saves the shareable report. Compare figures with referee notes. Verify files open without internet. If local storage fills up, export immediately. Do not clear browser data while relying on local saves.
+7. Refresh during a practice run, then choose **Load Last Autosave** before starting anything else. Expect the last saved clock, completed rows and history. Manual Load Session and Import session open active runs paused. Break saves continue counting from their saved time. Unpause as appropriate, compare with the referee and use **Sync** to enter the signed difference in seconds. A positive correction can cross the bell. A pause freezes the record clock. Sleep, a closed tab or Wi-Fi loss can miss transitions. Review the tally. Never add invented timings.
+8. In a controlled equipment rehearsal connect to **Shear-Tracker-Shelly** and use the connection settings above. Start with motor OFF. Check ten normal ON/OFF cycles against an independent stopwatch. Expect ten rows and one per cycle. Record individual differences and any drift. Polling at 200 ms plus network and browser delays limits precision. Check starts and stops close to the bell separately.
+9. Interrupt Wi-Fi during a practice cycle. Expect an unknown or uncertain signal, no fabricated completion and a note in the report. Reconnect. If ON is observed before OFF, the next catch can start at that OFF. If already OFF, the next shear may be logged only as a timing note until an OFF edge establishes a catch. Verify a complete subsequent cycle logs normally. Check motor tests in breaks add no sheep.
+10. Disconnect the duplicated monitor during timing. The laptop should keep logging. Complete a full real-duration rehearsal on the intended equipment. Compare the clock with the referee at every bell. Keep independent records until satisfied with accuracy and recovery.
+
+| System | Expected working periods at default start | Breaks in minutes |
+| --- | --- | --- |
+| 8 hours | 07:00–09:00, 09:30–11:30, 12:30–14:30, 15:00–17:00 | 30, 60, 30 |
+| 9 hours | 05:00–07:00, 08:00–09:45, 10:15–12:00, 13:00–14:45, 15:15–17:00 | 60, 30, 60, 30 |
+
+**Stop Run** ends timing manually. **Finish Run / Break** can deliberately start the break early and move the next start. Let the schedule advance automatically during the trial. **Start New Day** clears the current record and replaces that date's autosave. Export first.
+
+### Automated checks
+
+Run `node tests/trial.cjs` and `node tests/offline.cjs` with Node 22 or newer from the project folder. These simulate the page controls, clock, motor readings and cache. They use the bundled PDF libraries. No packages or physical devices are needed. Hardware, browser layout and Windows launch tests remain separate.
