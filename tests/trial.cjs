@@ -147,5 +147,21 @@ async function test(){
     assert.equal(receipts(0)[0].reason,"Example");
     assert.equal(appState.completedRuns[0].tally.accepted,51)`);
   console.log("Referee entry, discrepancy, pace, late results, correction, deletion and restore passed");
+  fresh()(`
+    elements.targetSheepInput.value="700";begin();
+    for(let i=0;i<10;i++)cycle(4,30+(i%2)*0.1);
+    assert.equal(paceChange(appState.sheep,"fullCycle").sustained,false);
+    cycle(4,37);assert.equal(paceChange(appState.sheep,"fullCycle").sustained,false);
+    for(let i=0;i<5;i++)cycle(4.5,31.5);
+    assert.ok(dayOutlook().buffer>0);
+    assert.ok(dayOutlook().recent<dayOutlook().projected);
+    for(const metric of ["catchDuration","shearDuration","fullCycle"])
+      assert.ok(paceChange(appState.sheep,metric).sustained);
+  `);
+  fresh()(`begin();cycle(4,20);setPaused(true);advance(40);setPaused(false);cycle(3,10);cycle();
+    assert.ok(mergeAdjacentSheepEntries(...appState.sheep.slice(0,2)).success);
+    assert.equal(appState.sheep[0].shearDuration,33);
+    assert.equal(appState.sheep[0].fullCycle,37);assert.equal(appState.daySheep[1].number,2)`);
+  console.log("Noise, single delay, sustained changes ahead of target and paused merge passed");
 }
 test().catch(e=>{console.error(e);process.exitCode=1});

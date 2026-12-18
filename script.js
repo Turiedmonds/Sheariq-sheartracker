@@ -7975,6 +7975,9 @@ function applyMergedSheepStatusMetadata(mergedEntry, firstEntry, secondEntry) {
 }
 
 function getSheepInterruptionDuration(firstEntry, secondEntry) {
+  // OFF-to-ON was measured without paused time. Absolute stamps can
+  // straddle a pause and overstate the interruption.
+  if (Number.isFinite(secondEntry?.catchDuration)) return Math.max(secondEntry.catchDuration,0);
   const firstEnd = Number(firstEntry?.endTime);
   const secondStart = Number(secondEntry?.startTime);
   if (!Number.isFinite(firstEnd) || !Number.isFinite(secondStart)) return 0;
@@ -11011,7 +11014,7 @@ function buildTrendNoMarkerInsight({ windowRows, metricKey, metricName, comparis
     }
 
     if (lastOne && lastOne.delta > noticeablyDifferent && aboveRows.length < 3) {
-      return `${prefix} The last ${getTrendFlagMetricSubject(metricName, 1)} was above the run average, so the late-block slowdown is worth checking.`;
+      return `${prefix} The last ${getTrendFlagMetricSubject(metricName, 1)} was above the run average.`;
     }
 
     if (aboveRows.length >= 3) {
@@ -11030,11 +11033,11 @@ function buildTrendNoMarkerInsight({ windowRows, metricKey, metricName, comparis
   }
 
   if (slowestIsMainOutlier) {
-    return `${prefix} Sheep ${slowest.sheepNumber} had the slowest ${metricName} at ${slowest.value.toFixed(1)}s, about ${slowestDelta.toFixed(1)}s above the run average before this block. Worth checking.`;
+    return `${prefix} Sheep ${slowest.sheepNumber} had the slowest ${metricName} at ${slowest.value.toFixed(1)}s, about ${slowestDelta.toFixed(1)}s above the run average before this block.`;
   }
 
   if (fastestIsMainOutlier) {
-    return `${prefix} Sheep ${fastest.sheepNumber} had the fastest ${metricName} at ${fastest.value.toFixed(1)}s, about ${fastestDelta.toFixed(1)}s below the run average before this block. Worth checking.`;
+    return `${prefix} Sheep ${fastest.sheepNumber} had the fastest ${metricName} at ${fastest.value.toFixed(1)}s, about ${fastestDelta.toFixed(1)}s below the run average before this block.`;
   }
 
   return `${prefix} The latest 5 ${metricSubject} stayed close to the run average before this block.`;
@@ -11064,84 +11067,17 @@ function formatTrendFlagMarkerTimingLine({ markerTimingClues, metricKey, metricN
     return `Confirmed markers were recorded in this block, but there was not enough ${metricName} timing data to compare them with the run average before this block.`;
   }
 
-  const absDeltaText = `${Math.abs(clue.delta).toFixed(1)}s`;
-  const directionText = clue.delta > 0 ? "slower" : "faster";
+
   const sheepMarkerText = `Sheep ${clue.sheepNumber} had ${clue.markerLabel}.`;
   const sameMarkerCount = clue.sameMarkerTiming?.counts?.[metricKey] || 0;
   const sameMarkerDelta = getTrendFlagSameMarkerMetricDelta(clue, metricKey);
-  const sameMarkerAverageText = `earlier ${clue.markerLabel} markers`;
-  const sameMarkerSupportsTrend = Number.isFinite(sameMarkerDelta)
-    && Math.abs(sameMarkerDelta) > meaningfulThresholdSeconds
-    && ((trendTone === "bad" && sameMarkerDelta > 0) || (trendTone === "good" && sameMarkerDelta < 0) || trendTone === "neutral");
-  const metricPhrase = getTrendFlagMarkerMetricPhrase(metricKey, metricName);
-  const metricPhraseInline = metricPhrase.replace(/^Its /, "its ").replace(/^The /, "the ");
-  const runAverageText = "run average before this block";
-  const closeResultText = trendTone === "good" ? "the faster block" : trendTone === "bad" ? "the slower block" : "the stayed-close result";
-  const closeText = sameMarkerCount >= 2 && Number.isFinite(sameMarkerDelta)
-    ? `${sheepMarkerText} ${metricPhrase} stayed close to ${sameMarkerAverageText}, so the marker is worth checking but does not clearly explain ${closeResultText}.`
-    : `${sheepMarkerText} ${metricPhrase} stayed close to the ${runAverageText}. Worth checking, but it does not clearly explain ${closeResultText}.`;
-
-  if (sameMarkerCount >= 2) {
-    if (sameMarkerSupportsTrend) {
-      const sameMarkerDeltaText = `${Math.abs(sameMarkerDelta).toFixed(1)}s`;
-      const sameMarkerDirectionText = sameMarkerDelta > 0 ? "slower" : "faster";
-      if (trendTone === "bad" && clue.delta > meaningfulThresholdSeconds) {
-        const suffix = metricKey === "catchDuration"
-          ? "a strong indicator it was the likely driver of most of the catch time loss"
-          : metricKey === "shearDuration"
-            ? "a strong indicator it was the likely driver of the shear time loss"
-            : "a strong indicator it was the likely driver of most of the lost time";
-        return `${sheepMarkerText} ${metricPhrase} was ${sameMarkerDeltaText} ${sameMarkerDirectionText} than ${sameMarkerAverageText} and ${absDeltaText} ${directionText} than the ${runAverageText}, ${suffix}.`;
-      }
-      if (trendTone === "good" && clue.delta < -meaningfulThresholdSeconds) {
-        return `${sheepMarkerText} ${metricPhrase} was ${sameMarkerDeltaText} ${sameMarkerDirectionText} than ${sameMarkerAverageText} and ${absDeltaText} ${directionText} than the ${runAverageText}, a strong indicator it was the likely driver of the gained time.`;
-      }
-      return `${sheepMarkerText} ${metricPhrase} was ${sameMarkerDeltaText} ${sameMarkerDirectionText} than ${sameMarkerAverageText} and ${absDeltaText} ${directionText} than the ${runAverageText}, making it the clearest marker timing clue while the block stayed close overall.`;
-    }
-    return `${sheepMarkerText} ${metricPhrase} stayed close to ${sameMarkerAverageText}, so the marker is worth checking but does not clearly explain ${closeResultText}.`;
-  }
-
-  if (Math.abs(clue.delta) <= meaningfulThresholdSeconds) {
-    return closeText;
-  }
-
-  const runDeltaSupportsTrend = (trendTone === "bad" && clue.delta > meaningfulThresholdSeconds)
-    || (trendTone === "good" && clue.delta < -meaningfulThresholdSeconds)
-    || trendTone === "neutral";
-
-  if (sameMarkerCount === 1) {
-    if (runDeltaSupportsTrend) {
-      return `${sheepMarkerText} There was only one earlier ${clue.markerLabel} to compare with, so the stronger clue is that ${metricPhraseInline} was ${absDeltaText} ${directionText} than the ${runAverageText}.`;
-    }
-    return `${sheepMarkerText} There was only one earlier ${clue.markerLabel} to compare with. ${metricPhrase} was ${absDeltaText} ${directionText} than the ${runAverageText}, so the marker is worth checking but does not clearly explain ${closeResultText}.`;
-  }
-
-  if (sameMarkerCount === 0) {
-    if (runDeltaSupportsTrend) {
-      return `${sheepMarkerText} No earlier ${clue.markerLabel} marker average was available, but ${metricPhraseInline} was about ${absDeltaText} ${directionText} than the ${runAverageText}, making it the likely reason this block ${trendTone === "good" ? "gained time" : trendTone === "bad" ? "lost time" : "stood out"}.`;
-    }
-    return `${sheepMarkerText} No earlier ${clue.markerLabel} marker average was available. ${metricPhrase} was ${absDeltaText} ${directionText} than the ${runAverageText}, so the marker is worth checking but does not clearly explain ${closeResultText}.`;
-  }
-
-  if (trendTone === "bad" && clue.delta > 0) {
-    const suffix = metricKey === "catchDuration"
-      ? "a strong indicator it was the likely driver of most of the catch time loss"
-      : metricKey === "shearDuration"
-        ? "a strong indicator it was the likely driver of the shear time loss"
-        : "a strong indicator it was the likely driver of most of the lost time";
-    return `${sheepMarkerText} ${metricPhrase} was ${absDeltaText} ${directionText} than the ${runAverageText}, ${suffix}.`;
-  }
-
-  if (trendTone === "good" && clue.delta < 0) {
-    return `${sheepMarkerText} ${metricPhrase} was ${absDeltaText} ${directionText} than the ${runAverageText}, making it the clearest timing clue for the gained time.`;
-  }
-
-  if (trendTone === "neutral") {
-    return `${sheepMarkerText} ${metricPhrase} was ${absDeltaText} ${directionText} than the ${runAverageText}, the clearest timing clue, but the block stayed close overall.`;
-  }
-
-  return `${sheepMarkerText} ${metricPhrase} was ${absDeltaText} ${directionText} than the ${runAverageText}. Worth checking, but it does not clearly explain ${trendTone === "good" ? "the faster block" : "the slower block"}.`;
+  const reference = sameMarkerCount >= 2 && Number.isFinite(sameMarkerDelta)
+    ? " Compared with earlier matching markers: " + formatDeltaPlain(sameMarkerDelta) + "." : "";
+  return sheepMarkerText + " " + getTrendFlagMarkerMetricPhrase(metricKey, metricName) +
+    " differed from the earlier run mean by " + formatDeltaPlain(clue.delta) + "." +
+    reference + " The marker records context only.";
 }
+
 function formatTrendTargetSeconds(seconds) {
   return Number.isFinite(seconds) ? `${Math.abs(seconds).toFixed(1)}s` : "0.0s";
 }
@@ -11231,15 +11167,64 @@ function buildTrendTotalDriverExplanation({ catchDelta, shearDelta, totalDelta, 
   return "Total time stayed close to the run average before this block. Catch and shear changes were small.";
 }
 
+function meanTiming(rows, key) {
+  const values = rows.map(row=>row[key]).filter(Number.isFinite);
+  return values.length ? values.reduce((a,b)=>a+b,0)/values.length : null;
+}
+
+function medianTiming(values) {
+  const sorted = values.filter(Number.isFinite).sort((a,b)=>a-b);
+  if (!sorted.length) return null;
+  const middle = Math.floor(sorted.length/2);
+  return (sorted[middle]+sorted[Math.floor((sorted.length-1)/2)])/2;
+}
+
+// Keep every raw timing in the averages. Colour a sustained shift only
+// when four readings agree and the median change exceeds typical noise.
+function paceChange(rows, key) {
+  if (rows.length<10) return null;
+  const history=rows.slice(0,-5), recent=rows.slice(-5);
+  const before=meanTiming(history,key), latest=meanTiming(recent,key);
+  if (before===null || latest===null) return null;
+  const centre=medianTiming(history.map(r=>r[key]));
+  const noise=medianTiming(history.map(r=>Math.abs(r[key]-centre)));
+  const limit=Math.max(0.2,noise);
+  const delta=latest-before;
+  const matching=recent.filter(r=>(r[key]-centre)*Math.sign(delta)>limit);
+  return {before,latest,delta,net:delta*5,sustained:matching.length>=4 && Math.abs(delta)>limit};
+}
+
+function dayOutlook() {
+  const progress=dayProgress();
+  const schedule=getScheduleSeconds();
+  const total=schedule.reduce((a,b)=>a+b,0);
+  const worked=schedule.slice(0,appState.currentRunIndex).reduce((a,b)=>a+b,0) +
+    (appState.breakActive ? getCurrentRunDurationSeconds() : Math.min(getEffectiveElapsedSeconds(),getCurrentRunDurationSeconds()));
+  const remaining=appState.dayComplete ? 0 : Math.max(total-worked,0);
+  const target=getRequiredDaySheep();
+  const buffer=target>0 && total>0 ? progress.estimate*total/target-worked : null;
+  const required=target>progress.estimate ? remaining/(target-progress.estimate) : null;
+  const avg=meanTiming(appState.sheep,"fullCycle") || meanTiming(appState.daySheep,"fullCycle");
+  const change=paceChange(appState.sheep,"fullCycle");
+  const forecast=seconds=>!remaining ? progress.estimate :
+    seconds>0 ? progress.estimate+Math.floor(remaining/seconds) : null;
+  return {progress,buffer,required,remaining,projected:forecast(avg),
+    recent:change?.sustained ? forecast(change.latest) : null};
+}
+
+function outlookText() {
+  const {buffer,required,projected,recent,remaining}=dayOutlook();
+  const parts=[];
+  if (buffer!==null) parts.push("Estimated buffer " + formatDeltaPlain(buffer));
+  if (remaining && required!==null) parts.push(required.toFixed(2)+" s/sheep needed");
+  if (remaining && projected!==null) parts.push("Day estimate " + projected + " at run pace");
+  if (remaining && recent!==null) parts.push(recent + " if latest five continue");
+  return parts.join(" · ");
+}
+
 function updateTrendFlags() {
   if (!elements.trendFlags) return;
   const { requiredCycle } = calculateTargetMetrics();
-  if (requiredCycle <= 0) {
-    appState.trendFlags = ["Set a target to enable trend flags."];
-    elements.trendFlags.textContent = appState.trendFlags[0];
-    return;
-  }
-
   const rows = appState.sheep;
   const windowSize = 5;
   const cards = [];
@@ -11284,6 +11269,10 @@ function updateTrendFlags() {
     const meta = getTrendWindowMeta(windowRows, windowSize);
     const delta = latestAverage - comparisonAverage;
     const trend = describeMetricTrend(delta, windowRows.length);
+    if (trend.tone !== "neutral" && !paceChange(rows,metricKey)?.sustained) {
+      trend.tone="neutral";
+      trend.summary="Mixed timings · no sustained shift";
+    }
     const markerLineText = formatTrendFlagMarkerTimingLine({
       markerTimingClues,
       metricKey,
@@ -11316,11 +11305,7 @@ function updateTrendFlags() {
 
   const renderTargetWarningCard = (latestRows) => {
     const latestAverage = averageMetric(latestRows, "fullCycle");
-    const totalFullCycle = rows.reduce((sum, entry) => {
-      const fullCycle = Number(entry?.fullCycle);
-      return sum + (Number.isFinite(fullCycle) ? fullCycle : 0);
-    }, 0);
-    const targetNetSeconds = (requiredCycle * rows.length) - totalFullCycle;
+    const targetNetSeconds = dayOutlook().buffer;
     return `
       <div class="trend-flag">
         <div class="trend-flag-title">Target warning</div>
@@ -11381,9 +11366,9 @@ function updateTrendFlags() {
 
   }
 
-  if (rows.length >= windowSize * 2 && recentRows.length === windowSize && recentRows.every((entry) => {
+  if (requiredCycle>0 && rows.length >= windowSize * 2 && recentRows.length === windowSize && recentRows.every((entry) => {
     const fullCycle = Number(entry?.fullCycle);
-    return Number.isFinite(fullCycle) && fullCycle > requiredCycle;
+    return Number.isFinite(fullCycle) && fullCycle > requiredCycle + meaningfulThresholdSeconds;
   })) {
     cards.push(renderTargetWarningCard(recentRows));
   }
@@ -15191,6 +15176,7 @@ function updateStatsPanel() {
 
   setText(elements.totalSheep, String(appState.daySheep.length));
   const progress = dayProgress();
+  setText(document.getElementById("dayOutlook"),outlookText());
   setText(elements.officialSheepCount, progress.reported ? String(progress.accepted) : "—");
   setText(document.getElementById("progressLine"),
     "Accepted " + (progress.reported ? progress.accepted : "pending") +
