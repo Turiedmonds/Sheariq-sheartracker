@@ -22,7 +22,7 @@ function fresh(storage=new Map()) {
   const scope = {assert,console:{...console,log:noop,debug:(m,e)=>{if(e instanceof Object || e?.stack)throw e}},getComputedStyle:()=>({getPropertyValue:noop}),performance:{timeOrigin:1700000000000,now:()=>scope.t},
     localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
     document:{...element(),getElementById:id=>ids.get(id)||null,createElement:element,
-      createTextNode:element,body:element(),documentElement:element()},
+      createDocumentFragment:element,createTextNode:element,body:element(),documentElement:element()},
     t:100, navigator:{},location:{protocol:"http:"},addEventListener:noop,HTMLElement:class {},
     setInterval:noop,clearInterval:noop,setTimeout:noop,clearTimeout:noop, requestAnimationFrame:noop,
     structuredClone,URLSearchParams,TextEncoder,TextDecoder,atob,btoa,Blob};
@@ -105,5 +105,47 @@ async function test(){
   fresh()('begin();cycle();correctClock(7166);assert.ok(appState.breakActive);correctClock(1800);assert.equal(getCurrentDayClockSeconds(),34200)');
   fresh()('begin();advance(7200+1800+12);assert.equal(getEffectiveElapsedSeconds(),12)');
   console.log("Both schedules, cutoff, late finishes, break warnings, history and delayed restart passed");
+  const saved=new Map();
+  run=fresh(saved);
+  await run(`(async()=>{
+    elements.targetSheepInput.value="800";begin();
+    for(let n=0;n<53;n++)cycle();
+    function submit(index,accepted,rejected,through) {
+      setupResultRun(index);resetQualityRatingForm();
+      elements.qualityRatingOfficialCountInput.value=String(accepted);
+      document.getElementById("resultRejects").value=String(rejected);
+      document.getElementById("resultReason").value="Example";
+      elements.qualityRatingPhysicalCountInput.value=String(through);
+      elements.qualityRatingInput.value="1.2";
+      saveQualityRatingFromForm();
+      assert.equal(elements.qualityRatingValidation.textContent,"");
+    }
+    const old=calculateTargetMetrics();
+    submit(0,50,2,53);
+    assert.equal(dayProgress().difference,1);assert.equal(getOfficialDaySheepCount(),50);
+    assert.equal(getRejectedDaySheepCount(),2);
+    assert.equal(calculateTargetMetrics().projectedTotal,old.projectedTotal-3);
+    assert.ok(calculateTargetMetrics().requiredCycleRemaining<old.requiredCycleRemaining);
+    cycle();cycle();assert.equal(dayProgress().estimate,52);
+    advance(7200-getEffectiveElapsedSeconds());advance(1800);cycle();
+    submit(0,2,0,55);
+    assert.equal(receipts(0)[1].periodNumber,2);
+    assert.equal(getRejectedRunSheepCount(),0);
+    assert.equal(calculateTargetMetrics().requiredRunSheep,249);
+    submit(1,1,0,1);
+    editQualityRating(receipts(0)[0].id);
+    elements.qualityRatingOfficialCountInput.value="51";
+    saveQualityRatingFromForm();
+    assert.equal(appState.completedRuns[0].tally.accepted,53);
+    assert.equal(appState.completedRuns[0].sheep.length,55);
+    assert.equal(dayProgress().accepted,54);
+    confirmModal=async()=>true;
+    await deleteQualityRating(receipts(0)[1].id);
+    assert.equal(dayProgress().pending,2);assert.equal(dayProgress().accepted,52);
+  })()`);
+  fresh(saved)(`loadLastSave();assert.equal(dayProgress().accepted,52);
+    assert.equal(receipts(0)[0].reason,"Example");
+    assert.equal(appState.completedRuns[0].tally.accepted,51)`);
+  console.log("Referee entry, discrepancy, pace, late results, correction, deletion and restore passed");
 }
 test().catch(e=>{console.error(e);process.exitCode=1});
