@@ -23,14 +23,14 @@ function fresh(storage=new Map()) {
     localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
     document:{...element(),getElementById:id=>ids.get(id)||null,createElement:element,
       createDocumentFragment:element,createTextNode:element,body:element(),documentElement:element()},
-    t:100, navigator:{},location:{protocol:"http:"},addEventListener:noop,HTMLElement:class {},
+    t:100, navigator:{},location:{protocol:"http:"},addEventListener:noop,HTMLElement:class {},HTMLTableElement:class {},HTMLCanvasElement:class {},HTMLTextAreaElement:class {},HTMLTemplateElement:class {},HTMLInputElement:class {},HTMLButtonElement:class {},HTMLSelectElement:class {},
     setInterval:noop,clearInterval:noop,setTimeout:noop,clearTimeout:noop, requestAnimationFrame:noop,
     structuredClone,URLSearchParams,TextEncoder,TextDecoder,atob,btoa,Blob};
   scope.window=scope;
   const ctx=vm.createContext(scope);
   const run=code=>vm.runInContext(code,ctx);
   run(fs.readFileSync("analysis.js","utf8"));
-  run(source.split("\ninitialize();")[0]);
+  run(source);
   run(`
     let wall=Date.UTC(2026,11,19,15);
     Date.now=()=>wall+t;
@@ -213,5 +213,62 @@ async function test(){
     startNewDay();assert.equal(recordRuns().length,0);
   `);
   console.log("Live, matched, whole, custom, read-only, dedupe, JSON recovery and new day passed");
+  run=fresh(saved);
+  run(`loadLastSave();updateSheepEntryMarkerNoteById(appState.sheep[0].id,
+    [buildManualMarker("drink"),buildManualMarker("comb")],"Example note");
+    receipts(1)[0].officialWarning=true;receipts(1)[0].warningReason="Quality";
+    correctClock(1);elements.farmInput.value="Trial";`);
+  const report=run("recordDayReport()");
+  assert.equal(report.sections[0].body[1][1],52);
+  assert.ok(report.sections.some(section=>section.title==="Equal elapsed comparison"));
+  const pdfScope={atob,btoa,Blob,TextEncoder,TextDecoder,console};
+  pdfScope.self=pdfScope;
+  const pdfVM=vm.createContext(pdfScope);
+  const execute=file=>vm.runInContext(fs.readFileSync(file,"utf8"),pdfVM);
+  pdfScope.importScripts=(...files)=>files.forEach(execute);
+  let bytes;
+  pdfScope.postMessage=data=>{bytes=Buffer.from(data)};
+  execute("day-pdf.js");
+  pdfScope.onmessage({data:report});
+  assert.equal(bytes.subarray(0,5).toString(),"%PDF-");
+  assert.ok(bytes.length>5000);
+  if(process.env.TRIAL_PDF)fs.writeFileSync(process.env.TRIAL_PDF,bytes);
+  console.log("Offline PDF generation with local jsPDF passed",bytes.length,"bytes");
+  const full=fresh();
+  const day=full(`
+    elements.targetSheepInput.value="995";begin("9","05:00");
+    for (let i=0;i<5;i++) {
+      const count=i===0 ? 220 : 195;
+      const duration=getCurrentRunDurationSeconds();
+      // Generate a representative day without rendering 1,000 individual graphs.
+      const refresh=refreshAfterSheepEntry;
+      const render=updateLivePanel;
+      refreshAfterSheepEntry=()=>{};
+      updateLivePanel=()=>{};
+      appState.autosaveEnabled=false;
+      for(let n=0;n<count;n++){
+        t+=4000;handleMotorOn();t+=28000;handleMotorOff();
+        if(n%30===0)updateSheepEntryMarkerNoteById(appState.sheep.at(-1).id,[buildManualMarker("drink")],"");
+      }
+      refreshAfterSheepEntry=refresh;updateLivePanel=render;
+      appState.autosaveEnabled=true;refresh();
+      setupResultRun(i);resetQualityRatingForm();
+      elements.qualityRatingOfficialCountInput.value=String(count-1);
+      document.getElementById("resultRejects").value="1";
+      elements.qualityRatingInput.value="1.7";
+      saveQualityRatingFromForm();
+      advance(duration-getEffectiveElapsedSeconds());
+      if(i<4)advance(getBreakInfoForCompletedRun(i).durationSeconds);
+    }
+    assert.ok(appState.dayComplete);
+    assert.equal(dayProgress().accepted,995);
+    assert.equal(getCurrentDayClockSeconds(),17*3600);
+    assert.ok(JSON.stringify(getAutosavePayload()).length<2500000);
+    recordDayReport()
+  `);
+  pdfScope.onmessage({data:day});
+  assert.equal(day.sections[0].body[1][1],995);
+  if(process.env.DAY_PDF)fs.writeFileSync(process.env.DAY_PDF,bytes);
+  console.log("Five-run 1,000 sheep schedule, 995 accepted, final clock, save size and full PDF passed");
 }
 test().catch(e=>{console.error(e);process.exitCode=1});

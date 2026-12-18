@@ -37,7 +37,7 @@ const APP_ZOOM_STORAGE_KEY = "sheariq.appZoomPercent";
 const APP_ZOOM_MIN_PERCENT = 50;
 const APP_ZOOM_MAX_PERCENT = 125;
 const APP_ZOOM_DEFAULT_PERCENT = 100;
-const SW_CACHE_NAME = "sheariq-shear-tracker-v13";
+const SW_CACHE_NAME = "sheariq-shear-tracker-v14";
 const SHEEP_NOTE_MAX_LENGTH = 200;
 const DEFAULT_AUTOSAVE_INTERVAL_SECONDS = 60;
 const SESSION_TRANSFER_APP = "SHEARiQ Shear Tracker";
@@ -12883,7 +12883,7 @@ function eventLines(stats) {
   if (!stats.activities.size) return ["No confirmed activities"];
   const counts = [...stats.activities.values()].map(v=>v.label+" × "+v.count).join(", ");
   return [counts, ...Array.from(stats.combinations.values(),group=>
-    group.label+" · "+group.count+" cycles · "+group.catchTotal.toFixed(1)+" s catch · "+formatMarkerAverageCatch(group))];
+    group.label+" · "+group.count+(group.count===1?" cycle · ":" cycles · ")+group.catchTotal.toFixed(1)+" s catch · "+formatMarkerAverageCatch(group))];
 }
 
 function formatMarkerStatsSummary(stats) {
@@ -17303,14 +17303,14 @@ function addPdfPageFooters(doc) {
 
 function exportPdf() {
   if (!window.jspdf?.jsPDF || typeof window.jspdf.jsPDF !== "function") {
-    showPdfExportLibraryError("PDF export is unavailable because jsPDF did not load. Please refresh while online so the app can cache the local PDF library files.");
+    showPdfExportLibraryError("PDF export is unavailable because jsPDF did not load. Check the local server and reload the app.");
     return;
   }
 
   const doc = new window.jspdf.jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
   const hasAutoTable = typeof doc.autoTable === "function";
   if (!hasAutoTable) {
-    showPdfExportLibraryError("PDF export is unavailable because jsPDF AutoTable did not load. Please refresh while online so the app can cache the local PDF library files.");
+    showPdfExportLibraryError("PDF export is unavailable because jsPDF AutoTable did not load. Check the local server and reload the app.");
     return;
   }
 

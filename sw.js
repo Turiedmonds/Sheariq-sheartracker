@@ -1,10 +1,11 @@
-const CACHE_NAME = 'sheariq-shear-tracker-v13';
+const CACHE_NAME = 'sheariq-shear-tracker-v14';
 const APP_SHELL = [
   './',
   './index.html',
   './connection.html',
   './script.js',
   "./analysis.js",
+  "./day-pdf.js",
   './styles.css',
   './vendor/jspdf.umd.min.js',
   './vendor/jspdf.plugin.autotable.min.js',
@@ -40,7 +41,7 @@ self.addEventListener('activate', (event) => {
 
 function shouldRefreshFromNetwork(requestUrl, request) {
   if (request.mode === 'navigate') return true;
-  return requestUrl.pathname.endsWith("/analysis.js") || requestUrl.pathname.endsWith("/")
+  return requestUrl.pathname.endsWith("/day-pdf.js") || requestUrl.pathname.endsWith("/analysis.js") || requestUrl.pathname.endsWith("/")
     || requestUrl.pathname.endsWith('/index.html')
     || requestUrl.pathname.endsWith('/connection.html')
     || requestUrl.pathname.endsWith('/script.js');

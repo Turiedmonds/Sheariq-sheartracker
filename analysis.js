@@ -168,7 +168,116 @@ function openComparison() {
 }
 
 function bindAnalysis() {
+  document.getElementById("dayPdf").onclick=downloadDayReport;
   for (const id of ["compareBtn","historyCompare"]) document.getElementById(id).onclick=openComparison;
   document.getElementById("comparison").onchange=renderRunComparison;
   document.getElementById("compareRefresh").onclick=()=>refreshComparison();
+}
+
+function recordDayReport() {
+  const runs=recordRuns();
+  if (!runs.length) throw Error("Start a run before saving a report.");
+  const target=getRequiredDaySheep();
+  const progress=dayProgress();
+  const rows=runs.flatMap(run=>run.sheep);
+  const ratings=runs.flatMap(run=>receipts(run.index));
+  const duration=runs.reduce((sum,r)=>sum+r.duration,0);
+  const completed=appState.dayComplete && runs.length===getScheduleSeconds().length;
+  const complete=completed && !progress.pending && !progress.review && runs.every(r=>receipts(r.index).length);
+  const sections=[];
+  const add=(title,columns,body,newPage=false)=>sections.push({title,columns,body,newPage});
+  const timing=items=>["catchDuration","shearDuration","fullCycle"].map(key=>reportNumber(meanTiming(items,key))).join(" / ");
+  const quality=averageQuality(ratings);
+  const warnings=ratings.filter(r=>r.officialWarning);
+  const status=complete ? "All logged runs covered by results" : "Provisional - incomplete or awaiting results";
+  add("Record day",["Measure","Result"],[
+    ["Status",status],
+    ["Accepted by referees",progress.reported ? progress.accepted : "Pending"],
+    ["Rejected",progress.reported ? progress.rejected : "Pending"],
+    ["Unexplained difference",progress.reported ? progress.difference : "Unavailable"],
+    ["Timed / unreported",rows.length+" / "+progress.pending],
+    ["Estimated tally to date",progress.pending ? progress.estimate+" including unreported sheep" : "See accepted count"],
+    ["Day target",target||"Not set"],
+    ["Accepted minus target",target && progress.reported ? signedNumber(progress.accepted-target,0) : "Unavailable"],
+    ["Pace outlook",outlookText() || "Unavailable"],
+    ["Runs / working time",runs.length+" of "+getScheduleSeconds().length+" / "+formatCountdown(duration)],
+    ["Physical sheep per hour",duration ? reportNumber(rows.length*3600/duration) : "Unavailable"],
+    ["Mean catch / shear / cycle (s)",timing(rows)],
+    ["Mean rating / warnings",reportNumber(quality)+" / "+(ratings.length ? warnings.length : "Pending")],
+    ["Timing notices",(appState.timingNotes||[]).length+" - see timing log"],
+    ["Reading the figures","Differences compare timed counts covered against accepted plus rejected. Later sheep are estimates. Lower quality is better. Means use numeric ratings only, unweighted. A dash means unavailable."],
+    ["Forecast basis","Current run pace, future sheep accepted. Changes compare the last five with earlier sheep. Positive seconds mean slower. Shared events use one full catch interval, not attributed delay."],
+    ...(getOfficialRejectedAdjustmentCount() ? [["Legacy rejects",getOfficialRejectedAdjustmentCount()+" day adjustment "+(ratings.length?"superseded":"in estimate")]]:[])
+  ]);
+  add("Day activities",["Confirmed counts and catch intervals"],eventLines(buildResolvedMarkerStats(rows)).map(text=>[text]));
+  if (runs.length>1 && runs.every(r=>r.duration>0)) {
+    const periods=comparePeriods(runs);
+    const {columns,rows:body}=periodTable(periods);
+    add("Equal elapsed comparison",columns,body,true);
+    sections[0].body.push(["Comparison scope","Partial periods count completions. Whole runs include late finishers. Refereeing times are unknown. Referee figures apply to whole runs only."]);
+  }
+  for (const run of runs) {
+    const title="Run "+(run.index+1)+(run.live?" - in progress":"");
+    const batch=receipts(run.index);
+    const tally=runTally(run.index,run.sheep.length);
+    const activity=buildResolvedMarkerStats(run.sheep);
+    add(title,["Measure","Full run to date"],[
+      ["Official start / last sheep",formatReviewRunDayClockSeconds(run.start)+" / "+formatReviewRunDayClockSeconds(run.sheep.at(-1)?.endDayClockSeconds)],
+      ["Working time",formatCountdown(run.duration)],
+      ["Physical / per hour",tally.physical+" / "+(run.duration ? reportNumber(tally.physical*3600/run.duration) : "—")],
+      ["Accepted / rejected",batch.length ? tally.accepted+" / "+tally.rejected : "Pending"],
+      ["Unreported / difference",tally.pending+" / "+(batch.length ? tally.difference : "—")+(tally.review?" - check coverage":"")],
+      ["Mean rating / warnings",reportNumber(averageQuality(batch))+" / "+(batch.length ? batch.filter(r=>r.officialWarning).length : "—")],
+      ["Mean catch / shear / cycle (s)",timing(run.sheep)],
+      ...["catchDuration","shearDuration","fullCycle"].map((key,i)=>[["Catch change","Shear change","Cycle change"][i],trendDescription(paceChange(run.sheep,key))]),
+      ["Pen fill entries",run.fills.length],
+      ["Activities",eventLines(activity).join("\n")]
+    ],true);
+    if (batch.length) add("Refereeing",["Period","Entered","Through #","Accepted","Rejected","Rating","Reasons, warnings and notes"],
+      batch.map(r=>[r.periodNumber,formatReviewRunDayClockSeconds(r.enteredClock),r.through,r.officialCountForPeriod,r.rejected,r.qualityRating||"—",
+        [r.reason,r.officialWarning?"Warning: "+[r.warningReason,r.warningNotes].filter(Boolean).join(" - "):"",r.notes].filter(Boolean).join("\n")||"—"]));
+    const logged=run.sheep.filter(row=>row.note || getConfirmedManualMarkersForEntry(row).length || row.mergedFromIds);
+    if (logged.length) add("Event log",["Sheep","Official finish","Catch (s)","Activity / notes"],logged.map(row=>[
+      row.number,formatReviewRunDayClockSeconds(row.endDayClockSeconds),reportNumber(row.catchDuration),
+      [getManualMarkersDisplayLabel(getConfirmedManualMarkersForEntry(row)),row.mergedFromIds?"Merged motor stops":"",row.note].filter(Boolean).join(" - ")]));
+  }
+  const legacy=appState.qualityRatings.filter(r=>!r.manualResult);
+  if (legacy.length) add("Earlier ratings - counts not confirmed",["Period","Rating","Warning","Notes"],
+    legacy.map(r=>[r.periodNumber,r.qualityRating,r.officialWarning?r.warningReason||"Yes":"—",[r.warningNotes,r.notes].filter(Boolean).join(" ")]));
+  if (appState.timingNotes?.length) add("Timing log",["Run","Official clock","Observation"],
+    appState.timingNotes.map(row=>[row.run,formatReviewRunDayClockSeconds(row.clock),row.message]));
+  return {date:elements.sessionDate.value,event:getCurrentEventName()||"Unnamed event",
+    heading:[getTimeSystemLabel(elements.runType.value),getRecordTypeLabel(appState.recordType),
+      appState.simulationMode?"SIMULATION":"Motor monitoring",formatReviewRunDayClockSeconds(getCurrentDayClockSeconds())].join("  /  "),sections};
+}
+
+function downloadDayReport() {
+  const button=document.getElementById("dayPdf");
+  let worker;
+  const finish=error=>{
+    worker?.terminate();
+    button.disabled=false;
+    button.textContent="Day PDF";
+    if (error) showTimingNote(error);
+  };
+  try {
+    const report=recordDayReport();
+    button.disabled=true;
+    button.textContent="Preparing PDF…";
+    worker=new Worker("./day-pdf.js");
+    worker.onerror=()=>finish("PDF unavailable. Check the local web server and updated files.");
+    worker.onmessage=({data})=>{
+      const link=document.createElement("a");
+      link.href=URL.createObjectURL(new Blob([data],{type:"application/pdf"}));
+      link.download="ShearTracker-"+report.date+"-day.pdf";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+      finish();
+    };
+    worker.postMessage(report);
+  } catch(error) {
+    finish(error.message);
+  }
 }
