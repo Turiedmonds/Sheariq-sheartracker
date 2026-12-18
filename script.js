@@ -37,7 +37,7 @@ const APP_ZOOM_STORAGE_KEY = "sheariq.appZoomPercent";
 const APP_ZOOM_MIN_PERCENT = 50;
 const APP_ZOOM_MAX_PERCENT = 125;
 const APP_ZOOM_DEFAULT_PERCENT = 100;
-const SW_CACHE_NAME = "sheariq-shear-tracker-v7";
+const SW_CACHE_NAME = "sheariq-shear-tracker-v13";
 const SHEEP_NOTE_MAX_LENGTH = 200;
 const DEFAULT_AUTOSAVE_INTERVAL_SECONDS = 60;
 const SESSION_TRANSFER_APP = "SHEARiQ Shear Tracker";
@@ -403,7 +403,7 @@ function runTally(index, physical) {
 
 function dayTallies() {
   const counts = new Map();
-  for (const run of appState.completedRuns) counts.set(run.runIndex,run.sheep?.length || 0);
+  for (const run of getCompletedRunsForHistory()) counts.set(run.runIndex,run.sheep?.length || 0);
   counts.set(appState.currentRunIndex,getPhysicalRunSheepCount());
   return Array.from(counts, ([index,count])=>({index,...runTally(index,count)}));
 }
@@ -10575,7 +10575,8 @@ function renderReviewRunModal(snapshot) {
 }
 
 function getCompletedRunsForHistory() {
-  return sanitizeCompletedRuns(appState.completedRuns);
+  const date=elements.sessionDate?.value || appState.sessionDate;
+  return sanitizeCompletedRuns(appState.completedRuns).filter(r=>!date || !r.sessionDate || r.sessionDate===date);
 }
 
 function getHistoricalRunSummary(snapshot, index) {
@@ -20336,6 +20337,7 @@ function initialize() {
 
 initialize();
 if (isDashboardPage()) {
+  bindAnalysis();
   document.getElementById("eventsBtn").onclick=openEventReview;
   document.getElementById("eventRun").onchange=()=>listEventRows();
   document.getElementById("eventSheep").onchange=fillEventEditor;

@@ -29,6 +29,7 @@ function fresh(storage=new Map()) {
   scope.window=scope;
   const ctx=vm.createContext(scope);
   const run=code=>vm.runInContext(code,ctx);
+  run(fs.readFileSync("analysis.js","utf8"));
   run(source.split("\ninitialize();")[0]);
   run(`
     let wall=Date.UTC(2026,11,19,15);
@@ -187,5 +188,30 @@ async function test(){
     assert.equal(getConfirmedManualMarkersForEntry(appState.sheep[0]).length,2)
   `);
   console.log("Shared event intervals, duplicates, retrospective notes, custom reuse and merged markers passed");
+  fresh()(`
+    begin("9","05:00");cycle();advance(6400);cycle();
+    advance(10800-getEffectiveElapsedSeconds());cycle();advance(26);
+    const frozen=JSON.stringify(appState.completedRuns);
+    const live=comparePeriods(recordRuns());
+    assert.equal(live[0].end,60);assert.equal(live[0].rows.length,1);
+    assert.equal(live[1].run.live,true);
+    assert.ok(periodTable(live).rows.length>10);
+    assert.throws(()=>comparePeriods(recordRuns(),"custom",[{start:0,end:7201}]));
+    assert.equal(JSON.stringify(appState.completedRuns),frozen);
+    advance(6240);
+    const complete=recordRuns();
+    assert.equal(comparePeriods(complete)[0].end,6300);
+    assert.equal(comparePeriods(complete,"full")[0].rows.length,2);
+    assert.equal(comparePeriods(complete,"custom",[{start:6300,end:7200},{start:0,end:60}])[0].rows.length,1);
+    const payload=JSON.parse(JSON.stringify(getAutosavePayload()));
+    payload.state.completedRuns.push(payload.state.completedRuns[0]);
+    assert.ok(restoreSessionPayload(validateImportedSessionJson(payload).payload,{source:"manual",forcePaused:true}));
+    assert.equal(appState.completedRuns.length,2);
+    appState.completedRuns.push({...appState.completedRuns[0],runIndex:4,sessionDate:"1999-01-01"});
+    elements.sessionDate.value="2026-12-19";
+    assert.equal(recordRuns().length,2);
+    startNewDay();assert.equal(recordRuns().length,0);
+  `);
+  console.log("Live, matched, whole, custom, read-only, dedupe, JSON recovery and new day passed");
 }
 test().catch(e=>{console.error(e);process.exitCode=1});

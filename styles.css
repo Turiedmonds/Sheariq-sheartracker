@@ -4920,3 +4920,16 @@ td.pace-neutral {
 .record-dialog input,.record-dialog select {padding:6px;max-width:100%}
 .record-dialog button {padding:8px 14px}
 #eventSummary {white-space:pre-wrap;line-height:1.6}
+.record-tools {background:#ecf4f6;color:#102e40;border-radius:8px;padding:8px 12px}
+.record-tools button,.record-dialog button {background:#164761;color:#fff;border:0;border-radius:6px}
+#dayOutlook {font-weight:600;color:#1b5262}
+#comparison {width:min(95vw,1280px)}
+#comparison p {font-size:14px;line-height:1.5}
+#customPeriods input {width:96px}
+#compareOutput {overflow:auto;max-height:58vh;scrollbar-width:thin}
+#compareOutput table {width:100%;border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums}
+#compareOutput th,#compareOutput td {text-align:left;vertical-align:top;padding:8px;min-width:132px;white-space:pre-line;overflow-wrap:anywhere;border-bottom:1px solid #d3e0e5}
+#compareOutput tr:nth-child(even) {background:#f1f6f8}
+#compareOutput tr:first-child th {background:#173e55;color:white;position:sticky;top:0}
+.record-tools button:hover:not(:disabled),.record-dialog button:hover:not(:disabled) {background:#216181}
+.record-dialog input,.record-dialog select {width:auto}
