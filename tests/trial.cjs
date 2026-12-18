@@ -68,5 +68,42 @@ async function test(){
     assert.equal(appState.sheep.length,2);assert.ok(appState.timingNotes.length>=1)
   })()`);
   console.log("Clock, pause, midnight, reload and mocked Shelly interruption passed");
+  for(const type of ["8","9"]){
+    run=fresh();
+    run(`begin("${type}");`);
+    const runs=type==="8"?[7200,7200,7200,7200]:[7200,6300,6300,6300,6300];
+    const breaks=type==="8"?[1800,3600,1800]:[3600,1800,3600,1800];
+    let clock=25200;
+    for(const [index,length] of runs.entries()){
+      run(`
+        assert.equal(appState.currentRunIndex,${index});
+        assert.equal(getCurrentDayClockSeconds(),${clock});
+        advance(${length}-2);handleMotorOn();advance(2);
+        assert.ok(appState.pendingBreakAfterCurrentSheep);
+        advance(5);handleMotorOff();
+        assert.equal(appState.completedRuns.length,${index+1});
+        assert.equal(appState.completedRuns.at(-1).sheep[0].shearDuration,7);
+        assert.equal(appState.completedRuns.at(-1).effectiveElapsedSeconds,${length});
+        hideBreakBannerForCurrentBreak();handleMotorOn();handleMotorOff();
+        assert.equal(appState.sheep.length,1);
+      `);
+      if(index<breaks.length){
+        run(`
+          assert.equal(getBreakDisplayDetails().remainingSeconds,${breaks[index]-5});
+          elements.runHistoryModalOverlay.hidden=false;
+          advance(${breaks[index]-65});assert.equal(getBreakDisplayDetails().warningText,"1 minute left");
+          advance(50);assert.equal(getBreakDisplayDetails().warningText,"Get ready");
+          advance(10);assert.ok(appState.runActive);
+          assert.equal(elements.runHistoryModalOverlay.hidden,false);
+        `);
+        clock+=length+breaks[index];
+      }
+    }
+    run('advance(30);assert.ok(appState.dayComplete);assert.equal(appState.runActive,false)');
+  }
+  fresh()('begin();t+=7200000;handleMotorOn();assert.ok(appState.breakActive);assert.equal(appState.daySheep.length,0)');
+  fresh()('begin();cycle();correctClock(7166);assert.ok(appState.breakActive);correctClock(1800);assert.equal(getCurrentDayClockSeconds(),34200)');
+  fresh()('begin();advance(7200+1800+12);assert.equal(getEffectiveElapsedSeconds(),12)');
+  console.log("Both schedules, cutoff, late finishes, break warnings, history and delayed restart passed");
 }
 test().catch(e=>{console.error(e);process.exitCode=1});

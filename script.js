@@ -6970,6 +6970,14 @@ function updateBreakTimingDisplay() {
 }
 
 function updateBreakOverlayDisplay() {
+  const badge = document.getElementById("breakBadge");
+  if (badge) {
+    badge.hidden = !isPreparedForNextRunBreak() || appState.dayComplete;
+    if (!badge.hidden) {
+      const info = getBreakDisplayDetails();
+      badge.textContent = info.label + " · " + info.remaining + " " + info.warningText;
+    }
+  }
   const showOverlay = isPreparedForNextRunBreak() && !appState.breakBannerDismissedForCurrentBreak;
   if (!elements.breakOverlay) return;
 
@@ -7009,12 +7017,19 @@ function showBreakBannerForCurrentBreak() {
 }
 
 function updateStartRunButtonUI() {
+  const locked = appState.runStartTime !== null;
+  for (const control of [elements.runType, elements.dayStartTimeInput, elements.sessionDate, elements.simulationModeToggle]) {
+    if (control) control.disabled = locked;
+  }
+  if (elements.customHours) elements.customHours.disabled = locked || elements.runType?.value !== "custom";
+  if (elements.resetRunBtn) elements.resetRunBtn.disabled = appState.completedRuns.length > 0;
   if (!elements.startRunBtn) return;
   if (appState.dayComplete) {
     elements.startRunBtn.textContent = "Day Complete";
     elements.startRunBtn.disabled = true;
     return;
   }
+  elements.startRunBtn.disabled = appState.runActive || (appState.breakActive && isAutoScheduleType());
   elements.startRunBtn.textContent = isPreparedForNextRunBreak() || appState.breakActive
     ? "Start Next Run"
     : "Start Run";
@@ -7037,6 +7052,7 @@ function updateRunBadge() {
 }
 
 function getCurrentDayClockSeconds() {
+  if (appState.dayComplete && Number.isFinite(appState.finalClock)) return appState.finalClock;
   if (appState.paused && Number.isFinite(appState.dayClockPausedSecondsFromMidnight)) {
     return appState.dayClockPausedSecondsFromMidnight;
   }
@@ -7210,6 +7226,7 @@ function getEarlyBreakConfirmationDetails() {
 }
 
 async function confirmStopRun() {
+  const run = appState.currentRunIndex;
   const confirmed = await confirmModal({
     title: "Stop current run?",
     message: "Stop the current run? This ends live timing for this run and generates the run review.",
@@ -7220,7 +7237,7 @@ async function confirmStopRun() {
     clearPanelInteractionHighlights();
     return;
   }
-  stopRun();
+  if (appState.runActive && run === appState.currentRunIndex) stopRun();
 }
 
 async function confirmEarlyFinishRunBreak() {
@@ -7236,6 +7253,7 @@ async function confirmEarlyFinishRunBreak() {
 }
 
 async function handleFinishRunBreakClick() {
+  const run = appState.currentRunIndex;
   if (appState.breakActive || appState.preparedForNextRunBreak) return;
   if (!appState.runActive && appState.sheep.length === 0) return;
 
@@ -7256,6 +7274,7 @@ async function handleFinishRunBreakClick() {
     return;
   }
 
+  if (run !== appState.currentRunIndex || appState.breakActive) return;
   const runEndStatus = getScheduledRunEndStatus();
   const appTimelineNowMs = getCurrentAppTimelineMs();
   const breakStartedAtMs = runEndStatus.ended && Number.isFinite(runEndStatus.scheduledRunEndTimeMs)
@@ -7278,6 +7297,8 @@ async function handleFinishRunBreakClick() {
 }
 
 function startRun(startedAtMs = recordNow()) {
+  if (appState.runActive || appState.dayComplete) return;
+  if (appState.breakActive && isAutoScheduleType() && !Number.isFinite(startedAtMs)) return;
   if (!elements.farmInput || !elements.targetSheepInput || !elements.startRunBtn || !elements.stopRunBtn || !elements.runStatus) {
     return;
   }
@@ -7380,6 +7401,11 @@ function stopRun() {
     appState.effectiveElapsedBeforePauseMs += Math.max(recordNow() - appState.effectiveResumeRealMs, 0);
     appState.effectiveResumeRealMs = null;
   }
+  if (appState.currentCycle.motorOn) timingNote("Stopped manually during a sheep • unfinished timing excluded");
+  generateRunReview();
+  appState.latestCompletedRunSnapshot = buildCompletedRunSnapshot();
+  appendCompletedRunSnapshot(appState.latestCompletedRunSnapshot);
+  updateCompletedRunViewerButtonStates();
   appState.runActive = false;
   appState.currentCycle.motorOn = false;
   appState.currentCycle.shearStart = null;
@@ -7414,6 +7440,7 @@ function stopRun() {
   renderReviewList();
   drawTrendGraph();
   updateTrendFlags();
+  autosaveState();
   updateStatsPanel();
 }
 
@@ -7427,6 +7454,11 @@ function finishRunAndEnterBreak(source = "record-day-break", breakStartedAtMs = 
     appState.effectiveResumeRealMs = null;
   }
 
+  if (source === "record-day-break") {
+    // A delayed timer callback cannot extend scheduled working time.
+    appState.effectiveElapsedBeforePauseMs = getCurrentRunDurationSeconds() * 1000 + getDiscardedResetElapsedMs();
+  }
+  calculateAverages();
   generateRunReview();
   appState.latestCompletedRunSnapshot = buildCompletedRunSnapshot();
   appendCompletedRunSnapshot(appState.latestCompletedRunSnapshot);
@@ -7486,6 +7518,9 @@ function resetRun() {
   if (!elements.startRunBtn || !elements.stopRunBtn || !elements.runStatus) return;
   clearPanelInteractionHighlights();
   resetRunState();
+  appState.qualityRatings = [];
+  appState.officialRejectedAdjustment = 0;
+  autosaveState({force:true});
   elements.startRunBtn.disabled = false;
   elements.stopRunBtn.disabled = true;
   updateSimulationRunLengthControls();
@@ -7608,6 +7643,8 @@ function maybeAutoStartNextRunAfterBreak(now = recordNow()) {
   if (appState.dayComplete) return false;
 
   if (isEndOfDayBreak(appState.currentRunIndex)) {
+    appState.finalClock = Math.max(getDayClockSecondsForTimestamp(appState.breakStartedAtMs),
+      appState.sheep.at(-1)?.endDayClockSeconds ?? 0);
     appState.dayComplete = true;
     if (elements.runStatus) elements.runStatus.textContent = "End of Day";
     updateStartRunButtonUI();
@@ -8444,11 +8481,12 @@ function applyMotorOffTransition(source = "unknown") {
   appState.currentCycle.catchStart = now;
   appState.currentMotorDisplay = "OFF";
 
-  if (appState.pendingBreakAfterCurrentSheep) {
+  if (appState.pendingBreakAfterCurrentSheep || getScheduledRunEndStatus().ended) {
     const pendingBreakSource = appState.pendingBreakSource || "record-day-break";
     const pendingBreakStartedAtMs = Number.isFinite(appState.pendingBreakStartedAtMs)
       ? appState.pendingBreakStartedAtMs
       : (pendingBreakSource === "record-day-break" ? (getOfficialScheduledRunEndTimeMs() ?? recordNow()) : getCurrentAppTimelineMs());
+    appState.pendingBreakAfterCurrentSheep = true;
     refreshAfterSheepEntry();
     finishRunAndEnterBreak(pendingBreakSource, pendingBreakStartedAtMs);
     return;
@@ -8480,8 +8518,6 @@ function enterOfficialBreak(source = "official", breakStartedAtMs = null) {
   if (isDashboardPage() && !appState.liveTimerId) {
     startLiveLoop();
   }
-  updateLivePanel();
-  updateStatsPanel();
 }
 
 function exitOfficialBreak() {
@@ -15372,6 +15408,9 @@ async function pollShelly() {
       appState.currentCycle.catchStart = recordNow();
       timingNote("First OFF after interruption • Catch unknown, shear only " +
         ((recordNow() - appState.baselineOn) / 1000).toFixed(2) + " s. Excluded from timed count.");
+      if (appState.pendingBreakAfterCurrentSheep) {
+        finishRunAndEnterBreak(appState.pendingBreakSource, appState.pendingBreakStartedAtMs);
+      }
       autosaveState();
     } else if (nextState !== appState.lastMotorState) {
       if (nextState && appState.awaitingCatchBaseline) appState.baselineOn = recordNow();
@@ -16581,6 +16620,7 @@ function getAutosavePayload() {
   return {
     recordStamp: recordNow(),
     state: {
+      finalClock: appState.finalClock ?? null,
       timingNotes: appState.timingNotes || [],
       runActive: appState.runActive,
       runStartTime: appState.runStartTime,
@@ -17797,6 +17837,7 @@ function restoreSessionPayload(raw, options = {}) {
   const currentKeyboardShortcuts = appState.keyboardShortcuts;
   Object.assign(appState, raw.state);
   appState.sessionDate = sanitizeSessionDate(raw.sessionDate) || appState.sessionDate;
+  appState.finalClock = raw.state.finalClock ?? null;
   appState.timingNotes = Array.isArray(raw.state.timingNotes) ? raw.state.timingNotes : [];
   appState.completedRuns = raw.state.completedRuns || [];
   appState.signalGap = false;
@@ -19262,7 +19303,7 @@ function bindEvents() {
     elements.resetRunBtn.addEventListener("click", async () => {
       const confirmed = await confirmModal({
         title: "Reset run data?",
-        message: "This will clear sheep log and timers.",
+        message: "This clears this run, its refereeing results and timers.",
         confirmText: "Yes, reset",
         cancelText: "Cancel"
       });
@@ -20091,6 +20132,7 @@ if (isDashboardPage()) {
     event.target.reset();
   };
   document.getElementById("timingNote").onclick = () => showTimingNote("");
+  document.getElementById("breakBadge").onclick = showBreakBannerForCurrentBreak;
   document.getElementById("minusSecond").onclick = () => correctClock(-1);
   document.getElementById("plusSecond").onclick = () => correctClock(1);
 }

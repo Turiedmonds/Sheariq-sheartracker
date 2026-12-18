@@ -4909,3 +4909,4 @@ td.pace-neutral {
 .record-tools button, #syncClock summary {padding:5px 10px; cursor:pointer}
 #syncClock input {width:100px}
 #timingNote {background:#ffebae;color:#4a3004}
+#breakBadge {position:fixed;top:3px;left:50%;transform:translateX(-50%);z-index:10001;background:#153748;color:white;padding:6px 15px;border-radius:16px}

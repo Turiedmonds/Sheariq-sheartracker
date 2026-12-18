@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sheariq-shear-tracker-v8';
+const CACHE_NAME = 'sheariq-shear-tracker-v9';
 const APP_SHELL = [
   './',
   './index.html',
