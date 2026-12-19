@@ -165,6 +165,34 @@ async function test(){
     assert.equal(appState.sheep[0].fullCycle,37);assert.equal(appState.daySheep[1].number,2)`);
   console.log("Noise, single delay, sustained changes ahead of target and paused merge passed");
   fresh()(`
+    begin();
+    const chart=document.getElementById("activityChart");
+    selectGraphMode("activities");
+    assert.match(chart.innerHTML,/No timed/);
+    function marked(catchTime,...names){
+      cycle(catchTime,30);
+      updateSheepEntryMarkerNoteById(appState.sheep.at(-1).id,names.map(n=>buildManualMarker(n)),"");
+    }
+    marked(6,"drink");marked(8,"drink");marked(13,"cutter");marked(17,"comb");
+    marked(21,"drink","cutter");
+    const saved=JSON.stringify(appState.sheep);
+    selectGraphMode("both");
+    assert.equal(chart.hidden,false);
+    assert.equal(appState.trendGraphRenderPoints.length,5);
+    for(const label of ["7.0 s","2 catches","13.0 s","17.0 s","Cutter + Drink","21.0 s"])
+      assert.ok(chart.innerHTML.includes(label),label);
+    selectGraphMode("activities");
+    assert.equal(appState.trendGraphRenderPoints.length,0);
+    assert.equal(JSON.stringify(appState.sheep),saved);
+    advance(300);marked(9,"comb");
+    appState.runPaceGraphView="5";drawRunPaceGraph();
+    assert.ok(chart.innerHTML.includes("9.0 s"));
+    assert.ok(!chart.innerHTML.includes("Cutter + Drink"));
+    selectGraphMode("pace");assert.ok(chart.hidden);
+    assert.equal(appState.trendGraphRenderPoints.length,1);
+  `);
+  console.log("Activity chart, shared catches, time filter and pace switching passed");
+  fresh()(`
     begin();cycle();cycle();cycle();cycle(12,30);
     const drink=buildManualMarker("drink"),cutter=buildManualMarker("cutter");
     const last=appState.sheep.at(-1);

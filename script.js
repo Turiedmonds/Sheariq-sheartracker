@@ -37,7 +37,7 @@ const APP_ZOOM_STORAGE_KEY = "sheariq.appZoomPercent";
 const APP_ZOOM_MIN_PERCENT = 50;
 const APP_ZOOM_MAX_PERCENT = 125;
 const APP_ZOOM_DEFAULT_PERCENT = 100;
-const SW_CACHE_NAME = "sheariq-shear-tracker-v15";
+const SW_CACHE_NAME = "sheariq-shear-tracker-v16";
 const SHEEP_NOTE_MAX_LENGTH = 200;
 const DEFAULT_AUTOSAVE_INTERVAL_SECONDS = 60;
 const SESSION_TRANSFER_APP = "SHEARiQ Shear Tracker";
@@ -12068,6 +12068,49 @@ function handleRunPaceGraphPointSelection(event) {
   clearRunPaceGraphSelection();
 }
 
+const graphModes = { pace: "graphPace", activities: "graphActivities", both: "graphBoth" };
+
+function selectGraphMode(mode) {
+  document.getElementById("paceBody").dataset.graph = mode;
+  for (const [key, id] of Object.entries(graphModes)) {
+    document.getElementById(id).setAttribute("aria-pressed", String(mode === key));
+  }
+  drawRunPaceGraph();
+}
+
+function drawActivityChart(points, mode) {
+  const chart = document.getElementById("activityChart");
+  chart.hidden = mode === "pace";
+  if (chart.hidden) return;
+  const stats = buildResolvedMarkerStats(points.map(point => point.entry));
+  const types = ["drink", "cutter", "comb"];
+  const rows = types.map(type => ({
+    label: MANUAL_MARKER_TYPES[type], color: RUN_PACE_MARKER_DOT_STYLES[type].color,
+    bucket: stats.buckets[type]
+  }));
+  for (const [key, bucket] of stats.combinations) {
+    const labels = JSON.parse(key);
+    if (labels.length > 1 && types.some(type => labels.includes(MANUAL_MARKER_TYPES[type]))) {
+      rows.push({ label: bucket.label, color: "#64748b", bucket });
+    }
+  }
+  const max = Math.max(1, ...rows.map(row => getMarkerAverageCatchSeconds(row.bucket) || 0));
+  const bars = rows.map(({label, color, bucket}, i) => {
+    const avg = getMarkerAverageCatchSeconds(bucket);
+    const width = avg === null ? 0 : 100 * avg / max;
+    const count = bucket.catchCount;
+    return (i === types.length ? "<strong>Combined markers</strong>" : "") +
+      `<div class="catch-bar"><span>${escapeTrendFlagHtml(label)}</span>
+        <div aria-hidden="true"><i style="width:${width}%;background:${color}"></i></div>
+        <b>${avg === null ? "—" : avg.toFixed(1)+" s"}</b>
+        <small>${count} ${count === 1 ? "catch" : "catches"}</small></div>`;
+  }).join("");
+  const html = `<strong>Drink, Cutter &amp; Comb Averages</strong>
+    <p>Selected period · Bars show the full catch time in seconds. If you marked more than one thing during a catch, its time appears once below.</p>
+    ${bars}${rows.some(row => row.bucket.catchCount) ? "" : "<p>No timed drinks, cutter or comb changes in this period.</p>"}`;
+  if (chart.innerHTML !== html) chart.innerHTML = html;
+}
+
 function drawRunPaceGraph() {
   if (!elements.trendGraphCanvas) return;
   const canvas = elements.trendGraphCanvas;
@@ -12088,6 +12131,9 @@ function drawRunPaceGraph() {
   const allPoints = getRunPaceGraphPoints();
   const domain = getRunPaceGraphWindowDomain(allPoints);
   const points = getRunPaceGraphVisiblePoints(allPoints, domain);
+  const mode = document.getElementById("paceBody").dataset.graph || "pace";
+  drawActivityChart(points, mode);
+  if (mode === "activities") return;
   const selectedPoint = points.find((point) => point.sheepId === appState.selectedRunPaceSheepId) || null;
   updateRunPaceGraphSummary(points, requiredCycle);
   updateRunPaceGraphDetail(selectedPoint, requiredCycle);
@@ -12915,7 +12961,7 @@ function formatMarkerAverageCatch(bucket) {
 }
 
 function eventLines(stats) {
-  if (!stats.activities.size) return ["No confirmed activities"];
+  if (!stats.activities.size) return ["No confirmed markers"];
   const counts = [...stats.activities.values()].map(v=>v.label+" × "+v.count).join(", ");
   return [counts, ...Array.from(stats.combinations.values(),group=>
     group.label+" · "+group.count+(group.count===1?" cycle · ":" cycles · ")+group.catchTotal.toFixed(1)+" s catch · "+formatMarkerAverageCatch(group))];
@@ -19516,6 +19562,9 @@ function bindEvents() {
       appState.selectedTrendBucketKey = null;
       drawTrendGraph();
     });
+  }
+  for (const [mode, id] of Object.entries(graphModes)) {
+    document.getElementById(id).addEventListener("click", () => selectGraphMode(mode));
   }
   if (elements.runPaceGraphView) {
     elements.runPaceGraphView.addEventListener("change", () => {

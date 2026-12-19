@@ -93,7 +93,7 @@ function periodTable(periods) {
     line(label+" mean (s)",p=>p.metrics[i].mean,2);
     line(label+" change",p=>trendDescription(p.metrics[i].change));
   }
-  line("Activities and catch intervals",p=>eventLines(p.markers).join("\n"));
+  line("Markers and catch times",p=>eventLines(p.markers).join("\n"));
   line("Timing context",p=>p.missing ? p.missing+" missing elapsed stamps" :
     p.full ? "Whole run to date" : "By completion time");
   line("Whole run · timed",p=>p.run.sheep.length,0);
@@ -209,7 +209,7 @@ function recordDayReport() {
     ["Forecast basis","Current run pace, future sheep accepted. Changes compare the last five with earlier sheep. Positive seconds mean slower. Shared events use one full catch interval, not attributed delay."],
     ...(getOfficialRejectedAdjustmentCount() ? [["Legacy rejects",getOfficialRejectedAdjustmentCount()+" day adjustment "+(ratings.length?"superseded":"in estimate")]]:[])
   ]);
-  add("Day activities",["Confirmed counts and catch intervals"],eventLines(buildResolvedMarkerStats(rows)).map(text=>[text]));
+  add("Markers for the day",["Confirmed counts and catch intervals"],eventLines(buildResolvedMarkerStats(rows)).map(text=>[text]));
   if (runs.length>1 && runs.every(r=>r.duration>0)) {
     const periods=comparePeriods(runs);
     const {columns,rows:body}=periodTable(periods);
@@ -231,13 +231,13 @@ function recordDayReport() {
       ["Mean catch / shear / cycle (s)",timing(run.sheep)],
       ...["catchDuration","shearDuration","fullCycle"].map((key,i)=>[["Catch change","Shear change","Cycle change"][i],trendDescription(paceChange(run.sheep,key))]),
       ["Pen fill entries",run.fills.length],
-      ["Activities",eventLines(activity).join("\n")]
+      ["Markers",eventLines(activity).join("\n")]
     ],true);
     if (batch.length) add("Refereeing",["Period","Entered","Through #","Accepted","Rejected","Rating","Reasons, warnings and notes"],
       batch.map(r=>[r.periodNumber,formatReviewRunDayClockSeconds(r.enteredClock),r.through,r.officialCountForPeriod,r.rejected,r.qualityRating||"—",
         [r.reason,r.officialWarning?"Warning: "+[r.warningReason,r.warningNotes].filter(Boolean).join(" - "):"",r.notes].filter(Boolean).join("\n")||"—"]));
     const logged=run.sheep.filter(row=>row.note || getConfirmedManualMarkersForEntry(row).length || row.mergedFromIds);
-    if (logged.length) add("Event log",["Sheep","Official finish","Catch (s)","Activity / notes"],logged.map(row=>[
+    if (logged.length) add("Event log",["Sheep","Official finish","Catch (s)","Markers / notes"],logged.map(row=>[
       row.number,formatReviewRunDayClockSeconds(row.endDayClockSeconds),reportNumber(row.catchDuration),
       [getManualMarkersDisplayLabel(getConfirmedManualMarkersForEntry(row)),row.mergedFromIds?"Merged motor stops":"",row.note].filter(Boolean).join(" - ")]));
   }

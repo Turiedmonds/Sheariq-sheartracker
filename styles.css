@@ -4933,3 +4933,23 @@ td.pace-neutral {
 #compareOutput tr:first-child th {background:#173e55;color:white;position:sticky;top:0}
 .record-tools button:hover:not(:disabled),.record-dialog button:hover:not(:disabled) {background:#216181}
 .record-dialog input,.record-dialog select {width:auto}
+
+.perf-marker-averages summary { cursor: pointer; }
+.graph-switch { display: inline-flex; border: 1px solid #aab5c1; border-radius: 8px; overflow: hidden; }
+.graph-switch button { background: white; color: #334155; border: 0; border-radius: 0; padding: .55rem .8rem; font: inherit; font-weight: 600; cursor: pointer; }
+.graph-switch button[aria-pressed=true] { background: #172033; color: white; }
+.graph-switch button:focus-visible { outline: 3px solid #38bdf8; outline-offset: -3px; }
+#paceBody[data-graph="activities"] :is(.run-pace-help, #trendGraphLegend, .run-pace-canvas-wrap, #runPaceGraphSummary, #runPaceGraphDetail, #runPaceTargetChip, #runPaceCompareToggle, #runPaceComparePanel, #runPaceCompareSummary) { display: none !important; }
+#activityChart { background: white; color: #172033; padding: 1rem; border: 1px solid #d6dee6; border-radius: 8px; }
+#activityChart p { margin: .3rem 0 .7rem; color: #475569; font-size: .88rem; }
+#activityChart strong { display: block; margin: .45rem 0; }
+.catch-bar { display: grid; grid-template-columns: minmax(7rem, 22%) 1fr 5rem 6rem; align-items: center; gap: .65rem; padding: .45rem 0; font-variant-numeric: tabular-nums; }
+.catch-bar span { overflow-wrap: anywhere; }
+.catch-bar div { background: #edf1f5; border-radius: 4px; overflow: hidden; }
+.catch-bar i { display: block; height: 1rem; }
+.catch-bar b { text-align: right; }
+.catch-bar small { color: #475569; }
+@media (max-width: 620px) {
+  .catch-bar { grid-template-columns: 1fr auto auto; }
+  .catch-bar div { grid-column: 1 / -1; grid-row: 2; }
+}

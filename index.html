@@ -453,8 +453,8 @@
                 <span class="perf-metric-label panel-metric-label">Current average sheep/hour</span>
                 <strong id="sheepPerHour" class="perf-metric-value panel-metric-value">0.00</strong>
               </div>
-              <div class="perf-marker-averages" aria-label="Secondary average catch times">
-                <h4 class="perf-subsection-title">Catch averages · single activities only</h4>
+              <details class="perf-marker-averages">
+                <summary class="perf-subsection-title">Drink, Cutter &amp; Comb Averages</summary>
                 <div class="perf-metric-row panel-metric-row">
                   <span class="perf-metric-label panel-metric-label">Drink average</span>
                   <strong id="markerAvgDrink" class="perf-metric-value panel-metric-value">—</strong>
@@ -467,7 +467,7 @@
                   <span class="perf-metric-label panel-metric-label">Comb/handpiece change average</span>
                   <strong id="markerAvgComb" class="perf-metric-value panel-metric-value">—</strong>
                 </div>
-              </div>
+              </details>
             </div>
           </section>
 
@@ -892,9 +892,14 @@
           <button class="panel-collapse panel-icon-btn" type="button" aria-expanded="true" aria-label="Collapse panel">−</button>
         </div>
       </div>
-      <div class="panel-body run-pace-body">
+      <div class="panel-body run-pace-body" id="paceBody" data-graph="pace">
         <p class="run-pace-help">Each dot is one sheep. Under the target line is faster; over it is slower.</p>
         <div class="run-pace-toolbar" aria-label="Run pace graph controls">
+          <div class="graph-switch" role="group" aria-label="Graph display">
+            <button type="button" id="graphPace" aria-pressed="true">Run pace</button>
+            <button type="button" id="graphActivities" aria-pressed="false">Drink, Cutter &amp; Comb</button>
+            <button type="button" id="graphBoth" aria-pressed="false">Both</button>
+          </div>
           <label class="run-pace-view-control" for="runPaceGraphView">View</label>
           <select id="runPaceGraphView" class="run-pace-view-select">
             <option value="full" selected>Full run</option>
@@ -953,6 +958,7 @@
           <span><strong>Avg shear:</strong> —</span>
           <span><strong>Avg total:</strong> —</span>
         </div>
+        <section id="activityChart" aria-label="Average catch time for drinks, cutter and comb changes" hidden></section>
         <div id="runPaceCompareSummary" class="run-pace-compare-summary" aria-live="polite" hidden></div>
         <div id="runPaceGraphDetail" class="run-pace-detail" aria-live="polite">Tap a sheep point to see details.</div>
       </div>
@@ -1725,11 +1731,11 @@
   <dialog id="eventReview" class="record-dialog">
     <form method="dialog"><button>Close</button></form>
     <h2>Review events <small class="dialogBreak"></small></h2>
-    <p>Optional. Select every activity that occurred together. Suggestions never count until confirmed.</p>
+    <p>Optional. Select all markers that apply to this sheep. Suggestions never count until confirmed.</p>
     <select aria-label="Run" id="eventRun"></select>
     <select aria-label="Sheep" id="eventSheep"></select>
     <fieldset id="eventChoices"></fieldset>
-    <label>Add custom activity <input id="eventCustom" maxlength="60"></label>
+    <label>Add custom marker <input id="eventCustom" maxlength="60"></label>
     <label>Notes <input id="eventNote" maxlength="200"></label>
     <button type="button" id="eventSave">Save event</button>
     <p id="eventSummary"></p>
