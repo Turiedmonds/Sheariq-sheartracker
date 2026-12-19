@@ -829,7 +829,7 @@
             <div class="target-section-content panel-section-content">
               <div class="panel-metric-row"><span class="panel-metric-label">Predicted 15-minute total:</span> <strong id="predictedQuarterTotal" class="panel-metric-value">—</strong></div>
               <div class="panel-metric-row"><span class="panel-metric-label">Predicted hour total:</span> <strong id="predictedHourTotal" class="panel-metric-value">—</strong></div>
-              <div class="panel-metric-row"><span class="panel-metric-label">Predicted official run total:</span> <strong id="projectedTotal" class="panel-metric-value">0</strong></div>
+              <div class="panel-metric-row"><span class="panel-metric-label">Predicted run total:</span> <strong id="projectedTotal" class="panel-metric-value">0</strong></div>
               <div class="panel-metric-row"><span id="estimatedLastCatchTimeLabel" class="panel-metric-label">Predicted time to catch target:</span> <strong id="estimatedLastCatchTime" class="panel-metric-value">—</strong></div>
               <div class="panel-metric-row"><span class="panel-metric-label">Predicted final catch of run:</span> <strong id="maxCatchTime" class="panel-metric-value">—</strong></div>
               <div class="panel-metric-row"><span class="panel-metric-label">Pace difference per sheep:</span> <strong id="catchPrediction" class="panel-metric-value">Set target and start run.</strong></div>
@@ -1121,8 +1121,8 @@
           <li>Marker / Note</li>
         </ul>
 
-        <h4 class="connection-help-title">Official count adjustments</h4>
-        <p>Enter rejected counts by batch in Refereeing. Physical timings stay in the log.</p>
+        <h4 class="connection-help-title">Referee results</h4>
+        <p>Enter the liaison’s figures in Refereeing. Physical timings stay in the log.</p>
         <p>Judges/referees usually report how many sheep were rejected from a judged group or period, while physical sheep remain in this log because they still happened.</p>
 
         <h4 class="connection-help-title">Duration columns</h4>
@@ -1265,7 +1265,7 @@
       <div class="connection-help-modal-content target-pace-help-content">
         <h4>What this panel is for</h4>
         <p>This panel compares required pace against current run pace and predicts where the run is heading.</p>
-        <p>Target progress uses accepted results plus an estimate for sheep still awaiting results. A separate difference shows timed sheep minus accepted and rejected within the reported batches.</p>
+        <p>Live pace uses timed sheep less recorded rejects. The official count only changes when you enter or correct results.</p>
         <h4>Required section</h4>
         <ul>
           <li><strong>Required Average Total Time Per Sheep:</strong> The original target average for the run. This does not change during the run and represents the benchmark pace set at the start of the run.</li>
@@ -1278,10 +1278,10 @@
         <ul>
           <li><strong>Predicted 15-minute total:</strong> Expected total for the current quarter if pace continues.</li>
           <li><strong>Predicted hour total:</strong> Expected hourly total at current pace.</li>
-          <li><strong>Predicted official run total:</strong> Expected official run total at current pace. It uses accepted sheep already counted plus physical future pace, and assumes no further rejects until entered.</li>
+          <li><strong>Predicted run total:</strong> What the current pace would give you by the end of the run, allowing for rejects already recorded.</li>
           <li><strong>Predicted time to catch target:</strong> The predicted time the target-count sheep will be caught/started.</li>
           <li><strong>Predicted final catch of run:</strong> Estimated final catch time before the run ends.</li>
-          <li><strong>Pace difference per sheep:</strong> Shows whether pace is ahead or behind and what that means for projected official run total.</li>
+          <li><strong>Pace difference per sheep:</strong> Shows whether pace is ahead or behind and what that means for projected run total.</li>
         </ul>
         <h4>Run Target Status section</h4>
         <ul>
@@ -1391,8 +1391,8 @@
         <h4 class="connection-help-title">Sheep Count</h4>
         <p><strong>Total Sheep Shorn:</strong><br />Shows the physical day count: every sheep fully completed today.</p>
         <p><strong>Current Sheep Number:</strong><br />Shows the sheep number currently being worked through. This may be one ahead of completed sheep when a sheep is on the board.</p>
-        <p><strong>Official Count:</strong><br />Shows the sum accepted by referees. A dash means results are pending.</p>
-        <p><strong>Rejects:</strong><br />Opens refereeing. Rejections belong to a batch and never remove physical timings.</p>
+        <p><strong>Official Count:</strong><br />Shows the sum accepted by referees. A dash means no result has been entered.</p>
+        <p><strong>Rejects:</strong><br />Opens refereeing. Recorded rejects leave the sheep log unchanged.</p>
         <p>Physical sheep stay in the Sheep Log and timing history because they still happened. The Pen Refill Planner still uses physical sheep movement.</p>
         <p><strong>Quality:</strong><br />Shows the latest quality rating entered from the judges/referees or liaison, usually by period. Lower quality rating is better.</p>
 
@@ -1467,8 +1467,12 @@
         <button id="qualityRatingModalCloseBtn" class="connection-help-modal-close" type="button" aria-label="Close Quality Ratings">✕</button>
       </div>
       <div class="connection-help-modal-content quality-rating-modal-content">
-        <p id="qualityRatingLatestSummary" class="quality-rating-latest-summary">No quality ratings yet.</p>
-        <p class="quality-rating-help-copy">Enter each new batch once. Accepted and rejected are for this period only. Through sheep # is the last physical number covered in that run, initially the count when opened. For late results, adjust it to exclude later sheep. Lower ratings are better. Record only warnings actually given.</p>
+        <p id="qualityRatingLatestSummary" class="quality-rating-latest-summary">No results entered.</p>
+        <details class="result-help"><summary>? Help</summary>
+          <p>Enter just the figures the liaison gives you for this period. For example, if they say 50 accepted and 2 rejected, enter 50 and 2. The official count stays at 50. The next period number appears after you save.</p>
+          <p>For a late result choose its run. Use Edit in History to correct a result. You can leave all refereeing blank in practice.</p>
+          <p>Reasons are optional. Pick a previous reason or type one for each reject. These numbers refer only to the rejects in this period.</p>
+        </details>
         <div id="qualityRatingValidation" class="quality-rating-validation" role="alert" hidden></div>
 
         <form id="qualityRatingForm" class="quality-rating-form">
@@ -1477,19 +1481,23 @@
             <label for="resultRun">Run</label><select id="resultRun"></select>
             <label for="qualityRatingPeriodInput">Period</label>
             <input id="qualityRatingPeriodInput" readonly>
-            <label for="qualityRatingOfficialCountInput">Accepted</label>
+            <label for="qualityRatingOfficialCountInput">Official count this period</label>
             <input id="qualityRatingOfficialCountInput" type="number" min="0" required>
-            <label for="resultRejects">Rejected</label>
-            <input id="resultRejects" type="number" min="0" required>
-            <label for="qualityRatingPhysicalCountInput">Through sheep #</label>
-            <input id="qualityRatingPhysicalCountInput" type="number" min="0" required>
-            <label for="resultReason">Rejection reason</label>
-            <input id="resultReason" list="resultReasons" maxlength="200">
-            <datalist id="resultReasons"></datalist>
             <label for="qualityRatingInput">Quality rating</label>
-            <input id="qualityRatingInput" type="text" inputmode="decimal" autocomplete="off" maxlength="20" />
-
-
+            <input id="qualityRatingInput" type="text" inputmode="decimal" autocomplete="off" maxlength="20">
+            <label for="resultRejects">Rejected</label>
+            <input id="resultRejects" type="number" min="0" value="0" required>
+          </div>
+          <details class="result-help" id="rejectDetails" hidden>
+            <summary>Rejection reasons (optional)</summary>
+            <label id="previousReason" hidden>Previous period reason <input id="resultReason" list="resultReasons" maxlength="200"></label>
+            <div id="reasonFields" class="quality-rating-form-grid"></div>
+            <button id="moreReasons" type="button" hidden>Show more rejects</button>
+            <datalist id="resultReasons"></datalist>
+          </details>
+          <details class="result-help" id="resultExtra">
+            <summary>Notes &amp; official warnings</summary>
+            <div class="quality-rating-form-grid">
             <label for="qualityRatingNotesInput">Notes / judge comments</label>
             <textarea id="qualityRatingNotesInput" rows="3" maxlength="200"></textarea>
 
@@ -1509,17 +1517,17 @@
             <label for="qualityRatingWarningNotesInput">Warning notes</label>
             <textarea id="qualityRatingWarningNotesInput" rows="2" maxlength="200"></textarea>
           </div>
-
+          </details>
           <div class="quality-rating-actions">
             <button id="qualityRatingSaveBtn" type="submit">Save result</button>
-            <button id="qualityRatingClearBtn" type="button">Cancel Edit / Clear</button>
+            <button id="qualityRatingClearBtn" type="button">Clear form</button>
             <button id="qualityRatingCloseBtn" type="button">Close</button>
           </div>
         </form>
 
         <div class="quality-rating-history-wrap">
           <h4 class="connection-help-title">History</h4>
-          <div id="qualityRatingHistory" class="quality-rating-history">No quality ratings yet.</div>
+          <div id="qualityRatingHistory" class="quality-rating-history">No results entered.</div>
         </div>
       </div>
     </div>

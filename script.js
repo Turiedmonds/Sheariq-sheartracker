@@ -37,7 +37,7 @@ const APP_ZOOM_STORAGE_KEY = "sheariq.appZoomPercent";
 const APP_ZOOM_MIN_PERCENT = 50;
 const APP_ZOOM_MAX_PERCENT = 125;
 const APP_ZOOM_DEFAULT_PERCENT = 100;
-const SW_CACHE_NAME = "sheariq-shear-tracker-v18";
+const SW_CACHE_NAME = "sheariq-shear-tracker-v19";
 const SHEEP_NOTE_MAX_LENGTH = 200;
 const DEFAULT_AUTOSAVE_INTERVAL_SECONDS = 60;
 const SESSION_TRANSFER_APP = "SHEARiQ Shear Tracker";
@@ -384,7 +384,7 @@ function getOfficialRejectedAdjustmentCount() {
   return sanitizeOfficialRejectedAdjustment(appState.officialRejectedAdjustment);
 }
 
-// A receipt covers a cumulative physical boundary within its run.
+// Results are independent of the number timed when the liaison arrives.
 // Accepted and rejected values are increments, never individual sheep labels.
 function receipts(index) {
   return appState.qualityRatings.filter(row => row.runIndex === index && row.manualResult);
@@ -394,11 +394,7 @@ function runTally(index, physical) {
   const rows = receipts(index);
   const accepted = rows.reduce((sum,r)=>sum+r.officialCountForPeriod,0);
   const rejected = rows.reduce((sum,r)=>sum+r.rejected,0);
-  const through = rows.at(-1)?.through ?? 0;
-  const pending = Math.max(physical - through, 0);
-  return {physical, accepted, rejected, pending, estimate:accepted+pending,
-    reported:rows.length, difference:Math.min(through,physical)-accepted-rejected,
-    review:through>physical};
+  return {physical, accepted, rejected, reported:rows.length, paceCount:Math.max(physical-rejected,0)};
 }
 
 function dayTallies() {
@@ -409,17 +405,12 @@ function dayTallies() {
 }
 
 function dayProgress() {
-  const result = {accepted:0,rejected:0,pending:0,estimate:0,difference:0,reported:0};
+  const result = {accepted:0,rejected:0,reported:0};
   for (const row of dayTallies()) {
-    for (const key of Object.keys(result)) result[key] += row[key];
-    if (row.review) result.review = true;
+    for (const key of ["accepted","rejected","reported"]) result[key] += row[key];
   }
-  // Old saves have no batch boundaries. Keep their day adjustment only
-  // until the first actual receipt replaces this estimate.
-  if (!result.reported) {
-    result.rejected = getOfficialRejectedAdjustmentCount();
-    result.estimate = Math.max(getPhysicalDaySheepCount()-result.rejected,0);
-  }
+  if (!result.reported) result.rejected = getOfficialRejectedAdjustmentCount();
+  result.paceCount = Math.max(getPhysicalDaySheepCount()-result.rejected,0);
   return result;
 }
 
@@ -4786,7 +4777,6 @@ const elements = {
   qualityRatingPeriodInput: document.getElementById("qualityRatingPeriodInput"),
   qualityRatingInput: document.getElementById("qualityRatingInput"),
   qualityRatingOfficialCountInput: document.getElementById("qualityRatingOfficialCountInput"),
-  qualityRatingPhysicalCountInput: document.getElementById("qualityRatingPhysicalCountInput"),
   qualityRatingNotesInput: document.getElementById("qualityRatingNotesInput"),
   qualityRatingOfficialWarningInput: document.getElementById("qualityRatingOfficialWarningInput"),
   qualityRatingWarningReasonInput: document.getElementById("qualityRatingWarningReasonInput"),
@@ -5911,11 +5901,13 @@ function sanitizeQualityRatingRecord(record) {
     id: typeof record.id === "string" && record.id.trim() ? record.id.trim().slice(0, 80) : `quality-${enteredAt || recordNow()}`,
     qualityRating,
     manualResult: record.manualResult === true &&
-      [record.runIndex,record.officialCountForPeriod,record.rejected,record.through].every(v=>Number.isSafeInteger(v)&&v>=0),
+      [record.runIndex,record.officialCountForPeriod,record.rejected].every(v=>Number.isSafeInteger(v)&&v>=0),
     runIndex:sanitizeFiniteOrNull(record.runIndex),
     rejected:sanitizeFiniteOrNull(record.rejected),
     through:sanitizeFiniteOrNull(record.through),
     reason:sanitizeNotes(record.reason),
+    rejectionReasons:Array.isArray(record.rejectionReasons)
+      ? record.rejectionReasons.slice(0,record.rejected).map(sanitizeNotes) : [],
     enteredClock:sanitizeFiniteOrNull(record.enteredClock),
     periodNumber: sanitizeFiniteOrNull(record.periodNumber),
     blockStartElapsedSeconds: sanitizeFiniteOrNull(record.blockStartElapsedSeconds),
@@ -5960,9 +5952,43 @@ function resultRun() {
   return Number(document.getElementById("resultRun")?.value || appState.currentRunIndex + 1)-1;
 }
 
-function resultRunSize(index) {
-  return index === appState.currentRunIndex ? appState.sheep.length :
-    appState.completedRuns.find(run=>run.runIndex===index)?.sheep?.length ?? 0;
+function rejectionText(row) {
+  return [row.reason, ...(row.rejectionReasons || []).map((value,i) =>
+    value ? "Reject " + (i+1) + " - " + value : "")].filter(Boolean).join("; ");
+}
+
+// Render in small groups so a mistyped number cannot stall live tracking.
+let reasonInputs = [];
+function showRejectReasons(record = null, more = false) {
+  const fields = document.getElementById("reasonFields");
+  const panel = document.getElementById("rejectDetails");
+  const count = Number(document.getElementById("resultRejects").value);
+  const total = Number.isSafeInteger(count) && count > 0 ? count : 0;
+  if (record) {
+    reasonInputs = [];
+    fields.replaceChildren();
+    document.getElementById("resultReason").value = record.reason || "";
+    document.getElementById("previousReason").hidden = !record.reason;
+    panel.open = Boolean(record.reason || record.rejectionReasons?.some(Boolean));
+  }
+  panel.hidden = !total;
+  const limit = Math.min(total, Math.max(20,reasonInputs.length + (more ? 20 : 0)));
+  while (reasonInputs.length < limit) {
+    const index = reasonInputs.length;
+    const input = document.createElement("input");
+    input.id = "rejectReason" + index;
+    input.maxLength = 200;
+    input.setAttribute("list","resultReasons");
+    input.placeholder = "Choose or type a reason";
+    input.value = (record || appState.qualityRatings.find(r=>r.id===appState.qualityRatingEditId))?.rejectionReasons?.[index] || "";
+    const label = document.createElement("label");
+    label.htmlFor = input.id;
+    label.textContent = "Reject " + (index+1);
+    fields.append(label,input);
+    reasonInputs.push({input,label});
+  }
+  reasonInputs.forEach(({input,label},i)=>{ input.hidden = label.hidden = i >= total; });
+  document.getElementById("moreReasons").hidden = reasonInputs.length >= total;
 }
 
 function getCurrentQualityPeriodNumber() { return receipts(resultRun()).length+1; }
@@ -5974,7 +6000,7 @@ function formatQualityPeriodLabel(row) {
 function resultMeta(row) {
   if (!row.manualResult) return "Legacy counts were calculated, not confirmed";
   return "Accepted " + row.officialCountForPeriod + " · Rejected " + row.rejected +
-    (row.reason ? " (" + row.reason + ")" : "") + " · Through #" + row.through +
+    (rejectionText(row) ? " (" + rejectionText(row) + ")" : "") +
     " · Entered " + (Number.isFinite(row.enteredClock) ? formatSecondsFromMidnightClock(row.enteredClock) : "—");
 }
 
@@ -5985,13 +6011,13 @@ function setupResultRun(index) {
   for (const row of dayTallies()) {
     const opt = document.createElement("option");
     opt.value = String(row.index+1);
-    opt.textContent = "Run " + opt.value + " · " + row.physical + " timed";
+    opt.textContent = "Run " + opt.value;
     select.appendChild(opt);
   }
   select.value = String(index+1);
   const reasons = document.getElementById("resultReasons");
   reasons.replaceChildren();
-  for (const value of new Set(appState.qualityRatings.map(r=>r.reason).filter(Boolean))) {
+  for (const value of new Set(appState.qualityRatings.flatMap(r=>[r.reason,...(r.rejectionReasons || [])]).filter(Boolean))) {
     const option = document.createElement("option");
     option.value = value;
     reasons.appendChild(option);
@@ -6018,9 +6044,9 @@ function updateQualityWarningFieldState() {
 function setQualityRatingCountDefaults() {
   if (!elements.qualityRatingOfficialCountInput) return;
   elements.qualityRatingOfficialCountInput.value = "";
-  elements.qualityRatingPhysicalCountInput.value = String(resultRunSize(resultRun()));
   document.getElementById("resultRejects").value = "0";
-  document.getElementById("resultReason").value = "";
+  showRejectReasons({});
+  document.getElementById("resultExtra").open = false;
 }
 
 function createQualityRatingRecordFromForm() {
@@ -6038,23 +6064,20 @@ function createQualityRatingRecordFromForm() {
   const editId = elements.qualityRatingEditId?.value || appState.qualityRatingEditId || "";
   const previous = appState.qualityRatings.find(r=>r.id===editId);
   const runIndex = resultRun();
-  const values = [elements.qualityRatingOfficialCountInput,document.getElementById("resultRejects"),
-    elements.qualityRatingPhysicalCountInput].map(input=>getFiniteClockNumber(input.value));
+  const values = [elements.qualityRatingOfficialCountInput,document.getElementById("resultRejects")]
+    .map(input=>getFiniteClockNumber(input.value));
   if (!values.every(n=>Number.isSafeInteger(n) && n>=0)) return {error:"Enter whole counts of zero or above."};
-  const [officialCountForPeriod,rejected,through] = values;
+  const [officialCountForPeriod,rejected] = values;
+  const rejectionReasons = (previous?.rejectionReasons || []).slice(0,rejected);
+  reasonInputs.slice(0,rejected).forEach(({input},i)=>{rejectionReasons[i]=input.value.trim()});
   const others = receipts(runIndex).filter(r=>r.id!==editId);
   const order = previous?.manualResult && previous.runIndex===runIndex ? previous.periodNumber : others.length+1;
-  const before = others.filter(r=>r.periodNumber<order).at(-1)?.through ?? 0;
-  const after = others.find(r=>r.periodNumber>order)?.through ?? resultRunSize(runIndex);
-  if (through<before || through>after || through>resultRunSize(runIndex)) {
-    return {error:"Through sheep # must be between " + before + " and " + Math.min(after,resultRunSize(runIndex)) + "."};
-  }
   return {
     record: {
       id: editId || `quality-${recordNow()}-${Math.random().toString(36).slice(2)}`,
       qualityRating, runIndex, manualResult:true, periodNumber:order,
-      officialCountForPeriod, rejected, through,
-      reason:document.getElementById("resultReason").value,
+      officialCountForPeriod, rejected, rejectionReasons,
+      reason:rejected ? document.getElementById("resultReason").value : "",
       enteredClock:previous?.manualResult ? previous.enteredClock : receiptClock(),
       notes,
       officialWarning,
@@ -6067,24 +6090,11 @@ function createQualityRatingRecordFromForm() {
   };
 }
 
-function adjustBoundariesAfterRemoval(number) {
-  const affected = receipts(appState.currentRunIndex).filter(row=>row.through>=number);
-  if (!affected.length) return;
-  affected.forEach(row=>row.through--);
-  timingNote("Physical log changed • Check refereeing boundaries. Accepted totals unchanged.");
-  sortQualityRatings();
-}
-
 function sortQualityRatings() {
   appState.qualityRatings = sanitizeQualityRatings(appState.qualityRatings).sort((a,b)=>
     (a.runIndex??-1)-(b.runIndex??-1) || a.periodNumber-b.periodNumber);
   for (const {index} of dayTallies()) {
-    let last=0;
-    receipts(index).forEach((row,i)=>{
-      row.periodNumber=i+1;
-      row.physicalCountForPeriod=row.through-last;
-      last=row.through;
-    });
+    receipts(index).forEach((row,i)=>{ row.periodNumber=i+1; });
   }
   for (const run of [...appState.completedRuns,appState.latestCompletedRunSnapshot].filter(Boolean)) {
     if (!run.tally && !receipts(run.runIndex).length) continue;
@@ -6135,9 +6145,9 @@ function editQualityRating(recordId) {
   if (elements.qualityRatingPeriodInput) elements.qualityRatingPeriodInput.value = record.periodNumber || getCurrentQualityPeriodNumber();
   if (elements.qualityRatingInput) elements.qualityRatingInput.value = record.qualityRating;
   if (elements.qualityRatingOfficialCountInput) elements.qualityRatingOfficialCountInput.value = record.manualResult ? record.officialCountForPeriod : "";
-  if (elements.qualityRatingPhysicalCountInput) elements.qualityRatingPhysicalCountInput.value = record.through ?? resultRunSize(resultRun());
   document.getElementById("resultRejects").value = record.rejected ?? 0;
-  document.getElementById("resultReason").value = record.reason || "";
+  showRejectReasons(record);
+  document.getElementById("resultExtra").open = Boolean(record.notes || record.officialWarning);
   if (elements.qualityRatingNotesInput) elements.qualityRatingNotesInput.value = record.notes || "";
   if (elements.qualityRatingOfficialWarningInput) elements.qualityRatingOfficialWarningInput.checked = Boolean(record.officialWarning);
   if (elements.qualityRatingWarningReasonInput) elements.qualityRatingWarningReasonInput.value = record.warningReason || "";
@@ -6145,7 +6155,7 @@ function editQualityRating(recordId) {
   if (elements.qualityRatingSaveBtn) elements.qualityRatingSaveBtn.textContent = "Save result";
   updateQualityWarningFieldState();
   setQualityRatingValidation("");
-  elements.qualityRatingInput?.focus();
+  elements.qualityRatingOfficialCountInput?.focus();
 }
 
 async function deleteQualityRating(recordId) {
@@ -6172,13 +6182,13 @@ function renderQualityRatingModal() {
   const warningCount = ratings.filter((rating) => rating.officialWarning).length;
   setText(
     elements.qualityRatingLatestSummary,
-    latestRating ? `Latest: ${latestRating.qualityRating} • Warnings: ${warningCount}` : "No quality ratings yet."
+    ratings.length ? `Official count ${getOfficialDaySheepCount()} · Latest rating ${latestRating?.qualityRating || "—"} · Warnings ${warningCount}` : "Enter one result per liaison report."
   );
 
   if (!elements.qualityRatingHistory) return;
   elements.qualityRatingHistory.innerHTML = "";
   if (!ratings.length) {
-    elements.qualityRatingHistory.textContent = "No quality ratings yet.";
+    elements.qualityRatingHistory.textContent = "No results entered.";
     return;
   }
 
@@ -6262,7 +6272,7 @@ function openQualityRatingModal() {
   renderQualityRatingModal();
   elements.qualityRatingModalOverlay.hidden = false;
   setLayoutScrollLock(true);
-  elements.qualityRatingInput?.focus();
+  elements.qualityRatingOfficialCountInput?.focus();
 }
 
 function isAnyConnectionStyleModalOpen(excludedOverlay = null) {
@@ -6614,7 +6624,7 @@ function getRequiredRunSheep(requiredDaySheep, scheduleSeconds, currentRunIndex)
     return Math.max(Math.round(safeDaySheep), 0);
   }
 
-  const prior = dayTallies().filter(row=>row.index<safeIndex).reduce((sum,row)=>sum+row.estimate,0);
+  const prior = dayTallies().filter(row=>row.index<safeIndex).reduce((sum,row)=>sum+row.paceCount,0);
   const remaining = scheduleSeconds.slice(safeIndex).reduce((sum,n)=>sum+n,0);
   return remaining>0 ? Math.max(Math.round((safeDaySheep-prior)*thisRunSeconds/remaining),0) : 0;
 }
@@ -8222,7 +8232,6 @@ function mergeAdjacentSheepEntries(firstEntry, secondEntry) {
   });
 
   appState.sheep.splice(firstIndex, 2, mergedRunEntry);
-  adjustBoundariesAfterRemoval(secondEntry.number);
   appState.daySheep.splice(firstDayIndex, 2, mergedDayEntry);
   renumberRunSheepFrom(firstIndex);
   renumberDaySheep();
@@ -8420,7 +8429,6 @@ async function undoLastSheep() {
   }
 
   appState.sheep.pop();
-  adjustBoundariesAfterRemoval(latestRunSheep.number);
   appState.daySheep.pop();
   const previousRunSheep = appState.sheep[appState.sheep.length - 1] || null;
 
@@ -8783,16 +8791,16 @@ function calculateTargetMetrics() {
 
   const avgCycleSeconds = appState.currentStats.avgCycle;
   const physicalSheepDoneThisRun = getPhysicalRunSheepCount();
-  const officialSheepDoneThisRun = runTally(appState.currentRunIndex, physicalSheepDoneThisRun).estimate;
+  const paceSheepDoneThisRun = runTally(appState.currentRunIndex, physicalSheepDoneThisRun).paceCount;
   const elapsedRunSeconds = elapsedSeconds;
   const runRemainingSeconds = Math.max(runLengthSeconds - elapsedRunSeconds, 0);
-  const remainingToTarget = requiredRunSheep - officialSheepDoneThisRun;
+  const remainingToTarget = requiredRunSheep - paceSheepDoneThisRun;
   let projectedFuturePhysicalSheep = 0;
-  let projectedTotal = officialSheepDoneThisRun;
+  let projectedTotal = paceSheepDoneThisRun;
   let targetCatchRunSeconds = elapsedRunSeconds;
   let timeSpareText = "—";
   let timeSpareIsAhead = null;
-  let maxPossibleRunTotal = officialSheepDoneThisRun;
+  let maxPossibleRunTotal = paceSheepDoneThisRun;
   let maxCatchRunSeconds = elapsedRunSeconds;
   let predictedFinalCatchRunSeconds = null;
   const targetAlreadyReached = remainingToTarget <= 0;
@@ -8800,7 +8808,7 @@ function calculateTargetMetrics() {
 
   if (avgCycleSeconds > 0) {
     projectedFuturePhysicalSheep = Math.max(Math.floor(runRemainingSeconds / avgCycleSeconds), 0);
-    projectedTotal = officialSheepDoneThisRun + projectedFuturePhysicalSheep;
+    projectedTotal = paceSheepDoneThisRun + projectedFuturePhysicalSheep;
     maxPossibleRunTotal = projectedTotal;
     const targetCatchOffsetSeconds = targetAlreadyReached
       ? 0
@@ -8835,7 +8843,7 @@ function calculateTargetMetrics() {
   maxCatchRunSeconds = Math.min(Math.max(maxCatchRunSeconds, 0), Math.max(runLengthSeconds, 0));
 
   const remainingSeconds = Math.max(runLengthSeconds - elapsedSeconds, 0);
-  const remainingSheep = Math.max(requiredRunSheep - officialSheepDoneThisRun, 0);
+  const remainingSheep = Math.max(requiredRunSheep - paceSheepDoneThisRun, 0);
   const requiredCycleRemaining = remainingSheep > 0 ? remainingSeconds / remainingSheep : 0;
 
   return {
@@ -8845,7 +8853,7 @@ function calculateTargetMetrics() {
     requiredCycleRemaining,
     remainingSheep,
     physicalSheepDoneThisRun,
-    officialSheepDoneThisRun,
+    paceSheepDoneThisRun,
     projectedFuturePhysicalSheep,
     requiredDaySheep,
     requiredRunSheep,
@@ -8886,12 +8894,12 @@ function predictCatch(targetMetrics = null, requiredRunTotalSheep = null) {
     if (hasOutcomeContext) {
       const sheepDiff = projectedTotal - requiredRunSheep;
       if (sheepDiff > 0) {
-        return `On pace — ${paceDiff}s spare per sheep. Projected official run total: ${projectedTotal} sheep, ${sheepDiff} ahead.`;
+        return `On pace — ${paceDiff}s spare per sheep. Projected run total: ${projectedTotal} sheep, ${sheepDiff} ahead.`;
       }
       if (sheepDiff < 0) {
-        return `On pace — ${paceDiff}s spare per sheep. Projected official run total: ${projectedTotal} sheep, ${Math.abs(sheepDiff)} behind.`;
+        return `On pace — ${paceDiff}s spare per sheep. Projected run total: ${projectedTotal} sheep, ${Math.abs(sheepDiff)} behind.`;
       }
-      return `On pace — ${paceDiff}s spare per sheep. Projected official run total: ${projectedTotal} sheep, on target.`;
+      return `On pace — ${paceDiff}s spare per sheep. Projected run total: ${projectedTotal} sheep, on target.`;
     }
     return `On pace — ${paceDiff}s spare per sheep.`;
   }
@@ -8901,12 +8909,12 @@ function predictCatch(targetMetrics = null, requiredRunTotalSheep = null) {
     if (hasOutcomeContext) {
       const sheepDiff = projectedTotal - requiredRunSheep;
       if (sheepDiff > 0) {
-        return `Behind — ${paceDiff}s slow per sheep. Projected official run total: ${projectedTotal} sheep, ${sheepDiff} ahead.`;
+        return `Behind — ${paceDiff}s slow per sheep. Projected run total: ${projectedTotal} sheep, ${sheepDiff} ahead.`;
       }
       if (sheepDiff < 0) {
-        return `Behind — ${paceDiff}s slow per sheep. Projected official run total: ${projectedTotal} sheep, ${Math.abs(sheepDiff)} behind.`;
+        return `Behind — ${paceDiff}s slow per sheep. Projected run total: ${projectedTotal} sheep, ${Math.abs(sheepDiff)} behind.`;
       }
-      return `Behind — ${paceDiff}s slow per sheep. Projected official run total: ${projectedTotal} sheep, on target.`;
+      return `Behind — ${paceDiff}s slow per sheep. Projected run total: ${projectedTotal} sheep, on target.`;
     }
     return `Behind — ${paceDiff}s slow per sheep.`;
   }
@@ -9343,7 +9351,7 @@ function getCompletedRunTargetPaceRows() {
     ["Required daily total", getSafeText("requiredDayTotalSheep")],
     ["Predicted 15-minute total", getSafeText("predictedQuarterTotal")],
     ["Predicted hour total", getSafeText("predictedHourTotal")],
-    ["Predicted official run total", getSafeText("projectedTotal")],
+    ["Predicted run total", getSafeText("projectedTotal")],
     [getSafeText("estimatedLastCatchTimeLabel", "Predicted time to catch target:"), getSafeText("estimatedLastCatchTime")],
     ["Predicted final catch of run", getSafeText("maxCatchTime")],
     ["Pace difference per sheep", getSafeText("catchPrediction")],
@@ -9419,7 +9427,7 @@ function getCompletedRunQualityRows(index=appState.currentRunIndex) {
     rating.periodNumber || "—",
     rating.qualityRating || "—",
     rating.officialCountForPeriod ?? "—",
-    rating.physicalCountForPeriod ?? "—",
+    rating.rejected ?? "—",
     rating.officialWarning ? [rating.warningReason, rating.warningNotes].filter(Boolean).join(" — ") || "Yes" : "No",
     resultMeta(rating) + " " + rating.notes
   ]);
@@ -10562,10 +10570,8 @@ function renderCompletedRunReport(container, snapshot, options = {}) {
     ["Elapsed at capture", Number.isFinite(Number(snapshot.effectiveElapsedSeconds)) ? formatCountdown(snapshot.effectiveElapsedSeconds) : "—"],
     ["Target sheep", snapshot.targetSheep ?? "—"],
     ["Run length", Number.isFinite(Number(snapshot.runLengthSeconds)) ? formatCountdown(snapshot.runLengthSeconds) : "—"],
-    ["Accepted this run", snapshot.tally?.reported ? snapshot.tally.accepted : "Pending"],
+    ["Accepted this run", snapshot.tally?.reported ? snapshot.tally.accepted : "—"],
     ["Rejected this run", snapshot.tally?.reported ? snapshot.tally.rejected : "—"],
-    ["Unreported physical",snapshot.tally?.pending ?? "—"],
-    ["Unexplained difference",snapshot.tally?.difference ?? "—"]
   ]));
 
   const performance = appendReviewRunSection(container, "Performance / Run Summary");
@@ -10616,7 +10622,7 @@ function renderCompletedRunReport(container, snapshot, options = {}) {
   const qualityRows = snapshot.display?.qualityRows || [];
   if (qualityRows.length) {
     const quality = appendReviewRunSection(container, snapshot.tally ? "Refereeing" : "Legacy quality · derived counts only");
-    appendReviewRunDataTable(quality, ["Period", "Rating", "Official", "Physical", "Warning", "Notes"], qualityRows);
+    appendReviewRunDataTable(quality, ["Period", "Rating", "Official", snapshot.tally ? "Rejected" : "Physical", "Warning", "Notes"], qualityRows);
   }
 
   updateReviewRunSectionMoveButtons(container);
@@ -11263,12 +11269,12 @@ function dayOutlook() {
     (appState.breakActive ? getCurrentRunDurationSeconds() : Math.min(getEffectiveElapsedSeconds(),getCurrentRunDurationSeconds()));
   const remaining=appState.dayComplete ? 0 : Math.max(total-worked,0);
   const target=getRequiredDaySheep();
-  const buffer=target>0 && total>0 ? progress.estimate*total/target-worked : null;
-  const required=target>progress.estimate ? remaining/(target-progress.estimate) : null;
+  const buffer=target>0 && total>0 ? progress.paceCount*total/target-worked : null;
+  const required=target>progress.paceCount ? remaining/(target-progress.paceCount) : null;
   const avg=meanTiming(appState.sheep,"fullCycle") || meanTiming(appState.daySheep,"fullCycle");
   const change=paceChange(appState.sheep,"fullCycle");
-  const forecast=seconds=>!remaining ? progress.estimate :
-    seconds>0 ? progress.estimate+Math.floor(remaining/seconds) : null;
+  const forecast=seconds=>!remaining ? progress.paceCount :
+    seconds>0 ? progress.paceCount+Math.floor(remaining/seconds) : null;
   return {progress,buffer,required,remaining,projected:forecast(avg),
     recent:change?.sustained ? forecast(change.latest) : null};
 }
@@ -11276,9 +11282,9 @@ function dayOutlook() {
 function outlookText() {
   const {buffer,required,projected,recent,remaining}=dayOutlook();
   const parts=[];
-  if (buffer!==null) parts.push("Estimated buffer " + formatDeltaPlain(buffer));
+  if (buffer!==null) parts.push("Pace buffer " + formatDeltaPlain(buffer));
   if (remaining && required!==null) parts.push(required.toFixed(2)+" s/sheep needed");
-  if (remaining && projected!==null) parts.push("Day estimate " + projected + " at run pace");
+  if (remaining && projected!==null) parts.push("Projected day total " + projected + " at run pace");
   if (remaining && recent!==null) parts.push(recent + " if latest five continue");
   return parts.join(" · ");
 }
@@ -17449,7 +17455,7 @@ function exportPdf() {
   addPdfKeyValueTable(doc, [
     ["Run sheep", snapshot.sheep.length],
     ["Day sheep", snapshot.daySheep.length],
-    ["Run accepted",receipts(appState.currentRunIndex).length ? getOfficialRunSheepCount() : "Pending"],
+    ["Run accepted",receipts(appState.currentRunIndex).length ? getOfficialRunSheepCount() : "—"],
     ["Run rejected",getRejectedRunSheepCount()],
     ["Motor", snapshot.live.motorState],
     ["Run clock", snapshot.live.runClock],
@@ -17526,11 +17532,11 @@ function exportPdf() {
 
   if (snapshot.qualityRatings.length) {
     addPdfSectionTitle(doc, "10. Quality Ratings");
-    addPdfDataTable(doc, ["Period", "Rating", "Official", "Physical", "Warning", "Notes"], snapshot.qualityRatings.map((rating) => [
+    addPdfDataTable(doc, ["Period", "Rating", "Official", "Rejected", "Warning", "Notes"], snapshot.qualityRatings.map((rating) => [
       rating.periodNumber || "—",
       rating.qualityRating || "—",
       rating.officialCountForPeriod ?? "—",
-      rating.physicalCountForPeriod ?? "—",
+      rating.rejected ?? "—",
       rating.officialWarning ? [rating.warningReason, rating.warningNotes].filter(Boolean).join(" — ") || "Yes" : "No",
       resultMeta(rating) + " " + rating.notes
     ]));
@@ -18237,6 +18243,7 @@ function restoreSessionPayload(raw, options = {}) {
   if (!appState.completedRuns.length && Array.isArray(appState.latestCompletedRunSnapshot?.sheep)) {
     appendCompletedRunSnapshot(appState.latestCompletedRunSnapshot);
   }
+  sortQualityRatings();
   migrateLegacyRejectedSheepStatusesToAdjustment();
   appState.recordType = appState.recordType === "strongWoolLambs" || appState.recordType === "strongWoolEwes" ? appState.recordType : "none";
   if (forcePaused && appState.runActive) {
@@ -19898,12 +19905,13 @@ function bindEvents() {
   }
   if (elements.performancePanelHelpBtn) elements.performancePanelHelpBtn.addEventListener("click", openPerformancePanelHelpModal);
   if (elements.rejectedSheepCount) elements.rejectedSheepCount.addEventListener("click", openQualityRatingModal);
+  document.getElementById("resultRejects")?.addEventListener("input",()=>showRejectReasons());
+  document.getElementById("moreReasons")?.addEventListener("click",()=>showRejectReasons(null,true));
   document.getElementById("refereeBtn")?.addEventListener("click",openQualityRatingModal);
   document.getElementById("resultRun")?.addEventListener("change",()=>{
     const old=appState.qualityRatings.find(r=>r.id===appState.qualityRatingEditId);
     elements.qualityRatingPeriodInput.value = old?.runIndex===resultRun() ? old.periodNumber :
       receipts(resultRun()).filter(r=>r.id!==old?.id).length+1;
-    elements.qualityRatingPhysicalCountInput.value = resultRunSize(resultRun());
   });
   if (elements.officialRejectForm) elements.officialRejectForm.addEventListener("submit", saveOfficialRejectAdjustmentFromInput);
   if (elements.officialRejectCloseBtn) elements.officialRejectCloseBtn.addEventListener("click", closeOfficialRejectModal);

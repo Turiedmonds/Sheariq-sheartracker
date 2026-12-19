@@ -4958,3 +4958,7 @@ td.pace-neutral {
 #syncClock input { width:5rem; }
 #dayOutlook { font-size:.87rem; line-height:1.45; }
 #dayOutlook:not(:empty) { margin-bottom:.55rem; }
+.result-help { margin:.6rem 0; border-top:1px solid #dce2e7; }
+.result-help summary { cursor:pointer; padding:.65rem 0; font-weight:600; }
+.result-help p { margin:.4rem 0; line-height:1.4; }
+#reasonFields { max-height:32vh; overflow:auto; }

@@ -111,6 +111,31 @@ async function test(){
     appState.simulationMode=false;assert.ok(!press("q"));assert.ok(!appState.currentCycle.motorOn);
   `);
   console.log("Simulation keyboard routing through Settings, graph, dialogs, edits and custom keys passed");
+  fresh()(`
+    begin();cycle();
+    assert.equal(dayProgress().reported,0);
+    assert.equal(elements.officialSheepCount.textContent,"—");
+    assert.ok(!document.getElementById("qualityRatingPhysicalCountInput"));
+    openQualityRatingModal();
+    elements.qualityRatingOfficialCountInput.value="30";
+    document.getElementById("resultRejects").value="3";
+    showRejectReasons();
+    reasonInputs[0].input.value="Cut";
+    reasonInputs[2].input.value="Wool left";
+    saveQualityRatingFromForm();
+    assert.equal(dayProgress().accepted,30);
+    assert.equal(rejectionText(receipts(0)[0]),"Reject 1 - Cut; Reject 3 - Wool left");
+    editQualityRating(receipts(0)[0].id);
+    assert.equal(reasonInputs[2].input.value,"Wool left");
+    document.getElementById("resultRejects").value="1";showRejectReasons();
+    reasonInputs[0].input.value="";
+    saveQualityRatingFromForm();
+    assert.equal(dayProgress().rejected,1);
+    assert.equal(rejectionText(receipts(0)[0]),"");
+    const legacy=sanitizeQualityRatingRecord({...receipts(0)[0],through:5,reason:"Earlier notes"});
+    assert.ok(legacy.manualResult);assert.equal(rejectionText(legacy),"Earlier notes");
+    assert.equal(appState.sheep.length,1);
+  `);
   const storage=new Map();
   let run=fresh(storage);
   run(`
@@ -177,29 +202,30 @@ async function test(){
   await run(`(async()=>{
     elements.targetSheepInput.value="800";begin();
     for(let n=0;n<53;n++)cycle();
-    function submit(index,accepted,rejected,through) {
+    function submit(index,accepted,rejected) {
       setupResultRun(index);resetQualityRatingForm();
       elements.qualityRatingOfficialCountInput.value=String(accepted);
       document.getElementById("resultRejects").value=String(rejected);
-      document.getElementById("resultReason").value="Example";
-      elements.qualityRatingPhysicalCountInput.value=String(through);
+      showRejectReasons();
+      if(rejected) reasonInputs[0].input.value="Cut";
+      if(rejected>1) reasonInputs[1].input.value="Wool left";
       elements.qualityRatingInput.value="1.2";
       saveQualityRatingFromForm();
       assert.equal(elements.qualityRatingValidation.textContent,"");
     }
     const old=calculateTargetMetrics();
-    submit(0,50,2,53);
-    assert.equal(dayProgress().difference,1);assert.equal(getOfficialDaySheepCount(),50);
+    submit(0,50,2);
+    assert.equal(appState.sheep.length,53);assert.equal(getOfficialDaySheepCount(),50);
     assert.equal(getRejectedDaySheepCount(),2);
-    assert.equal(calculateTargetMetrics().projectedTotal,old.projectedTotal-3);
+    assert.equal(calculateTargetMetrics().projectedTotal,old.projectedTotal-2);
     assert.ok(calculateTargetMetrics().requiredCycleRemaining<old.requiredCycleRemaining);
-    cycle();cycle();assert.equal(dayProgress().estimate,52);
+    cycle();cycle();assert.equal(appState.sheep.length,55);assert.equal(dayProgress().accepted,50);
     advance(7200-getEffectiveElapsedSeconds());advance(1800);cycle();
-    submit(0,2,0,55);
+    submit(0,2,0);
     assert.equal(receipts(0)[1].periodNumber,2);
     assert.equal(getRejectedRunSheepCount(),0);
     assert.equal(calculateTargetMetrics().requiredRunSheep,249);
-    submit(1,1,0,1);
+    submit(1,1,0);
     editQualityRating(receipts(0)[0].id);
     elements.qualityRatingOfficialCountInput.value="51";
     saveQualityRatingFromForm();
@@ -208,12 +234,15 @@ async function test(){
     assert.equal(dayProgress().accepted,54);
     confirmModal=async()=>true;
     await deleteQualityRating(receipts(0)[1].id);
-    assert.equal(dayProgress().pending,2);assert.equal(dayProgress().accepted,52);
+    assert.ok(!("pending" in dayProgress()));assert.equal(dayProgress().accepted,52);
   })()`);
   fresh(saved)(`loadLastSave();assert.equal(dayProgress().accepted,52);
-    assert.equal(receipts(0)[0].reason,"Example");
+    assert.equal(rejectionText(receipts(0)[0]),"Reject 1 - Cut; Reject 2 - Wool left");
+    const report=JSON.stringify(recordDayReport());
+    assert.ok(report.includes("Reject 2 - Wool left"));
+    assert.ok(!/unreported|through #|unexplained difference|estimated tally/i.test(report));
     assert.equal(appState.completedRuns[0].tally.accepted,51)`);
-  console.log("Referee entry, discrepancy, pace, late results, correction, deletion and restore passed");
+  console.log("Referee periods, separate reasons, pace, late results, correction, deletion and restore passed");
   fresh()(`
     elements.targetSheepInput.value="700";begin();
     for(let i=0;i<10;i++)cycle(4,30+(i%2)*0.1);

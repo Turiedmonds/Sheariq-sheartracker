@@ -98,12 +98,10 @@ function periodTable(periods) {
     p.full ? "Whole run to date" : "By completion time");
   line("Whole run · timed",p=>p.run.sheep.length,0);
   line("Whole run · accepted",p=>p.tally.reported ? p.tally.accepted : null,0);
-  line("Whole run · unreported",p=>p.tally.pending,0);
   line("Whole run · rejected",p=>p.tally.reported ? p.tally.rejected : null,0);
-  line("Whole run · difference",p=>p.tally.reported ? p.tally.difference : null,0);
   line("Whole run · quality mean",p=>p.quality,2);
   line("Whole run · warnings",p=>p.tally.reported ? p.warnings : null,0);
-  line("Whole run · referee notes",p=>p.ratings.map(r=>[r.reason,r.notes,r.warningReason,r.warningNotes].filter(Boolean).join(" ")).filter(Boolean).join("\n")||"—");
+  line("Whole run · referee notes",p=>p.ratings.map(r=>[rejectionText(r),r.notes,r.warningReason,r.warningNotes].filter(Boolean).join(" ")).filter(Boolean).join("\n")||"—");
   return {columns,rows};
 }
 
@@ -183,31 +181,28 @@ function recordDayReport() {
   const ratings=runs.flatMap(run=>receipts(run.index));
   const duration=runs.reduce((sum,r)=>sum+r.duration,0);
   const completed=appState.dayComplete && runs.length===getScheduleSeconds().length;
-  const complete=completed && !progress.pending && !progress.review && runs.every(r=>receipts(r.index).length);
   const sections=[];
   const add=(title,columns,body,newPage=false)=>sections.push({title,columns,body,newPage});
   const timing=items=>["catchDuration","shearDuration","fullCycle"].map(key=>reportNumber(meanTiming(items,key))).join(" / ");
   const quality=averageQuality(ratings);
   const warnings=ratings.filter(r=>r.officialWarning);
-  const status=complete ? "All logged runs covered by results" : "Provisional - incomplete or awaiting results";
+  const status=(completed ? "Day finished" : "Day in progress") + (ratings.length ? " · Referee periods entered: "+ratings.length : " · No referee results entered");
   add("Record day",["Measure","Result"],[
     ["Status",status],
-    ["Accepted by referees",progress.reported ? progress.accepted : "Pending"],
-    ["Rejected",progress.reported ? progress.rejected : "Pending"],
-    ["Unexplained difference",progress.reported ? progress.difference : "Unavailable"],
-    ["Timed / unreported",rows.length+" / "+progress.pending],
-    ["Estimated tally to date",progress.pending ? progress.estimate+" including unreported sheep" : "See accepted count"],
+    ["Accepted by referees",progress.reported ? progress.accepted : "—"],
+    ["Rejected",progress.reported ? progress.rejected : "—"],
+    ["Sheep timed",rows.length],
     ["Day target",target||"Not set"],
     ["Accepted minus target",target && progress.reported ? signedNumber(progress.accepted-target,0) : "Unavailable"],
     ["Pace outlook",outlookText() || "Unavailable"],
     ["Runs / working time",runs.length+" of "+getScheduleSeconds().length+" / "+formatCountdown(duration)],
     ["Physical sheep per hour",duration ? reportNumber(rows.length*3600/duration) : "Unavailable"],
     ["Mean catch / shear / cycle (s)",timing(rows)],
-    ["Mean rating / warnings",reportNumber(quality)+" / "+(ratings.length ? warnings.length : "Pending")],
+    ["Mean rating / warnings",reportNumber(quality)+" / "+(ratings.length ? warnings.length : "—")],
     ["Timing notices",(appState.timingNotes||[]).length+" - see timing log"],
-    ["Reading the figures","Differences compare timed counts covered against accepted plus rejected. Later sheep are estimates. Lower quality is better. Means use numeric ratings only, unweighted. A dash means unavailable."],
-    ["Forecast basis","Current run pace, future sheep accepted. Changes compare the last five with earlier sheep. Positive seconds mean slower. Shared events use one full catch interval, not attributed delay."],
-    ...(getOfficialRejectedAdjustmentCount() ? [["Legacy rejects",getOfficialRejectedAdjustmentCount()+" day adjustment "+(ratings.length?"superseded":"in estimate")]]:[])
+    ["Reading the figures","Official totals include only the results entered. Lower quality is better. Means use numeric ratings only, unweighted. A dash means unavailable."],
+    ["Forecast basis","Timed sheep less recorded rejects, at current run pace. Changes compare the last five with earlier sheep. Positive seconds mean slower. Shared events use one full catch interval, not attributed delay."],
+    ...(getOfficialRejectedAdjustmentCount() ? [["Legacy rejects",getOfficialRejectedAdjustmentCount()+" day adjustment "+(ratings.length?"superseded":"recorded")]]:[])
   ]);
   add("Markers for the day",["Confirmed counts and catch intervals"],eventLines(buildResolvedMarkerStats(rows)).map(text=>[text]));
   if (runs.length>1 && runs.every(r=>r.duration>0)) {
@@ -225,17 +220,16 @@ function recordDayReport() {
       ["Official start / last sheep",formatReviewRunDayClockSeconds(run.start)+" / "+formatReviewRunDayClockSeconds(run.sheep.at(-1)?.endDayClockSeconds)],
       ["Working time",formatCountdown(run.duration)],
       ["Physical / per hour",tally.physical+" / "+(run.duration ? reportNumber(tally.physical*3600/run.duration) : "—")],
-      ["Accepted / rejected",batch.length ? tally.accepted+" / "+tally.rejected : "Pending"],
-      ["Unreported / difference",tally.pending+" / "+(batch.length ? tally.difference : "—")+(tally.review?" - check coverage":"")],
+      ["Accepted / rejected",batch.length ? tally.accepted+" / "+tally.rejected : "—"],
       ["Mean rating / warnings",reportNumber(averageQuality(batch))+" / "+(batch.length ? batch.filter(r=>r.officialWarning).length : "—")],
       ["Mean catch / shear / cycle (s)",timing(run.sheep)],
       ...["catchDuration","shearDuration","fullCycle"].map((key,i)=>[["Catch change","Shear change","Cycle change"][i],trendDescription(paceChange(run.sheep,key))]),
       ["Pen fill entries",run.fills.length],
       ["Markers",eventLines(activity).join("\n")]
     ],true);
-    if (batch.length) add("Refereeing",["Period","Entered","Through #","Accepted","Rejected","Rating","Reasons, warnings and notes"],
-      batch.map(r=>[r.periodNumber,formatReviewRunDayClockSeconds(r.enteredClock),r.through,r.officialCountForPeriod,r.rejected,r.qualityRating||"—",
-        [r.reason,r.officialWarning?"Warning: "+[r.warningReason,r.warningNotes].filter(Boolean).join(" - "):"",r.notes].filter(Boolean).join("\n")||"—"]));
+    if (batch.length) add("Refereeing",["Period","Entered","Accepted","Rejected","Rating","Reasons, warnings and notes"],
+      batch.map(r=>[r.periodNumber,formatReviewRunDayClockSeconds(r.enteredClock),r.officialCountForPeriod,r.rejected,r.qualityRating||"—",
+        [rejectionText(r),r.officialWarning?"Warning: "+[r.warningReason,r.warningNotes].filter(Boolean).join(" - "):"",r.notes].filter(Boolean).join("\n")||"—"]));
     const logged=run.sheep.filter(row=>row.note || getConfirmedManualMarkersForEntry(row).length || row.mergedFromIds);
     if (logged.length) add("Event log",["Sheep","Official finish","Catch (s)","Markers / notes"],logged.map(row=>[
       row.number,formatReviewRunDayClockSeconds(row.endDayClockSeconds),reportNumber(row.catchDuration),
