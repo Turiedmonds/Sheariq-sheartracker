@@ -37,7 +37,7 @@ const APP_ZOOM_STORAGE_KEY = "sheariq.appZoomPercent";
 const APP_ZOOM_MIN_PERCENT = 50;
 const APP_ZOOM_MAX_PERCENT = 125;
 const APP_ZOOM_DEFAULT_PERCENT = 100;
-const SW_CACHE_NAME = "sheariq-shear-tracker-v16";
+const SW_CACHE_NAME = "sheariq-shear-tracker-v17";
 const SHEEP_NOTE_MAX_LENGTH = 200;
 const DEFAULT_AUTOSAVE_INTERVAL_SECONDS = 60;
 const SESSION_TRANSFER_APP = "SHEARiQ Shear Tracker";
@@ -5347,6 +5347,7 @@ function runShortcutAction(action) {
 }
 
 function isShortcutBlockedByOpenModal() {
+  if (sheepLogMarkerNotePopoverEl || document.querySelector("dialog[open]")) return true;
   if (appState.confirmModal.open || appState.penFillPromptModal.open || appState.penFillAdjustModalOpen) return true;
   return Array.from(document.querySelectorAll('[id$="ModalOverlay"]')).some((overlay) => overlay instanceof HTMLElement && overlay.hidden === false);
 }
@@ -6374,11 +6375,14 @@ function timingNote(message) {
   showTimingNote(message);
 }
 
-function showTimingNote(message) {
+function showTimingNote(message, offerRestore = false) {
   const note = document.getElementById("timingNote");
   if (!note) return;
   note.textContent = storageError ? "Autosave failed. Export your session now." : message;
   note.hidden = !note.textContent;
+  document.getElementById("noticeBar").hidden = note.hidden;
+  document.getElementById("restoreDay").hidden = !offerRestore || storageError;
+  document.getElementById("dismissNotice").hidden = storageError;
 }
 
 function interruptObservation(reason) {
@@ -7157,7 +7161,6 @@ function updateDayClockDisplay() {
     return;
   }
   const dayClockSeconds = getCurrentDayClockSeconds();
-  setText(document.getElementById("officialNow"),formatReviewRunDayClockSeconds(dayClockSeconds));
   if (!Number.isFinite(dayClockSeconds)) {
     setText(elements.dayClock, "—");
     return;
@@ -13425,6 +13428,8 @@ function positionSheepLogMarkerNotePopover() {
   const viewportGap = SHEEP_LOG_MARKER_NOTE_POPOVER_VIEWPORT_GAP;
   const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
   const viewportHeight = document.documentElement.clientHeight || window.innerHeight;
+  // Logging a new sheep rebuilds the table. Keep the open editor in place.
+  if (!sheepLogMarkerNotePopoverAnchorEl.isConnected) return;
   const anchorRect = sheepLogMarkerNotePopoverAnchorEl.getBoundingClientRect();
   const popoverRect = sheepLogMarkerNotePopoverEl.getBoundingClientRect();
   const clamp = (value, min, max) => Math.max(min, Math.min(value, Math.max(min, max)));
@@ -15389,13 +15394,6 @@ function updateStatsPanel() {
   const progress = dayProgress();
   setText(document.getElementById("dayOutlook"),outlookText());
   setText(elements.officialSheepCount, progress.reported ? String(progress.accepted) : "—");
-  setText(document.getElementById("progressLine"),
-    "Accepted " + (progress.reported ? progress.accepted : "pending") +
-    " · " + progress.pending + " unreported · Estimate " + progress.estimate +
-    " · Difference " + (progress.reported ? progress.difference : "—") +
-    (progress.review ? " · Check batch boundaries" : "") +
-    (getOfficialRejectedAdjustmentCount() ? " · Legacy rejects " + getOfficialRejectedAdjustmentCount() +
-      (progress.reported ? " superseded" : " in estimate") : ""));
   setText(elements.rejectedSheepCount, String(getRejectedDaySheepCount()));
   setText(elements.qualityRatingSummary, formatQualityRatingSummary());
   setText(elements.avgShear, formatSeconds(appState.currentStats.avgShear));
@@ -18243,7 +18241,7 @@ function restoreSessionPayload(raw, options = {}) {
       appState.signalGap=true;
       interruptObservation("Session reopened");
     }
-    timingNote("Restored at saved time • Check referee clock and tally. Use Sync to add missing seconds.");
+    timingNote("Restored at saved time • Check referee clock and tally. Use Adjust clock to add missing seconds.");
   }
   if (elements.recordType) elements.recordType.value = appState.recordType;
   if (Array.isArray(raw.panelOrder) && elements.dashboardPanels) {
@@ -20475,9 +20473,18 @@ if (isDashboardPage()) {
     event.target.reset();
   };
   try {
-    if (localStorage.getItem(getAutosaveStorageKey())) showTimingNote("Saved day available • Use Load Last Autosave before starting again");
+    if (localStorage.getItem(getAutosaveStorageKey())) showTimingNote("Saved day available", true);
   } catch { showTimingNote("Browser storage unavailable"); }
-  document.getElementById("timingNote").onclick = () => showTimingNote("");
+  document.getElementById("dismissNotice").onclick = () => showTimingNote("");
+  document.getElementById("restoreDay").onclick = () => {
+    if (!appState.runActive && !appState.breakActive) loadLastSave();
+  };
+  const reports = document.getElementById("reportsMenu");
+  document.getElementById("reportsBtn").onclick = () => reports.showModal();
+  document.getElementById("reportChoices").addEventListener("click", event => {
+    if (event.target.closest("button")) reports.close();
+  }, true);
+  document.getElementById("toolsHelpBtn").onclick = () => document.getElementById("toolsHelp").showModal();
   document.getElementById("breakBadge").onclick = showBreakBannerForCurrentBreak;
   document.getElementById("minusSecond").onclick = () => correctClock(-1);
   document.getElementById("plusSecond").onclick = () => correctClock(1);

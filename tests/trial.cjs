@@ -45,6 +45,45 @@ function fresh(storage=new Map()) {
   return run;
 }
 async function test(){
+  await fresh()(`(async()=>{
+    begin();appState.simulationMode=false;
+    let motor=false;
+    fetchShellyState=async()=>({ok:true,parsedState:motor,responseTimeMs:15});
+    async function hold(value,seconds){
+      motor=value;
+      for(let n=0;n<seconds*5;n++){t+=200;await pollShelly()}
+    }
+    await hold(false,4);await hold(true,30);await hold(false,4);
+    const first=appState.sheep[0];
+    await hold(true,28);
+    openSheepLogMarkerNoteEditor(first.id);
+    const popover=sheepLogMarkerNotePopoverEl;
+    assert.ok(isShortcutBlockedByOpenModal());
+    const editor=createSheepLogMarkerNoteEditor(first,[],"");
+    const fields={
+      note:Object.assign(new HTMLTextAreaElement(),{value:"Sheep missed the porthole"}),
+      "custom-label":Object.assign(new HTMLInputElement(),{value:"Porthole"}),
+      "custom-toggle":Object.assign(new HTMLInputElement(),{checked:true})
+    };
+    editor.querySelector=selector=>fields[selector.split('"')[1]];
+    document.contains=()=>false;
+    await hold(true,2);await hold(false,4);await hold(true,3);
+    assert.equal(appState.sheep.length,2);assert.ok(appState.currentCycle.motorOn);
+    assert.equal(sheepLogMarkerNotePopoverEl,popover);
+    await saveSheepLogMarkerNoteFromEditor(editor);
+    assert.equal(first.note,"Sheep missed the porthole");
+    assert.equal(first.manualMarkers[0].label,"Porthole");
+    setActiveTopTab("settings");await hold(true,27);await hold(false,4);
+    setActiveTopTab("dashboard");openQualityRatingModal();
+    elements.qualityRatingOfficialCountInput.value="2";
+    await hold(true,30);await hold(false,1);
+    assert.equal(elements.qualityRatingOfficialCountInput.value,"2");
+    assert.equal(appState.sheep.length,4);
+    assert.ok(appState.sheep.slice(1).every(s=>!s.note && s.shearDuration===30 && s.catchDuration===4));
+    assert.equal(appState.daySheep[0].note,first.note);
+    assert.ok(!appState.paused);
+  })()`);
+  console.log("Mock Shelly cord pulls during a custom porthole note, Settings and referee entry passed");
   const storage=new Map();
   let run=fresh(storage);
   run(`

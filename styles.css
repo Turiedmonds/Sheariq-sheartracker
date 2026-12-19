@@ -4902,11 +4902,10 @@ td.pace-neutral {
   }
 }
 
-.record-tools, #syncClock {
+#noticeBar, #syncClock {
   display:flex; align-items:center; gap:8px; flex-wrap:wrap;
 }
-.record-tools {margin:6px 0 12px; font-size:14px}
-.record-tools button, #syncClock summary {padding:5px 10px; cursor:pointer}
+#noticeBar button, .clock-adjust summary {padding:5px 10px; cursor:pointer}
 #syncClock input {width:100px}
 #timingNote {background:#ffebae;color:#4a3004}
 #breakBadge {position:fixed;top:3px;left:50%;transform:translateX(-50%);z-index:10001;background:#153748;color:white;padding:6px 15px;border-radius:16px}
@@ -4920,8 +4919,7 @@ td.pace-neutral {
 .record-dialog input,.record-dialog select {padding:6px;max-width:100%}
 .record-dialog button {padding:8px 14px}
 #eventSummary {white-space:pre-wrap;line-height:1.6}
-.record-tools {background:#ecf4f6;color:#102e40;border-radius:8px;padding:8px 12px}
-.record-tools button,.record-dialog button {background:#164761;color:#fff;border:0;border-radius:6px}
+#noticeBar button,.record-dialog button {background:#164761;color:#fff;border:0;border-radius:6px}
 #dayOutlook {font-weight:600;color:#1b5262}
 #comparison {width:min(95vw,1280px)}
 #comparison p {font-size:14px;line-height:1.5}
@@ -4931,7 +4929,7 @@ td.pace-neutral {
 #compareOutput th,#compareOutput td {text-align:left;vertical-align:top;padding:8px;min-width:132px;white-space:pre-line;overflow-wrap:anywhere;border-bottom:1px solid #d3e0e5}
 #compareOutput tr:nth-child(even) {background:#f1f6f8}
 #compareOutput tr:first-child th {background:#173e55;color:white;position:sticky;top:0}
-.record-tools button:hover:not(:disabled),.record-dialog button:hover:not(:disabled) {background:#216181}
+#noticeBar button:hover:not(:disabled),.record-dialog button:hover:not(:disabled) {background:#216181}
 .record-dialog input,.record-dialog select {width:auto}
 
 .perf-marker-averages summary { cursor: pointer; }
@@ -4953,3 +4951,10 @@ td.pace-neutral {
   .catch-bar { grid-template-columns: 1fr auto auto; }
   .catch-bar div { grid-column: 1 / -1; grid-row: 2; }
 }
+#noticeBar { background:#ffebae; padding:6px 12px; margin:6px 0; border-radius:6px; }
+#reportChoices { display:flex; flex-wrap:wrap; gap:8px; }
+#reportChoices button:disabled { opacity:.45; }
+.clock-adjust summary { font-size:.875rem; font-weight:600; }
+#syncClock input { width:5rem; }
+#dayOutlook { font-size:.87rem; line-height:1.45; }
+#dayOutlook:not(:empty) { margin-bottom:.55rem; }

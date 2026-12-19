@@ -20,40 +20,36 @@
     <div class="app-tabs" role="tablist" aria-label="Main sections">
       <button id="dashboardTab" class="app-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="dashboardPanels">Dashboard</button>
       <button id="settingsTab" class="app-tab" type="button" role="tab" aria-selected="false" aria-controls="settingsPanel">Settings</button>
-      <button id="dashboardConnectionHelpBtn" class="app-tab connection-help-open-btn top-nav-help-btn" type="button">Connection Help</button>
-      <div class="app-zoom-control" aria-label="App zoom controls">
-        <span class="app-zoom-label">Zoom</span>
-        <button id="appZoomMinusBtn" class="app-tab app-zoom-step-btn" type="button" aria-label="Decrease app zoom by 1 percent">−</button>
-        <label class="app-zoom-input-wrap" for="appZoomInput">
-          <span class="sr-only">App zoom percent</span>
-          <input id="appZoomInput" class="app-zoom-input" type="number" inputmode="numeric" min="50" max="125" step="1" value="100" aria-label="App zoom percent" />
-          <span class="app-zoom-percent" aria-hidden="true">%</span>
-        </label>
-        <button id="appZoomPlusBtn" class="app-tab app-zoom-step-btn" type="button" aria-label="Increase app zoom by 1 percent">+</button>
-      </div>
-      <button id="reviewRunBtn" class="app-tab top-nav-review-run-btn" type="button" disabled>Review Run</button>
-      <button id="runHistoryBtn" class="app-tab top-nav-run-history-btn" type="button" disabled>Run History</button>
+      <button type="button" class="app-tab" id="refereeBtn">Refereeing</button>
+      <button type="button" class="app-tab" id="reportsBtn">Runs &amp; reports</button>
+      <button type="button" class="app-tab" id="toolsHelpBtn">? Help</button>
     </div>
   </header>
-  <div class="record-tools">
-    <button type="button" id="dayPdf">Day PDF</button>
-    <button type="button" id="compareBtn">Compare runs</button>
-    <button type="button" id="eventsBtn">Review events</button>
-    <button type="button" id="refereeBtn">Refereeing</button>
-    <span id="progressLine"></span>
-    <strong id="dayOutlook"></strong>
-    <form id="syncClock">
-      <strong>Official clock <span id="officialNow">—</span></strong>
-      <button type="button" id="minusSecond">−1 s</button>
-      <button type="button" id="plusSecond">+1 s</button>
-      <details><summary>Sync</summary>
-        <label>Adjust by seconds (+ or −) <input type="number" step="1" required id="syncSeconds"></label>
-        <button type="submit" formnovalidate>Apply</button>
-      </details>
-    </form>
-    <button id="timingNote" type="button" hidden title="Dismiss notice"></button>
+  <dialog id="reportsMenu" class="record-dialog" aria-labelledby="reportsTitle">
+    <form method="dialog"><button>Close</button></form>
+    <h2 id="reportsTitle"><small class="dialogBreak"></small> Runs &amp; reports</h2>
+    <div id="reportChoices">
+      <button id="reviewRunBtn" class="top-nav-review-run-btn" type="button" disabled>Review latest run</button>
+      <button id="runHistoryBtn" class="top-nav-run-history-btn" type="button" disabled>Run History</button>
+      <button type="button" id="compareBtn">Compare runs</button>
+      <button type="button" id="dayPdf">Day PDF</button>
+    </div>
+    <p>Review and history open after a run finishes. You can compare the live run and save a PDF during the day.</p>
+  </dialog>
+  <dialog id="toolsHelp" class="record-dialog" aria-labelledby="toolsTitle">
+    <form method="dialog"><button>Close</button></form>
+    <h2 id="toolsTitle"><small class="dialogBreak"></small> Using the tracker</h2>
+    <p><b>Refereeing</b> — Enter one result each time the liaison reports. Skip this in practice.</p>
+    <p><b>Runs &amp; reports</b> — Review the latest run, open an earlier run, compare periods or save the day as a PDF.</p>
+    <p><b>Sheep Log → Review events</b> — Pick the sheep with the slow catch and add a marker or note. Cord timing continues while you type.</p>
+    <p><b>Timing → Adjust clock</b> — Match the referee’s clock. If the tracker is two seconds behind, add 2 seconds. Saved sheep times stay the same.</p>
+    <p><b>Settings</b> — Connection help, zoom and keyboard shortcuts. Keep this tab open and the laptop awake.</p>
+  </dialog>
+  <div id="noticeBar" hidden>
+    <span id="timingNote" role="status"></span>
+    <button id="restoreDay" type="button" hidden>Load Last Autosave</button>
+    <button id="dismissNotice" type="button">Dismiss</button>
   </div>
-
   <button id="breakBadge" hidden type="button" title="Show break banner"></button>
   <section id="breakOverlay" class="break-overlay" aria-live="polite" hidden>
     <div class="break-overlay-card">
@@ -106,8 +102,19 @@
     </details>
 
     <details class="top-card-group" id="layoutSettingsGroup">
-      <summary>Layout & display settings</summary>
+      <summary>Layout, zoom &amp; keyboard shortcuts</summary>
       <div class="top-card-group-body">
+      <div class="app-zoom-control" aria-label="App zoom controls">
+        <span class="app-zoom-label">Zoom</span>
+        <button id="appZoomMinusBtn" class="app-tab app-zoom-step-btn" type="button" aria-label="Decrease app zoom by 1 percent">−</button>
+        <label class="app-zoom-input-wrap" for="appZoomInput">
+          <span class="sr-only">App zoom percent</span>
+          <input id="appZoomInput" class="app-zoom-input" type="number" inputmode="numeric" min="50" max="125" step="1" value="100" aria-label="App zoom percent" />
+          <span class="app-zoom-percent" aria-hidden="true">%</span>
+        </label>
+        <button id="appZoomPlusBtn" class="app-tab app-zoom-step-btn" type="button" aria-label="Increase app zoom by 1 percent">+</button>
+      </div>
+          <button id="shortcutSettingsBtn" class="secondary-btn" type="button" aria-label="Keyboard shortcut settings" title="Keyboard shortcut settings">Keyboard shortcuts</button>
         <p class="layout-edit-row"><label for="layoutEditModeToggle">Layout Edit Mode</label> <input id="layoutEditModeToggle" type="checkbox" /></p>
         <p class="layout-edit-row"><label for="followLatestToggle">Follow latest sheep</label> <input id="followLatestToggle" type="checkbox" checked /></p>
         <p class="layout-edit-row"><label for="snapToGridToggle">Snap to grid</label> <input id="snapToGridToggle" type="checkbox" />
@@ -138,7 +145,6 @@
       <div class="panel-header" draggable="true">
         <h2 id="simulation-title">Simulation Controls</h2>
         <div class="panel-header-actions">
-          <button id="shortcutSettingsBtn" class="target-pace-settings-toggle panel-settings-btn" type="button" aria-label="Keyboard shortcut settings" title="Keyboard shortcut settings">⚙</button>
           <button id="simulationControlsHelpBtn" class="sheep-log-help-btn panel-help-btn" type="button" aria-label="Open Simulation Controls help">? Help</button>
           <button id="controlsDockToggle" class="panel-dock-btn" type="button" aria-label="Toggle controls dock">Dock</button>
           <button class="panel-move-up panel-icon-btn" type="button" aria-label="Move panel up">↑</button>
@@ -556,9 +562,19 @@
               </span>
             </div>
             <div class="metric-row panel-metric-row">
-              <span class="metric-label panel-metric-label">Day clock:</span>
+              <span class="metric-label panel-metric-label">Official clock:</span>
               <strong id="dayClock" class="panel-metric-value">—</strong>
             </div>
+            <details class="clock-adjust">
+              <summary>Adjust clock</summary>
+              <form id="syncClock">
+                <button type="button" id="minusSecond">−1 s</button>
+                <button type="button" id="plusSecond">+1 s</button>
+                <label>Seconds (+ or −) <input type="number" step="1" required id="syncSeconds"></label>
+                <button type="submit">Apply</button>
+              </form>
+              <small>Use + if behind, − if ahead. Advancing the clock can end the run.</small>
+            </details>
             <div id="breakTimingRows" class="break-timing-rows" hidden>
               <div class="metric-row panel-metric-row break-timing-row">
                 <span class="metric-label panel-metric-label">Break status:</span>
@@ -829,6 +845,7 @@
               </div>
             </div>
             <div class="target-section-content panel-section-content">
+              <div id="dayOutlook"></div>
               <div class="panel-metric-row"><span id="currentSheepTimeLeftLabel" class="panel-metric-label">Current sheep time left</span><strong id="currentSheepTimeLeft" class="panel-metric-value">—</strong></div>
               <div class="panel-metric-row"><span id="timeSpareToBellLabel" class="panel-metric-label">Time to catch target sheep</span><strong id="timeSpareToBell" class="panel-metric-value">—</strong></div>
             </div>
@@ -851,6 +868,7 @@
       </div>
       <div class="panel-body">
         <div class="sheep-log-merge-controls" aria-label="Sheep log correction tools">
+          <button class="secondary-btn compact-btn" id="eventsBtn" type="button">Review events</button>
           <span id="mergeSelectedSheepStatus" class="sheep-log-merge-status" aria-live="polite"></span>
         </div>
         <div class="table-wrap sheep-log-scroll sheep-log-scroll-wrap">
@@ -1304,7 +1322,7 @@
         <h4 class="connection-help-title">Run timing</h4>
         <p><strong>Run clock:</strong><br />Counts forward from the start of the run.</p>
         <p><strong>Run countdown:</strong><br />Counts backward from the run length to zero.</p>
-        <p><strong>Day clock:</strong><br />Shows the simulated working day time based on the Day Start Time setting.</p>
+        <p><strong>Official clock</strong><br />Starts at Day Start Time. Open Adjust clock to match the referee. A positive number advances the clock. Previous sheep durations stay unchanged.</p>
         <p><strong>Break status / started / remaining:</strong><br />During an official prepared break, shows that the app is on official break, when the break started, and the remaining break countdown when the selected day type has a known break length.</p>
         <p><strong>Next run / next run starts:</strong><br />During an official prepared break, shows the upcoming run and its scheduled start time when available.</p>
 
@@ -1599,7 +1617,7 @@
         <p><strong>Run Status:</strong> Shows whether the run is idle, running, paused, or stopped.</p>
 
         <h4 class="connection-help-title">Shortcut Settings</h4>
-        <p>The gear button in the panel header opens Keyboard Shortcut Settings.</p>
+        <p>Open Settings → Layout, zoom &amp; keyboard shortcuts.</p>
         <p>You can set your own shortcut keys for run controls, sheep corrections, day/session actions, Motor ON, and Motor OFF.</p>
         <p>Shortcuts do not run while typing in fields.</p>
         <p>The Finish Run / Break shortcut follows the same early-break confirmation as the button.</p>
