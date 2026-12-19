@@ -21,7 +21,7 @@ function fresh(storage=new Map()) {
     ids.set(id,{...element(),id,value:tag.match(/value="([^"]*)"/)?.[1]||""});
   const scope = {assert,console:{...console,log:noop,debug:(m,e)=>{if(e instanceof Object || e?.stack)throw e}},getComputedStyle:()=>({getPropertyValue:noop}),performance:{timeOrigin:1700000000000,now:()=>scope.t},
     localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
-    document:{...element(),getElementById:id=>ids.get(id)||null,createElement:element,
+    keyHandlers:[],document:{...element(),addEventListener:(name,fn,o)=>{if(name==="keydown" && o?.capture)scope.keyHandlers.push(fn)},getElementById:id=>ids.get(id)||null,createElement:element,
       createDocumentFragment:element,createTextNode:element,body:element(),documentElement:element()},
     t:100, navigator:{},location:{protocol:"http:"},resizeHandlers:[],addEventListener:(name,fn)=>{if(name==="resize")scope.resizeHandlers.push(fn)},HTMLElement:class {},HTMLTableElement:class {},HTMLCanvasElement:class {},HTMLTextAreaElement:class {},HTMLTemplateElement:class {},HTMLInputElement:class {},HTMLButtonElement:class {},HTMLSelectElement:class {},
     setInterval:noop,clearInterval:noop,setTimeout:noop,clearTimeout:noop, requestAnimationFrame:noop,
@@ -84,6 +84,33 @@ async function test(){
     assert.ok(!appState.paused);
   })()`);
   console.log("Mock Shelly cord pulls during a custom porthole note, Settings and referee entry passed");
+  fresh()(`
+    function press(key,tag="BUTTON",props={}){
+      const event={key,target:Object.assign(new HTMLElement(),{tagName:tag}),
+        preventDefault(){this.defaultPrevented=true},stopPropagation(){},...props};
+      for(const fn of keyHandlers)fn(event);
+      return !!event.defaultPrevented;
+    }
+    begin();setActiveTopTab("settings");
+    assert.ok(!press("0","INPUT"));assert.ok(!appState.currentCycle.motorOn);
+    advance(4);assert.ok(press("0"));advance(30);
+    assert.ok(!press("Enter","TEXTAREA"));assert.ok(appState.currentCycle.motorOn);
+    assert.ok(press("Enter"));assert.equal(appState.sheep.length,1);
+    setActiveTopTab("dashboard");selectGraphMode("both");
+    advance(4);press("0","CANVAS");advance(30);
+    document.querySelector=q=>q==="dialog[open]"?{}:null;
+    assert.ok(press("Enter"));assert.equal(appState.sheep.length,2);
+    advance(4);press("0");press("Enter","BUTTON",{repeat:true});
+    assert.ok(appState.currentCycle.motorOn);advance(30);
+    document.querySelector=()=>null;
+    openSheepLogMarkerNoteEditor(appState.sheep[0].id);
+    assert.ok(press("Enter"));assert.equal(appState.sheep.length,3);
+    assert.ok(!press("P"));assert.ok(!appState.paused);
+    appState.keyboardShortcuts.motorOn="Q";appState.keyboardShortcuts.motorOff="W";
+    advance(4);press("q");advance(30);press("w");assert.equal(appState.sheep.length,4);
+    appState.simulationMode=false;assert.ok(!press("q"));assert.ok(!appState.currentCycle.motorOn);
+  `);
+  console.log("Simulation keyboard routing through Settings, graph, dialogs, edits and custom keys passed");
   const storage=new Map();
   let run=fresh(storage);
   run(`

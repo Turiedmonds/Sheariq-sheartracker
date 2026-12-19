@@ -37,7 +37,7 @@ const APP_ZOOM_STORAGE_KEY = "sheariq.appZoomPercent";
 const APP_ZOOM_MIN_PERCENT = 50;
 const APP_ZOOM_MAX_PERCENT = 125;
 const APP_ZOOM_DEFAULT_PERCENT = 100;
-const SW_CACHE_NAME = "sheariq-shear-tracker-v17";
+const SW_CACHE_NAME = "sheariq-shear-tracker-v18";
 const SHEEP_NOTE_MAX_LENGTH = 200;
 const DEFAULT_AUTOSAVE_INTERVAL_SECONDS = 60;
 const SESSION_TRANSFER_APP = "SHEARiQ Shear Tracker";
@@ -5353,7 +5353,26 @@ function isShortcutBlockedByOpenModal() {
 }
 
 function handleShortcutKeydown(event) {
-  if (event.repeat || isTypingTarget(event.target) || isShortcutBlockedByOpenModal()) return;
+  if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
+  // The two simulated cord keys must work even when a dialog makes the
+  // dashboard inert. Leave text, number, select and shortcut entry alone.
+  const target = event.target;
+  const editing = isTypingTarget(target) &&
+    !(target.tagName === "INPUT" && ["checkbox", "radio", "button"].includes(target.type));
+  if (editing || elements.shortcutSettingsModalOverlay?.hidden === false) return;
+  const motorKey = sanitizeShortcutKey(event.key);
+  if (motorKey && appState.simulationMode && appState.runActive && !isCountingPaused()) {
+    const on = motorKey === appState.keyboardShortcuts.motorOn;
+    const off = motorKey === appState.keyboardShortcuts.motorOff;
+    if (on || (off && (appState.currentCycle.motorOn || event.repeat))) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat && on && canRunSimulationMotorOnShortcut()) handleMotorOn();
+      if (!event.repeat && off && canRunSimulationMotorOffShortcut()) handleMotorOff();
+      return;
+    }
+  }
+  if (event.repeat || isTypingTarget(target) || isShortcutBlockedByOpenModal()) return;
   const key = sanitizeShortcutKey(event.key);
   if (!key) return;
   for (const action of SHORTCUT_ACTIONS) {
@@ -19567,6 +19586,7 @@ function bindEvents() {
   if (elements.runPaceGraphView) {
     elements.runPaceGraphView.addEventListener("change", () => {
       appState.runPaceGraphView = elements.runPaceGraphView.value || "full";
+      elements.runPaceGraphView.blur();
       appState.selectedRunPaceSheepId = null;
       updateRunPaceCustomRangeControls();
       drawRunPaceGraph();
@@ -19934,8 +19954,8 @@ function bindEvents() {
     });
   }
   document.addEventListener("keydown", (event) => {
-    if (document.querySelector("dialog[open]")) return;
     handleShortcutKeydown(event);
+    if (event.defaultPrevented || document.querySelector("dialog[open]")) return;
     if (event.key === "Escape") {
       closeDayConfigHelpModal();
       closeConnectionHelpModal();
