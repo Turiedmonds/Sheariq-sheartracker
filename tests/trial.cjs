@@ -46,6 +46,77 @@ function fresh(storage=new Map()) {
   return run;
 }
 async function test(){
+  await fresh()(`(()=>{
+    const rule=getPenRule("strongWoolEwes");
+    const profile={available:true,useful:3,gain:2,shear:35,catchAt:(stock)=>stock>=8?5:7};
+    const input={rule,profile,penState:{physicalSheepTakenFromPen:125,currentPenCount:5,sheepTakenSinceLastFill:5},
+      avgCycleSeconds:42,effectiveElapsedSeconds:5621,runDurationSeconds:6300,activeShear:true,shearElapsed:17,catchElapsed:0};
+    const normal=simulateRefillSequence(input), reduced=simulateRefillSequence(input,[2,2]);
+    assert.equal(normal.points[0].sheepNumber,128);
+    assert.equal(reduced.points[0].sheepNumber,128);
+    assert.equal(reduced.points[0].effectiveElapsedSeconds,normal.points[0].effectiveElapsedSeconds);
+    assert.equal(reduced.points[1].sheepNumber,134);
+    assert.equal(normal.points[1].sheepNumber,136);
+    const due={...input,penState:{physicalSheepTakenFromPen:128,currentPenCount:2,sheepTakenSinceLastFill:8}};
+    assert.equal(simulateRefillSequence(due,[1]).points[0].secondsFromNow,0);
+    assert.equal(simulateRefillSequence(due,[1]).points[1].sheepNumber,135);
+    const noGain=chooseRefillSequence({...input,profile:{...profile,useful:0}},0);
+    assert.equal(noGain.reductions.length,0);
+    const missing=chooseRefillSequence({...input,profile:{...profile,available:false}},0);
+    assert.equal(missing.reductions.length,0);
+    const late={...due,runDurationSeconds:due.effectiveElapsedSeconds+30};
+    const lateResult=chooseRefillSequence(late);
+    assert.equal(lateResult.reductions.length,0);
+    assert.ok(lateResult.result.afterCount<=1);
+    const boundary={...input,activeShear:false,catchElapsed:0,runDurationSeconds:input.effectiveElapsedSeconds+10};
+    assert.equal(simulateRefillSequence(boundary).safeCount,1);
+    assert.equal(simulateRefillSequence({...boundary,runDurationSeconds:boundary.runDurationSeconds-.01}).safeCount,0);
+    let spread=false, changed=false;
+    for(let remaining=400;remaining<=1800;remaining+=13){
+      const result=chooseRefillSequence({...input,runDurationSeconds:input.effectiveElapsedSeconds+remaining});
+      assert.ok(result.result.safeCount>=result.base.safeCount);
+      if(result.reductions.length){
+        changed=true;
+        assert.equal(result.result.points.at(-1).reduction,0);
+        assert.equal(result.result.points[0].sheepNumber,128);
+        assert.ok(result.result.finalCatch.time<=input.effectiveElapsedSeconds+remaining-10);
+        if(result.reductions.filter(Boolean).length>=2&&Math.max(...result.reductions)===1)spread=true;
+      }
+    }
+    assert.ok(changed);assert.ok(spread);
+    const lamb=getPenRule("strongWoolLambs");
+    const lambPlan=simulateRefillSequence({...input,rule:lamb,penState:{physicalSheepTakenFromPen:20,currentPenCount:7,sheepTakenSinceLastFill:13}},[1]);
+    assert.equal(lambPlan.points[0].sheepNumber,22);
+    assert.equal(lambPlan.points[1].sheepNumber,36);
+    assert.ok(lambPlan.points.every(p=>p.resultingPenCount<=20));
+    const sheep=[],events=[];
+    for(let i=0;i<3;i++){
+      events.push({runIndex:0,recordType:"strongWoolEwes",physicalSheepTakenFromPen:i*8,actualFillAmount:8,resultingPenCount:10,source:i===2?"assumedFull":"full"});
+      for(let k=1;k<=8;k++)sheep.push({number:i*8+k,catchDuration:i===2?100:k<=3?4+i:8,shearDuration:35,fullCycle:43});
+    }
+    const learned=buildRefillPaceProfile(rule,sheep,events,{avgCatch:7,avgShear:35});
+    assert.equal(learned.useful,3);
+    assert.equal(learned.catchAt(10,10,1),4.5);
+    assert.equal(learned.catchAt(8,8,1),4.5);
+    assert.equal(getDefaultFinalFillTargetByRecordType().strongWoolEwes,0);
+    assert.equal(sanitizeFinalFillTargetBeforeEndSeconds(120),120);
+    begin();appState.recordType="strongWoolEwes";appState.sheep=sheep;appState.penFillEvents=events;
+    appState.currentStats.avgCycle=42;appState.currentStats.avgShear=35;appState.currentStats.avgCatch=7;
+    advance(6100);updatePenFillForecastDisplay();
+    const tv=liveTvSnapshot();
+    assert.equal(tv.nextFillAmount,tvRead("penFillNextAmount"));
+    assert.match(tv.nextFillAmount,/sheep/);
+    assert.match(tv.finalRefill,/AM/);
+    assert.match(tv.penFinalCatch,/before bell/);
+    assert.equal(tv.finalRefill,tvRead("penFillForecastFinal"));
+    assert.equal(tv.penFinalCatch,tvRead("penFillLastCatchOpportunity"));
+    const correctedInput={...input,penState:{physicalSheepTakenFromPen:125,currentPenCount:4,sheepTakenSinceLastFill:4}};
+    assert.equal(simulateRefillSequence(correctedInput).points[0].sheepNumber,127);
+    assert.equal(simulateRefillSequence({...input,runDurationSeconds:input.effectiveElapsedSeconds}).points.length,0);
+    const manual=chooseRefillSequence(input,120);
+    assert.ok(manual.result.safeCount>=manual.base.safeCount);
+    console.log("Refill anchor, reductions, full final fill, safe catch margin, confirmed samples, automatic/manual and TV parity passed");
+  })()`);
   await fresh()(`(async()=>{
     begin();appState.simulationMode=false;
     let motor=false;

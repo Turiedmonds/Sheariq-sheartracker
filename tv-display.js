@@ -12,7 +12,7 @@ let theme="dark";try{if(localStorage.getItem("sheariq-tv-theme")==="light")theme
 applyTheme(theme);
 $("theme").addEventListener("click",()=>{theme=theme==="dark"?"light":"dark";try{localStorage.setItem("sheariq-tv-theme",theme);}catch{}applyTheme(theme);});
 const num=(n,d=0)=>typeof n==="number"&&Number.isFinite(n)?n.toFixed(d):"—";
-const sec=n=>num(n,2)==="—"?"—":num(n,2)+" s";
+const sec=n=>num(n,3)==="—"?"—":num(n,3)+" s";
 function resize(){screenEl.style.setProperty("--scale",Math.min(innerWidth/1600,innerHeight/900));if(lastData)graph(lastData);}
 addEventListener("resize",resize);resize();
 $("fullscreen").addEventListener("click",()=>{
@@ -34,7 +34,7 @@ function timeDifference(n){
 }
 function trend(id,change,tone){
  if(!change){put(id,"", "");$(id).textContent="";return;}
- put(id,(change.delta<0?"↓ ":"↑ ")+Math.abs(change.delta).toFixed(2)+" s "+(change.delta<0?"faster":"slower")+" · last 5",change.tone);
+ put(id,(change.delta<0?"↓ ":"↑ ")+Math.abs(change.delta).toFixed(3)+" s "+(change.delta<0?"faster":"slower")+" · last 5",change.tone);
 }
 function projectedDifference(n,target){
  if(!Number.isFinite(n)||!Number.isFinite(target))return {text:"—",tone:""};
@@ -106,7 +106,7 @@ function render(d){
  $("dayProjectionLine").hidden=d.phase==="finished";
  put("official",d.official);put("rejected","Rejects: "+(d.rejected??"—"));
  put("rating",d.rating);put("dayRating","Day average: "+num(d.dayRating,2)+(d.warnings?" · Warnings: "+d.warnings:""));
- for(const id of ["countdownLabel","countdown","catchNow","shearNow","currentLeft","pen","nextFill","lastRefill","drink","alert"])put(id,d[id]);
+ for(const id of ["countdownLabel","countdown","catchNow","shearNow","currentLeft","pen","nextFill","nextFillAmount","finalRefill","penFinalCatch","lastRefill","drink","alert"])put(id,d[id]);
  put("current",Number.isFinite(d.current)?d.current.toFixed(3)+"s":"—",d.currentTone);
  put("currentLeft",d.currentLeft,d.currentTone);
  renderRefillCue(d);
@@ -114,7 +114,7 @@ function render(d){
  renderActivityCues(d);
  for(const id of ["avgCatch","avgShear","avgTotal","required"])put(id,sec(d[id]),id==="avgTotal"&&d.avgTotal!=null&&d.required>0?(d.avgTotal<=d.required?"good":"bad"):"");
  trend("catchTrend",d.catchTrend);trend("shearTrend",d.shearTrend);
- put("hourly",num(d.hourly,1));
+ put("hourly",num(d.hourly,2));
  const ahead=timeDifference(d.runAheadSeconds),projected=projectedDifference(d.runProjected,d.runTarget);
  put("runAhead",ahead.text,ahead.tone);put("runProjected",num(d.runProjected)+(Number.isFinite(d.runTarget)?" / "+num(d.runTarget):""),projected.tone);
  put("projectedStatus",projected.text,projected.tone);
@@ -140,7 +140,7 @@ function render(d){
    const icons=document.createElement("span");icons.className="sheep-events";
    for(const type of (r.events||[])){if(EVENT_LABELS[type])icons.append(createEventIcon(type));}
    group.append(icons);number.append(group);tr.append(number);
-   for(const v of [num(r.catch,2),num(r.shear,2),num(r.total,2)]){const td=document.createElement("td");td.textContent=v;tr.append(td);}
+   for(const v of [num(r.catch,3),num(r.shear,3),num(r.total,3)]){const td=document.createElement("td");td.textContent=v;tr.append(td);}
    if(d.required>0&&Number.isFinite(r.total))tr.lastElementChild.className=r.total<=d.required?"good":"bad";log.append(tr);
   }
   lastLogKey=logKey;

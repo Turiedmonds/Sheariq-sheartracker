@@ -1120,6 +1120,7 @@ function liveTvSnapshot(){
     marginTone:havePace&&m.timeSpareIsAhead!==null?(m.timeSpareIsAhead?"good":"bad"):"",
     pen:penCount,penSource,penUntil:penState&&Number.isFinite(penState.nextRefillAllowedInSheep)?Math.max(0,penState.nextRefillAllowedInSheep):null,penDue:!!penState?.refillAllowedNow,lastRefill:lastRefillText,penStatus:penState?(penState.refillAllowedNow?(active?"Refill now":"Refill due"):(penState.nextRefillAllowedInSheep+" sheep until refill")):"—",
     nextFill:penState?tvRead("penFillForecastNext").replace("Next refill in ","in "):"—",
+    nextFillAmount:penState?tvRead("penFillNextAmount"):"—",finalRefill:penState?tvRead("penFillForecastFinal"):"—",penFinalCatch:penState?tvRead("penFillLastCatchOpportunity"):"—",
     refill:active?tvRead("penFillEarlyReminder"):"—",
     penAlert:active?tvPenAlert(penState):"",
     drink:active?tvRead("nextDrinkCountdown"):"—",drinkSoon:drinkState?.mode==="due-now"||drinkState?.mode==="countdown"&&drinkState.secondsUntilNextDrink<=60,

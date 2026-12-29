@@ -55,3 +55,11 @@ label,small{display:block;color:var(--muted);font-size:17px;line-height:1.18}str
 .sheep-events .event-icon{width:18px;height:18px}
 .log td:first-child{width:35%}
 .log td:not(:first-child){white-space:nowrap}
+
+/* Keep the crew's action prominent within the existing fixed-height panel. */
+.pen h2{margin-bottom:7px}.pen .pen-count{margin-bottom:5px}.pen .pen-count strong{font-size:42px}
+.pen .next-refill{padding-top:5px}.pen .next-refill strong{font-size:20px;margin-top:2px}
+.pen .next-refill small{font-size:15px;margin:3px 0 5px}
+.pen .pen-final{min-height:32px;gap:5px;font-size:15px}.pen .pen-final b{font-size:16px;white-space:normal}
+.pen .refill-notice{font-size:14px;margin-top:3px}.pen .last-refill{margin-top:3px;min-height:25px;font-size:15px}
+.log td{font-size:18px}

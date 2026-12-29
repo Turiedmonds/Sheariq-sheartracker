@@ -701,6 +701,7 @@
             <div class="metric-row panel-metric-row">
               <span class="metric-label panel-metric-label">Next refill:</span>
               <strong id="penFillForecastNext" class="panel-metric-value">N/A</strong>
+            </div><div class="metric-row panel-metric-row"><span class="metric-label panel-metric-label">Next refill amount:</span><strong id="penFillNextAmount" class="panel-metric-value">N/A</strong>
             </div>
             <div class="metric-row panel-metric-row">
               <span class="metric-label panel-metric-label">Refill reminder:</span>
@@ -716,9 +717,10 @@
             <div class="metric-row panel-metric-row">
               <label class="metric-label panel-metric-label" for="penFillFinalRefillTargetSelect">Final refill target:</label>
               <select id="penFillFinalRefillTargetSelect" class="panel-metric-value pen-fill-target-select">
+                <option value="0" selected>Automatic – final catch</option>
                 <option value="60">1 min before end</option>
                 <option value="120">2 min before end</option>
-                <option value="180" selected>3 min before end</option>
+                <option value="180">3 min before end</option>
                 <option value="240">4 min before end</option>
                 <option value="300">5 min before end</option>
               </select>
@@ -728,11 +730,11 @@
               <strong id="penFillForecastStatus" class="panel-metric-value">N/A</strong>
             </div>
             <div class="metric-row panel-metric-row">
-              <span class="metric-label panel-metric-label">Projected sheep after target:</span>
+              <span class="metric-label panel-metric-label">Catches after final refill:</span>
               <strong id="penFillPlannerProjectedAfterTarget" class="panel-metric-value">N/A</strong>
             </div>
             <div class="metric-row panel-metric-row">
-              <span class="metric-label panel-metric-label">Last-catch chance:</span>
+              <span class="metric-label panel-metric-label">Estimated final catch (10s margin):</span>
               <strong id="penFillLastCatchOpportunity" class="panel-metric-value">N/A</strong>
             </div>
           </div>
@@ -841,7 +843,7 @@
               <div class="panel-metric-row"><span class="panel-metric-label">Predicted hour total:</span> <strong id="predictedHourTotal" class="panel-metric-value">N/A</strong></div>
               <div class="panel-metric-row"><span class="panel-metric-label">Predicted run total:</span> <strong id="projectedTotal" class="panel-metric-value">0</strong></div>
               <div class="panel-metric-row"><span id="estimatedLastCatchTimeLabel" class="panel-metric-label">Predicted time to catch target:</span> <strong id="estimatedLastCatchTime" class="panel-metric-value">N/A</strong></div>
-              <div class="panel-metric-row"><span class="panel-metric-label">Predicted final catch of run:</span> <strong id="maxCatchTime" class="panel-metric-value">N/A</strong></div>
+              <div class="panel-metric-row"><span class="panel-metric-label">Predicted final catch at average pace:</span> <strong id="maxCatchTime" class="panel-metric-value">N/A</strong></div>
               <div class="panel-metric-row"><span class="panel-metric-label">Pace difference per sheep:</span> <strong id="catchPrediction" class="panel-metric-value">Set target and start run.</strong></div>
             </div>
           </section>
