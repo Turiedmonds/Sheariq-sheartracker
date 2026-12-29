@@ -22,6 +22,7 @@
       <button id="settingsTab" class="app-tab" type="button" role="tab" aria-selected="false" aria-controls="settingsPanel">Settings</button>
       <button type="button" class="app-tab" id="refereeBtn">Refereeing</button>
       <button type="button" class="app-tab" id="reportsBtn">Runs &amp; reports</button>
+      <button type="button" class="app-tab" id="tvDisplayBtn">Live TV</button>
       <button type="button" class="app-tab" id="toolsHelpBtn">? Help</button>
     </div>
   </header>
@@ -435,9 +436,10 @@
                 <button id="rejectedSheepCount" class="perf-metric-value panel-metric-value perf-metric-button" type="button" title="Enter refereeing results">0</button>
               </div>
               <div class="perf-metric-row panel-metric-row">
-                <span class="perf-metric-label panel-metric-label">Quality</span>
+                <span class="perf-metric-label panel-metric-label">Latest quality rating</span>
                 <button id="qualityRatingSummary" class="perf-metric-value panel-metric-value perf-metric-button" type="button" title="Open quality ratings">N/A</button>
               </div>
+              <div class="perf-metric-row panel-metric-row"><span class="perf-metric-label panel-metric-label">Day average quality rating</span><strong id="qualityDayAverage" class="perf-metric-value panel-metric-value">Not confirmed</strong></div>
             </div>
           </section>
 

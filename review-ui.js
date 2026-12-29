@@ -219,15 +219,26 @@ function reviewQualitySummary(snapshot){
   const confirmed=all.filter(reviewConfirmedReceipt);
   const rated=confirmed.map(r=>({r,value:getFiniteClockNumber(r.qualityRating)}))
     .filter(x=>Number.isFinite(x.value)&&x.value>=0)
-    .sort((a,b)=>(Number(a.r.periodNumber)||0)-(Number(b.r.periodNumber)||0));
+    .sort((a,b)=>a.r.runIndex-b.r.runIndex||(Number(a.r.periodNumber)||0)-(Number(b.r.periodNumber)||0));
   const latest=rated.at(-1);
   const mean=rated.length?rated.reduce((sum,x)=>sum+x.value,0)/rated.length:null;
   return {latest,mean,rated:rated.length,reported:confirmed.length,warnings:confirmed.filter(r=>r.officialWarning===true).length,legacy:all.length-confirmed.length};
 }
-function reviewQualityCard(snapshot){
+function reviewDayQualityRows(snapshot=null){
+  const date=elements.sessionDate?.value || appState.sessionDate;
+  if(snapshot?.sessionDate && date && snapshot.sessionDate!==date) return snapshot.qualityRatings||[];
+  const rows=new Map();
+  const add=list=>(list||[]).filter(reviewConfirmedReceipt).forEach(r=>rows.set(r.runIndex+":"+r.periodNumber,r));
+  for(const run of getCompletedRunsForHistory()) add(run.qualityRatings);
+  add(snapshot?.qualityRatings);
+  add(appState.qualityRatings);
+  return [...rows.values()];
+}
+function reviewQualityCard(snapshot, dayRows=reviewDayQualityRows(snapshot)){
   const q=reviewQualitySummary(snapshot);
+  const day=reviewQualitySummary({qualityRatings:dayRows});
   return {label:"Latest Quality Rating",value:q.latest?String(q.latest.r.qualityRating).trim():"Not confirmed",
-    detail:q.latest?["Period "+(q.latest.r.periodNumber??"N/A"),"Mean "+reviewNumber(q.mean,2),q.rated+"/"+q.reported+" rated"].join(" · "):q.legacy?"Older ratings unconfirmed":"No liaison rating entered"};
+    detail:"Day average: "+(day.mean==null?"Not confirmed":reviewNumber(day.mean,2))};
 }
 function reviewQualityRows(snapshot){
   const ratings=Array.isArray(snapshot.qualityRatings)?snapshot.qualityRatings:[];
@@ -239,11 +250,12 @@ function reviewQualityRows(snapshot){
         rejectionText(r),r.officialWarning?(confirmed?"Official warning: ":"Saved warning (unconfirmed): ")+[r.warningReason,r.warningNotes].filter(Boolean).join(" / "):"",r.notes].filter(Boolean).join(" / ")];
   });
 }
-const REVIEW_QUALITY_COLUMNS=["Period","Result entered","Official Count","Rejects","Quality Rating","Notes"];
-const REVIEW_QUALITY_EXPLANATION="Judging normally starts every 30 minutes; results may arrive later. Period numbers follow entered results, not measured judging boundaries. Mean is the unweighted average of numeric liaison ratings, not an official combined score. Legacy entries are unconfirmed.";
+const REVIEW_QUALITY_COLUMNS=["Judging period","Result received","Official Count","Rejects","Quality Rating","Notes"];
+const REVIEW_QUALITY_EXPLANATION="Judging starts every 30 minutes; results may arrive later. Counts and rejects apply to the reported period. The day average uses the confirmed numeric ratings received so far; it is not an official combined score. Older unconfirmed entries are excluded.";
 function reviewQualityContext(snapshot){
   const q=reviewQualitySummary(snapshot);
-  return q.reported?q.reported+" referee result"+(q.reported===1?"":"s")+" entered · "+q.rated+" rated · "+q.warnings+" official warning"+(q.warnings===1?"":"s")+(q.mean==null?"":" · Mean rating "+reviewNumber(q.mean,2)+" (unweighted)"):"No confirmed referee results entered.";
+  const day=reviewQualitySummary({qualityRatings:reviewDayQualityRows(snapshot)});
+  return "Latest quality rating: "+(q.latest?q.latest.r.qualityRating:"Not confirmed")+" · Day average: "+(day.mean==null?"Not confirmed":reviewNumber(day.mean,2))+(q.warnings?" · Official warnings: "+q.warnings:"");
 }
 function reviewObservedEntry(e){return getConfirmedManualMarkersForEntry(e).length>0||Boolean(String(e.note||"").trim());}
 function reviewIncidentRows(sheep,snapshot){
@@ -1024,3 +1036,54 @@ function bindReviewExport() {
     }catch(error){finish(error.message);}
   };
 }
+
+// TV feed: read the operator's current state; never start timing or poll hardware here.
+function tvCadence(type, elapsed, duration, active){
+  if(!active) return "—";
+  const seconds=Number(appState.markerSettings?.[type]?.plannedTimingMinutes)*60;
+  if(!(seconds>0)) return "—";
+  const previous=Math.floor(elapsed/seconds)*seconds;
+  if(previous>0 && elapsed-previous<=TIMING_ALERT_GRACE_SECONDS && previous<duration) return "Due now";
+  const next=previous+seconds;
+  return next>=duration?"None this run":formatCountdown(Math.ceil(next-elapsed));
+}
+function liveTvSnapshot(){
+  const m=calculateTargetMetrics(), outlook=dayOutlook(), progress=outlook.progress;
+  const active=appState.runActive&&!appState.paused&&!appState.breakActive&&!appState.dayComplete;
+  const duration=getCurrentRunDurationSeconds(),elapsed=Math.max(0,getEffectiveElapsedSeconds());
+  const breakInfo=getBreakDisplayDetails();
+  const quality=reviewQualitySummary({qualityRatings:appState.qualityRatings});
+  const state=appState.dayComplete?"Day finished":appState.breakActive?(breakInfo.label||"Break"):appState.paused?"Paused":active?"Live run":"Waiting to start";
+  const v=(id)=>getSafeText(id,"—");
+  const rows=appState.sheep.map((e,i)=>({number:e.number??i+1,catch:e.catchDuration,shear:e.shearDuration,total:e.fullCycle,elapsed:e.effectiveElapsedSeconds,marked:reviewObservedEntry(e)}));
+  const tod=getCurrentDayClockSeconds();
+  return {event:getCurrentEventName()||"SHEAR iQ",state,simulation:appState.simulationMode,active,run:appState.currentRunIndex+1,runs:getScheduleSeconds().length,
+    clock:tod==null?"—":formatSecondsFromMidnightClockAmPm(tod),duration,elapsed,
+    countdown:appState.breakActive?breakInfo.remaining:active||appState.paused?formatCountdown(getRunCountdownSeconds()):"—",
+    countdownLabel:appState.breakActive?"Break remaining":"Run remaining",
+    timed:m.physicalSheepDoneThisRun,dayTimed:getPhysicalDaySheepCount(),official:progress.reported?progress.accepted:null,rejected:progress.reported?progress.rejected:null,
+    rating:quality.latest?quality.latest.r.qualityRating:null,dayRating:quality.mean,
+    warnings:quality.warnings,
+    current:active?v("currentTotalSheepTime"):"—",catchNow:active?v("currentCatch"):"—",shearNow:active?v("currentShear"):"—",motor:active?getMotorStateDisplay():"—",
+    avgCatch:rows.length?appState.currentStats.avgCatch:null,avgShear:rows.length?appState.currentStats.avgShear:null,avgTotal:rows.length?appState.currentStats.avgCycle:null,
+    hourly:active&&elapsed>0?m.physicalSheepDoneThisRun*3600/elapsed:null,
+    runTarget:m.requiredRunSheep||null,dayTarget:m.requiredDaySheep||null,required:m.requiredCycle||null,requiredRemaining:outlook.required,
+    buffer:outlook.buffer,projected:outlook.projected,runProjected:rows.length?m.projectedTotal:null,
+    pen:active?v("penStateCurrentCount"):"—",penStatus:active?v("penStateRefillStatus"):"—",penModel:active?v("penStateModel"):"—",
+    lastFill:active?v("penStateLastConfirmedFill"):"—",refill:active?v("penRefillAlert"):"—",
+    drink:tvCadence("drink",elapsed,duration,active),cutter:tvCadence("cutter",elapsed,duration,active),comb:tvCadence("comb",elapsed,duration,active),
+    alert:active?v("timingAlert"):"—",rows};
+}
+let liveTvWindow=null,liveTvInterval=null;
+function openLiveTv(){
+  liveTvWindow=window.open("./tv.html","sheariq-tv","popup,width=1280,height=720");
+  if(!liveTvWindow){window.alert("Allow pop-ups for SHEAR iQ to open the Live TV display.");return;}
+  liveTvWindow.focus();
+  if(liveTvInterval!==null)clearInterval(liveTvInterval);
+  function send(){
+    if(!liveTvWindow||liveTvWindow.closed){clearInterval(liveTvInterval);liveTvInterval=null;return;}
+    try{liveTvWindow.postMessage({type:"sheariq-live-tv-v1",data:liveTvSnapshot()},window.location.origin);}catch(e){console.warn("TV feed unavailable",e);}
+  }
+  send();liveTvInterval=setInterval(send,500);
+}
+document.getElementById("tvDisplayBtn")?.addEventListener("click",openLiveTv);

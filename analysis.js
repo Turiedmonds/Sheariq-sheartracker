@@ -188,7 +188,7 @@ function recordDayReport() {
   const timing=items=>["catchDuration","shearDuration","fullCycle"].map(key=>reportNumber(meanTiming(items,key))).join(" / ");
   const quality=averageQuality(ratings);
   const warnings=ratings.filter(r=>r.officialWarning);
-  const status=(completed ? "Day finished" : "Day in progress") + (ratings.length ? " · Referee periods entered: "+ratings.length : " · No referee results entered");
+  const status=completed ? "Day finished" : "Day in progress";
   add("Record day",["Measure","Result"],[
     ["Status",status],
     ["Accepted by referees",progress.reported ? progress.accepted : "N/A"],
@@ -200,7 +200,9 @@ function recordDayReport() {
     ["Runs / working time",runs.length+" of "+getScheduleSeconds().length+" / "+formatCountdown(duration)],
     ["Physical sheep per hour",duration ? reportNumber(rows.length*3600/duration) : "Unavailable"],
     ["Average catch / shear / total time (s)",timing(rows)],
-    ["Mean rating / warnings",reportNumber(quality)+" / "+(ratings.length ? warnings.length : "N/A")],
+    ["Latest quality rating",reviewQualitySummary({qualityRatings:ratings}).latest?.r.qualityRating||"Not confirmed"],
+    ["Day average quality rating",reportNumber(quality)],
+    ["Official warnings",ratings.length ? warnings.length : "Not confirmed"],
     ["Timing notices",(appState.timingNotes||[]).length+" - see timing log"],
     ["Reading the figures","Official totals include only the results entered. Lower quality is better. Means use numeric ratings only, unweighted. N/A means unavailable."],
     ["Forecast basis","Timed sheep less recorded rejects, at current run pace. Changes compare the last five with earlier sheep. Positive seconds mean slower. Shared events use one full catch interval, not attributed delay."],
@@ -223,7 +225,8 @@ function recordDayReport() {
       ["Working time",formatCountdown(run.duration)],
       ["Physical / per hour",tally.physical+" / "+(run.duration ? reportNumber(tally.physical*3600/run.duration) : "N/A")],
       ["Accepted / rejected",batch.length ? tally.accepted+" / "+tally.rejected : "N/A"],
-      ["Mean rating / warnings",reportNumber(averageQuality(batch))+" / "+(batch.length ? batch.filter(r=>r.officialWarning).length : "N/A")],
+      ["Run average quality rating",reportNumber(averageQuality(batch))],
+      ["Official warnings",batch.length ? batch.filter(r=>r.officialWarning).length : "Not confirmed"],
       ["Average catch / shear / total time (s)",timing(run.sheep)],
       ...["catchDuration","shearDuration","fullCycle"].map((key,i)=>[["Catch change","Shear change","Total time change"][i],trendDescription(paceChange(run.sheep,key))]),
       ["Pen fill entries",run.fills.length],

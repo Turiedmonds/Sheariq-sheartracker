@@ -24,7 +24,7 @@ async function test(){
   for(const event of ["install","activate"])await new Promise((waitUntil)=>listeners[event]({waitUntil}));
   const main=fs.readFileSync("script.js","utf8");
   assert.ok(main.includes(code.match(/sheariq-shear-tracker-v\d+/)[0]));
-  for(const path of ["index.html","analysis.js","review-ui.js","day-pdf.js","script.js","styles.css","vendor/jspdf.umd.min.js",
+  for(const path of ["index.html","tv.html","tv-display.js","tv.css","analysis.js","review-ui.js","day-pdf.js","script.js","styles.css","vendor/jspdf.umd.min.js",
     "vendor/jspdf.plugin.autotable.min.js",...JSON.parse(fs.readFileSync("manifest.json")).icons.map(i=>i.src)]){
     let response;
     listeners.fetch({request:new Request(origin+"/"+path),respondWith:promise=>response=promise});

@@ -103,6 +103,20 @@ async function main(){
     const download=await downloadPromise;
     assert.match(download.suggestedFilename(),/run-1\.pdf$/);
     assert.equal(await download.failure(),null);
+    const popupPromise=page.waitForEvent("popup");
+    await page.evaluate(()=>openLiveTv());
+    const tv=await popupPromise;
+    await tv.setViewportSize({width:1920,height:1080});
+    await tv.waitForFunction(()=>!document.getElementById("screen").classList.contains("stale"));
+    assert.ok((await tv.locator("#state").textContent()).includes("SIMULATION"));
+    for(const [width,height] of [[1920,1080],[1280,720],[1024,768]]){
+      await tv.setViewportSize({width,height});
+      await tv.waitForFunction(()=>{const r=document.getElementById("screen").getBoundingClientRect();return r.left>=-1&&r.top>=-1&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1;});
+    }
+    await page.evaluate(()=>clearInterval(liveTvInterval));
+    await tv.waitForFunction(()=>document.getElementById("screen").classList.contains("stale"));
+    assert.match(await tv.locator("#connection").textContent(),/disconnected/i);
+    await tv.close();
     assert.deepEqual(errors,[]);
     console.log("Browser review window controls, responsive grid, saved layout, snapshot isolation and PDF download passed.");
   }finally{await browser.close();server.close();}

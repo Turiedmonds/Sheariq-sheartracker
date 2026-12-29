@@ -37,7 +37,7 @@ const APP_ZOOM_STORAGE_KEY = "sheariq.appZoomPercent";
 const APP_ZOOM_MIN_PERCENT = 50;
 const APP_ZOOM_MAX_PERCENT = 125;
 const APP_ZOOM_DEFAULT_PERCENT = 100;
-const SW_CACHE_NAME = "sheariq-shear-tracker-v27";
+const SW_CACHE_NAME = "sheariq-shear-tracker-v28";
 const SHEEP_NOTE_MAX_LENGTH = 200;
 const DEFAULT_AUTOSAVE_INTERVAL_SECONDS = 60;
 const SESSION_TRANSFER_APP = "SHEARiQ Shear Tracker";
@@ -5963,8 +5963,8 @@ function getLatestQualityRating() {
 }
 
 function formatQualityRatingSummary() {
-  const latestRating = getLatestQualityRating();
-  return latestRating ? latestRating.qualityRating : "N/A";
+  const latestRating = reviewQualitySummary({qualityRatings:appState.qualityRatings}).latest;
+  return latestRating ? latestRating.r.qualityRating : "Not confirmed";
 }
 
 function receiptClock() {
@@ -6204,11 +6204,12 @@ async function deleteQualityRating(recordId) {
 function renderQualityRatingModal() {
   const ratings = sanitizeQualityRatings(appState.qualityRatings);
   if (ratings.length !== appState.qualityRatings.length) appState.qualityRatings = ratings;
-  const latestRating = getLatestQualityRating();
-  const warningCount = ratings.filter((rating) => rating.officialWarning).length;
+  const summary = reviewQualitySummary({qualityRatings:ratings});
+  const latestRating = summary.latest?.r;
+  const warningCount = summary.warnings;
   setText(
     elements.qualityRatingLatestSummary,
-    ratings.length ? `Official count ${getOfficialDaySheepCount()} · Latest rating ${latestRating?.qualityRating || "N/A"} · Warnings ${warningCount}` : "Enter one result per liaison report."
+    summary.reported ? `Official day count ${getOfficialDaySheepCount()} · Latest quality rating ${latestRating?.qualityRating || "Not confirmed"} · Day average ${summary.mean==null?"Not confirmed":summary.mean.toFixed(2)}${warningCount?" · Official warnings "+warningCount:""}` : "Enter the count, rejects and quality rating from each liaison report."
   );
 
   if (!elements.qualityRatingHistory) return;
@@ -15610,6 +15611,8 @@ function updateStatsPanel() {
   setText(elements.officialSheepCount, progress.reported ? String(progress.accepted) : "N/A");
   setText(elements.rejectedSheepCount, String(getRejectedDaySheepCount()));
   setText(elements.qualityRatingSummary, formatQualityRatingSummary());
+  const qualityDayMean=reviewQualitySummary({qualityRatings:appState.qualityRatings}).mean;
+  setText(document.getElementById("qualityDayAverage"),qualityDayMean==null?"Not confirmed":qualityDayMean.toFixed(2));
   setText(elements.avgShear, formatSeconds(appState.currentStats.avgShear));
   setText(elements.avgCatch, formatSeconds(appState.currentStats.avgCatch));
   setText(elements.avgCycle, formatSeconds(appState.currentStats.avgCycle));

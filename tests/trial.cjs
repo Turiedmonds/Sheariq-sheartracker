@@ -341,13 +341,26 @@ async function test(){
     const beforeQuality=JSON.stringify(qualities),q=reviewQualitySummary(qualities);
     assert.equal(q.mean,10.9);assert.equal(q.rated,2);assert.equal(q.reported,3);assert.equal(q.warnings,1);
     assert.equal(reviewQualityCard(qualities).value,"11");
-    assert.equal(reviewQualityCard(qualities).detail,"Period 2 · Mean 10.90 · 2/3 rated");
+    assert.equal(reviewQualityCard(qualities).detail,"Day average: 10.90");
     assert.equal(reviewQualityRows(qualities)[0][2],"N/A");
     assert.ok(reviewQualityRows(qualities)[0][5].includes("unconfirmed"));
     assert.equal(reviewQualityRows(qualities)[1][2],40);
     assert.equal(reviewQualityRows(qualities)[2][4],"N/A");
     assert.equal(reviewQualityCard({qualityRatings:[received(1,"0")]}).value,"0");
     assert.equal(JSON.stringify(qualities),beforeQuality);
+    const savedRatings=appState.qualityRatings;
+    appState.qualityRatings=[received(1,"10"),received(2,"12"),received(1,"11",{runIndex:1})];
+    const dayCard=reviewQualityCard({qualityRatings:appState.qualityRatings.slice(0,2)});
+    assert.equal(dayCard.value,"12");assert.equal(dayCard.detail,"Day average: 11.00");
+    assert.equal(reviewQualitySummary({qualityRatings:appState.qualityRatings}).latest.r.qualityRating,"11");
+    const tv=liveTvSnapshot();
+    assert.equal(tv.rating,"11");assert.equal(tv.dayRating,11);
+    assert.equal(tv.rows.length,appState.sheep.length);
+    assert.equal(tvCadence("drink",449,7200,true),"00:01");
+    assert.equal(tvCadence("drink",450,7200,true),"Due now");
+    assert.equal(tvCadence("drink",450,7200,false),"—");
+    appState.qualityRatings=savedRatings;
+
     assert.equal(reviewAveragePace({sheep:Array(166),target:163,scheduled:7200,duration:7200},15).value,"20.75");
     assert.equal(reviewAveragePace({sheep:Array(160),target:163,scheduled:7200,duration:7200},5).tone,"bad");
     const markedAt=reviewActivityModel({sheep:[{...marked.sheep[0],manualMarkers:[{type:"drink",recordedOfficialClock:18045}]}]});
@@ -612,7 +625,7 @@ async function test(){
     assert.ok(result.sections.some(s=>s.charts?.some(c=>c.kind==="targetBars")));
     assert.ok(result.sections.some(s=>s.columns.includes("Sheep (incl. part)")));
     assert.ok(result.sections.some(s=>s.body.some(row=>row[0]==="Total Sheep Shorn")));
-    assert.ok(result.sections.some(s=>s.body.some(row=>row[0]==="Latest Quality Rating"&&row[1].includes("Mean"))));
+    assert.ok(result.sections.some(s=>s.body.some(row=>row[0]==="Latest Quality Rating"&&row[1].includes("Day average:"))));
     assert.ok(!result.sections.some(s=>s.title.includes("Refereeing")));
     assert.equal(JSON.stringify(appState.completedRuns),beforeExport);
     result
