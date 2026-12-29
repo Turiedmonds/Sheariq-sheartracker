@@ -71,6 +71,24 @@ async function test(){
     const boundary={...input,activeShear:false,catchElapsed:0,runDurationSeconds:input.effectiveElapsedSeconds+10};
     assert.equal(simulateRefillSequence(boundary).safeCount,1);
     assert.equal(simulateRefillSequence({...boundary,runDurationSeconds:boundary.runDurationSeconds-.01}).safeCount,0);
+    // Safe opportunities are discrete: 32s can be the best available margin,
+    // even with an internal 10s minimum. No unnecessary refill reduction.
+    const marginInput={...boundary,runDurationSeconds:boundary.effectiveElapsedSeconds+32};
+    const marginPlan=chooseRefillSequence(marginInput);
+    assert.equal(marginPlan.result.safeCount,1);
+    assert.equal(marginPlan.reductions.length,0);
+    assert.equal(marginInput.runDurationSeconds-marginPlan.result.finalCatch.time,32);
+    const selection={elapsed:marginInput.effectiveElapsedSeconds,duration:marginInput.runDurationSeconds,
+      averageCatch:marginInput.runDurationSeconds-15,cycle:42,active:true,reliableTiming:true};
+    const known={profileAvailable:true,timingKnown:true,finalCatch:marginPlan.result.finalCatch};
+    assert.equal(selectFinalCatchPrediction(known,selection).time,marginInput.effectiveElapsedSeconds);
+    assert.equal(selectFinalCatchPrediction(known,selection).source,"Pen refill forecast");
+    assert.equal(selectFinalCatchPrediction({...known,profileAvailable:false},selection).time,selection.averageCatch);
+    assert.equal(selectFinalCatchPrediction(known,{...selection,reliableTiming:false}).source,"Average pace estimate");
+    assert.equal(selectFinalCatchPrediction({...known,finalCatch:null},selection).time,null);
+    assert.equal(selectFinalCatchPrediction(known,{...selection,active:false}).time,null);
+    assert.equal(selectFinalCatchPrediction(null,{...selection,averageCatch:selection.duration-9}).time,null);
+    assert.equal(selectFinalCatchPrediction(null,{...selection,averageCatch:selection.duration-10}).time,selection.duration-10);
     let spread=false, changed=false;
     for(let remaining=400;remaining<=1800;remaining+=13){
       const result=chooseRefillSequence({...input,runDurationSeconds:input.effectiveElapsedSeconds+remaining});
@@ -110,6 +128,26 @@ async function test(){
     assert.match(tv.penFinalCatch,/before bell/);
     assert.equal(tv.finalRefill,tvRead("penFillForecastFinal"));
     assert.equal(tv.penFinalCatch,tvRead("penFillLastCatchOpportunity"));
+    assert.equal(tvRead("finalCatchBasis"),"Pen refill forecast");
+    assert.equal(tv.finalCatch+" · "+tv.finalCatchMargin,tv.penFinalCatch);
+    assert.equal(tv.finalCatch,tvRead("maxCatchTime"));
+    assert.equal(tv.finalCatchMargin,tvRead("finalCatchMargin"));
+    appState.predictedCatchClockMode="run";updatePenFillForecastDisplay();
+    assert.match(liveTvSnapshot().finalCatch,/into run/);
+    assert.equal(liveTvSnapshot().finalCatchMargin,tv.finalCatchMargin);
+    appState.predictedCatchClockMode="day";updatePenFillForecastDisplay();
+    assert.equal(liveTvSnapshot().finalCatch,tv.finalCatch);
+    correctClock(2);updatePenFillForecastDisplay();
+    const synced=liveTvSnapshot();
+    assert.equal(synced.finalCatch+" · "+synced.finalCatchMargin,synced.penFinalCatch);
+    setPaused(true);updatePenFillForecastDisplay();
+    const held=liveTvSnapshot();advance(120);updatePenFillForecastDisplay();
+    assert.equal(liveTvSnapshot().finalCatch,held.finalCatch);
+    assert.equal(liveTvSnapshot().finalCatchMargin,held.finalCatchMargin);
+    setPaused(false);
+    appState.penFillEvents=[];updatePenFillForecastDisplay();
+    assert.equal(tvRead("finalCatchBasis"),"Average pace estimate");
+    assert.equal(liveTvSnapshot().finalCatch,tvRead("maxCatchTime"));
     const correctedInput={...input,penState:{physicalSheepTakenFromPen:125,currentPenCount:4,sheepTakenSinceLastFill:4}};
     assert.equal(simulateRefillSequence(correctedInput).points[0].sheepNumber,127);
     assert.equal(simulateRefillSequence({...input,runDurationSeconds:input.effectiveElapsedSeconds}).points.length,0);
@@ -169,6 +207,9 @@ async function test(){
     assert.equal(live.official,null);assert.equal(live.rating,null);
     assert.equal(live.targetCatch,tvRead("estimatedLastCatchTime"));
     assert.equal(live.finalCatch,tvRead("maxCatchTime"));
+    assert.equal(live.finalCatchMargin,tvRead("finalCatchMargin"));
+    assert.equal(tvRead("finalCatchBasis"),"Average pace estimate");
+    assert.match(live.finalCatchMargin,/before bell/);
     assert.equal(live.runProjected,Number(tvRead("projectedTotal")));
     assert.equal(live.hourly,appState.currentStats.sheepPerHour);
     assert.equal(live.pen,Math.max(0,Math.floor(getCurrentPenStateFromEvents().currentPenCount)));
@@ -272,6 +313,7 @@ async function test(){
     assert.equal(tv.timed,completed);assert.equal(tv.dayTimed,completed);
     assert.ok(Math.abs(tv.runAhead-(completed-tv.runTarget))<1e-8);
     assert.equal(tv.runProjected,completed);assert.equal(tv.current,null);
+    assert.equal(tv.finalCatch,"—");assert.equal(tv.finalCatchMargin,"—");
     assert.equal(tv.alert,"—");assert.equal(tv.drink,"—");
     appState.autoStartRuns=false;
     advance(getBreakDisplayDetails().remainingSeconds+1);
@@ -281,6 +323,7 @@ async function test(){
     tv=liveTvSnapshot();assert.equal(tv.run,2);assert.equal(tv.phase,"live");
     assert.equal(tv.timed,0);assert.equal(tv.dayTimed,completed);
     assert.equal(tv.rows.length,0);assert.equal(tv.catchTrend,null);
+    assert.equal(tv.finalCatch,"—");assert.equal(tv.finalCatchMargin,"—");
   `);
   console.log("TV live current cycle, sustained change, break accuracy and next-run reset passed");
   console.log("TV operator predictions, pen count, unavailable results and paused feed passed");

@@ -18,7 +18,7 @@ header{display:flex;gap:20px;align-items:center;border-bottom:1px solid var(--ed
 article,.break-panel{min-width:0;min-height:0;overflow:hidden;background:var(--card);border:1px solid var(--edge);border-radius:7px;padding:13px 15px}
  :root[data-theme=light] article,:root[data-theme=light] .break-panel{box-shadow:0 1px 3px #0000000b}
 label,small{display:block;color:var(--muted);font-size:17px;line-height:1.18}strong,b{font-weight:700}h2{margin:0 0 11px;font-size:23px;font-weight:700;line-height:1.1}
-.summary article{display:flex;flex-direction:column;justify-content:center;padding:8px 16px}.summary label{font-size:19px}.summary strong{display:block;font-size:49px;line-height:1.02;letter-spacing:-1px;margin:3px 0}.summary small{font-size:17px}#dayProjectionLine{margin-top:3px}
+.summary article{display:flex;flex-direction:column;justify-content:center;padding:8px 16px}.summary label{font-size:19px}.summary strong{display:block;font-size:49px;line-height:1.02;letter-spacing:-1px;margin:3px 0}.summary small{font-size:17px}.day-target-row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}#dayProjectionLine{text-align:right;margin-left:auto}
 .hero{font-size:43px;display:block;margin:3px 0 8px;line-height:1.05;letter-spacing:-.7px}
 .line{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:34px;border-top:1px solid var(--edge);font-size:17px;line-height:1.15}.line span{color:var(--muted)}.line b{font-size:20px;text-align:right;white-space:nowrap}
 .current-time{background:var(--soft);border-radius:6px;padding:8px 10px;margin:3px 0 6px}.current-time strong{display:block;font-size:36px;line-height:1.12}.current-time small{font-size:16px;margin-top:2px}
@@ -31,7 +31,7 @@ label,small{display:block;color:var(--muted);font-size:17px;line-height:1.18}str
 @keyframes refill-pulse{0%,100%{opacity:1}50%{opacity:.62}}
 .stale .refill-count strong{animation:none}
 @media(prefers-reduced-motion:reduce){.refill-count strong{animation:none!important}}
-.next-refill{border-top:1px solid var(--edge);padding-top:9px}.next-refill strong{display:block;font-size:23px;line-height:1.15;margin-top:4px;overflow-wrap:anywhere}.refill-notice{font-size:16px;color:var(--fg);line-height:1.15;margin-top:5px;overflow-wrap:anywhere}.refill-notice:empty{display:none}.last-refill{margin-top:8px}.last-refill b{font-size:16px;white-space:normal}
+.next-refill{border-top:1px solid var(--edge);padding-top:9px}.next-refill strong{display:block;font-size:23px;line-height:1.15;margin-top:4px;overflow-wrap:anywhere}.refill-notice{font-size:16px;color:var(--fg);line-height:1.15;margin-top:5px;overflow-wrap:anywhere}.refill-notice:empty{display:none}
 .reminders{min-width:0;display:grid;grid-template-columns:2.6fr 1fr;background:var(--soft);border:1px solid var(--edge);border-radius:7px;overflow:hidden}.reminders>div{display:flex;align-items:center;gap:12px;padding:4px 14px;min-width:0}.reminders .drink{border-left:1px solid var(--edge)}.reminders label{font-size:16px;white-space:nowrap}.reminders strong{font-size:20px;line-height:1.1;overflow-wrap:anywhere}.reminders .activity-active{background:var(--card);box-shadow:inset 0 -3px var(--muted)}
 .reminders .activity-active strong{color:var(--fg);font-weight:800}
 .event-icon{display:inline-block;width:20px;height:20px;flex:0 0 auto;color:var(--fg);vertical-align:middle}
@@ -58,8 +58,8 @@ label,small{display:block;color:var(--muted);font-size:17px;line-height:1.18}str
 
 /* Keep the crew's action prominent within the existing fixed-height panel. */
 .pen h2{margin-bottom:7px}.pen .pen-count{margin-bottom:5px}.pen .pen-count strong{font-size:42px}
-.pen .next-refill{padding-top:5px}.pen .next-refill strong{font-size:20px;margin-top:2px}
+.pen .next-refill{padding-top:9px}.pen .next-refill strong{font-size:23px;margin-top:4px}
 .pen .next-refill small{font-size:15px;margin:3px 0 5px}
-.pen .pen-final{min-height:32px;gap:5px;font-size:15px}.pen .pen-final b{font-size:16px;white-space:normal}
-.pen .refill-notice{font-size:14px;margin-top:3px}.pen .last-refill{margin-top:3px;min-height:25px;font-size:15px}
+.pen .pen-final{min-height:40px;gap:8px;font-size:17px}.pen .pen-final b{font-size:18px;white-space:normal}
+.pen .refill-notice{font-size:14px;margin-top:3px}
 .log td{font-size:18px}

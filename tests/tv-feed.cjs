@@ -24,7 +24,7 @@ const scope={console,assert,innerWidth:1600,innerHeight:900,devicePixelRatio:1,
  addEventListener:(event,fn)=>handlers[event]=fn,setInterval:noop};
 const ctx=vm.createContext(scope);
 vm.runInContext(fs.readFileSync("tv-display.js","utf8"),ctx);
-vm.runInContext("let rendered=[];render=d=>rendered.push(d);",ctx);
+vm.runInContext("let rendered=[];const actualRender=render;render=d=>rendered.push(d);",ctx);
 const screen=node("screen"), title=node("connectionTitle"), detail=node("connectionDetail");
 function tick(ms){now+=ms;vm.runInContext("refreshFeed()",ctx);}
 function answer(i,source=opener,srcOrigin=origin){
@@ -70,3 +70,22 @@ assert.equal(node("penUntil").textContent,"Due");assert.ok(!node("refillBox").cl
 cue({active:true,penUntil:8,penAlert:"",refill:"—"});
 assert.equal(node("penUntil").textContent,"8");assert.ok(!node("refillBox").classList.contains("refill-due"));
 console.log("TV requests, late replies, disconnection/recovery, opener closure, graph counts and activity/refill cues passed.");
+
+// Layout contract plus actual summary/forecast rendering, with canvas stubbed.
+const html=fs.readFileSync("tv.html","utf8");
+assert.match(html,/class="day-target-row"[^>]*><small id="dayTarget"[^]*?Predicted total:/);
+assert.match(html,/Predicted final catch<\/label><strong id="finalCatch"[^]*?id="finalCatchMargin"/);
+assert.doesNotMatch(html,/id="(?:penFinalCatch|lastRefill)"|10s margin|Final catch at average pace/);
+scope.document.querySelector=()=>node("breakPanel");
+node("log").replaceChildren=noop;
+vm.runInContext('graph=()=>{};actualRender({phase:"live",run:2,rows:[],dayTarget:732,projected:723,finalCatch:"9:44:28 AM",finalCatchMargin:"32s before bell",nextFillAmount:"7 sheep · 1 less than normal"})',ctx);
+assert.equal(node("projected").textContent,"723");
+assert.ok(node("projected").classList.contains("bad"));
+assert.equal(node("finalCatch").textContent,"9:44:28 AM");
+assert.equal(node("finalCatchMargin").textContent,"32s before bell");
+assert.equal(node("nextFillAmount").textContent,"7 sheep (−1)");
+vm.runInContext('actualRender({phase:"live",run:2,rows:[],dayTarget:732,projected:745,nextFillAmount:"8 sheep"})',ctx);
+assert.ok(node("projected").classList.contains("good"));
+assert.equal(node("nextFillAmount").textContent,"8 sheep");
+assert.equal(node("finalCatchMargin").textContent,"—");
+console.log("TV simplified tally, final catch/margin, and next refill rendering passed.");

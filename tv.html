@@ -21,7 +21,7 @@
 <section id="connection" role="status"><div><strong id="connectionTitle">Connecting to dashboard…</strong><small id="connectionDetail">Waiting for live figures.</small></div><button id="reconnect" type="button">Retry now</button></section>
 <section class="summary">
   <article><label>Sheep shorn this run</label><strong id="timed">—</strong><small id="runTarget">—</small></article>
-  <article><label>Total sheep shorn today</label><strong id="dayTimed">—</strong><small id="dayTarget">—</small><small id="dayProjectionLine">Predicted today: <b id="projected">—</b></small></article>
+  <article><label>Total sheep shorn today</label><strong id="dayTimed">—</strong><div class="day-target-row"><small id="dayTarget">—</small><small id="dayProjectionLine">Predicted total: <b id="projected">—</b></small></div></article>
   <article><label>Official count today</label><strong id="official">—</strong><small id="rejected">Rejects: —</small></article>
   <article><label>Latest quality rating</label><strong id="rating">—</strong><small id="dayRating">Day average: —</small></article>
 </section>
@@ -39,14 +39,13 @@
   </article>
   <article class="target"><h2>Run target &amp; pace</h2>
     <div class="target-top"><div><label>Time ahead / behind target</label><strong id="runAhead">—</strong></div><div class="projected-block"><label>Predicted run total</label><strong id="runProjected">—</strong><small id="projectedStatus">—</small></div></div>
-    <div class="catch-predictions"><div><label>Predicted target catch</label><strong id="targetCatch">—</strong><small id="targetMargin">—</small></div><div><label>Final catch at average pace</label><strong id="finalCatch">—</strong></div></div>
+    <div class="catch-predictions"><div><label>Predicted target catch</label><strong id="targetCatch">—</strong><small id="targetMargin">—</small></div><div><label>Predicted final catch</label><strong id="finalCatch">—</strong><small id="finalCatchMargin">—</small></div></div>
     <div class="line pace-line"><span>Average pace vs required</span><b id="paceDifference">—</b></div>
   </article>
   <article class="pen"><h2>Pen refill</h2>
     <div class="pen-count"><div><label>Estimated sheep in pen</label><strong id="pen">—</strong></div><div class="refill-count"><label id="penUntilLabel">Sheep until refill</label><strong id="penUntil">—</strong></div></div>
     <div class="next-refill"><label>Next refill</label><strong id="nextFillAmount">—</strong><small id="nextFill">—</small></div>
-    <div class="line pen-final"><span>Final refill</span><b id="finalRefill">—</b></div><div class="line pen-final"><span>Final catch (10s margin)</span><b id="penFinalCatch">—</b></div><div id="refill" class="refill-notice"></div>
-    <div class="line last-refill"><span>Last confirmed</span><b id="lastRefill">—</b></div>
+    <div class="line pen-final"><span>Final refill</span><b id="finalRefill">—</b></div><div id="refill" class="refill-notice"></div>
   </article>
 </section>
 <section class="break-panel" hidden>

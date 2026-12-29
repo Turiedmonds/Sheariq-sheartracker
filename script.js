@@ -37,7 +37,7 @@ const APP_ZOOM_STORAGE_KEY = "sheariq.appZoomPercent";
 const APP_ZOOM_MIN_PERCENT = 50;
 const APP_ZOOM_MAX_PERCENT = 125;
 const APP_ZOOM_DEFAULT_PERCENT = 100;
-const SW_CACHE_NAME = "sheariq-shear-tracker-v33";
+const SW_CACHE_NAME = "sheariq-shear-tracker-v34";
 const SHEEP_NOTE_MAX_LENGTH = 200;
 const DEFAULT_AUTOSAVE_INTERVAL_SECONDS = 60;
 const SESSION_TRANSFER_APP = "SHEARiQ Shear Tracker";
@@ -4220,7 +4220,7 @@ function planFinalFillStrategy(options = {}) {
     projectedFinalFillSecondsBeforeEnd:final?.secondsBeforeRunEnd??null,projectedFinalFillSheepNumber:final?.sheepNumber??null,
     projectedFinalFillEffectiveElapsedSeconds:final?.effectiveElapsedSeconds??null,currentFullFillFinalSecondsBeforeEnd:normal?.secondsBeforeRunEnd??null,currentFullFillFinalSheepNumber:normal?.sheepNumber??null,
     forecastPoints:result.points,finalCatch:result.finalCatch,finalCatchMargin:result.finalCatch?input.runDurationSeconds-result.finalCatch.time:null,
-    usefulAdvantageSheep:input.profile.useful,profileAvailable:input.profile.available,afterCount:result.afterCount,planning,manualTarget:manual});
+    usefulAdvantageSheep:input.profile.useful,profileAvailable:input.profile.available,timingKnown:input.timingKnown,afterCount:result.afterCount,planning,manualTarget:manual});
   if(key!==null)refillPlanMemo={key,value};
   return value;
 }
@@ -6972,7 +6972,6 @@ function buildTargetPacePredictionSnapshot(liveValues) {
     predictedHourTotal: liveValues.predictedHourTotal,
     projectedTotal: liveValues.projectedTotal,
     estimatedLastCatchTime: liveValues.estimatedLastCatchTime,
-    maxCatchTime: liveValues.maxCatchTime,
     catchPrediction: liveValues.catchPrediction,
     requiredRunTotalSheep
   };
@@ -8526,7 +8525,7 @@ function getCurrentFinalCatchPredictionAnchorRunSeconds(elapsedRunSeconds = getE
     return safeElapsedSeconds;
   }
 
-  const secondsSinceActiveStart = Math.max((recordNow() - activeCycleStartMs) / 1000, 0);
+  const secondsSinceActiveStart = Math.max((getLiveDisplayNowMs() - activeCycleStartMs) / 1000, 0);
   return Math.max(safeElapsedSeconds - secondsSinceActiveStart, 0);
 }
 
@@ -14928,6 +14927,35 @@ function updatePenStateDisplay() {
   );
 }
 
+// One operator prediction feeds both displays. The detailed pen forecast
+// remains available separately for assessing the suggested refill sequence.
+function selectFinalCatchPrediction(planner, {elapsed, duration, averageCatch, cycle, active, reliableTiming}) {
+  if (!active || !Number.isFinite(elapsed) || !Number.isFinite(duration) || elapsed >= duration) return {time:null,source:null};
+  const fromPen = planner?.profileAvailable && planner.timingKnown && reliableTiming;
+  let time = fromPen ? planner.finalCatch?.time : averageCatch;
+  // The average-pace fallback uses the same planning margin; never present a
+  // previous catch as a future opportunity. This does not change run tally.
+  if (!fromPen && Number.isFinite(time) && cycle > 0 && time > duration-REFILL_CATCH_MARGIN_SECONDS) {
+    time -= Math.ceil((time-(duration-REFILL_CATCH_MARGIN_SECONDS))/cycle)*cycle;
+  }
+  const source = fromPen ? "Pen refill forecast" : "Average pace estimate";
+  return {time:Number.isFinite(time)&&time>=elapsed&&time<=duration-REFILL_CATCH_MARGIN_SECONDS?time:null,source};
+}
+
+function updateSharedFinalCatchDisplay(planner, elapsed=getEffectiveElapsedSeconds(), duration=getCurrentRunDurationSeconds(), clock=getCurrentDayClockSeconds()) {
+  const prediction=selectFinalCatchPrediction(planner,{
+    elapsed,duration,averageCatch:calculateTargetMetrics().predictedFinalCatchRunSeconds,cycle:appState.currentStats.avgCycle,
+    active:appState.runActive&&!appState.breakActive&&!appState.dayComplete&&appState.currentStats.avgCycle>0,
+    reliableTiming:!appState.awaitingCatchBaseline&&!appState.recoveryPending&&!appState.uncertainRecoveryActive
+  });
+  const time=prediction.time;
+  const text=time===null?"N/A":appState.predictedCatchClockMode==="run"
+    ?formatPredictedCatchTime(time):Number.isFinite(clock)?formatPenFillClockAmPm(clock+time-elapsed):"N/A";
+  setText(elements.maxCatchTime,text);
+  setText(document.getElementById("finalCatchMargin"),time===null?"N/A":formatPenFillCountdownDisplay(duration-time)+" before bell");
+  setText(document.getElementById("finalCatchBasis"),prediction.source||"Estimate");
+}
+
 function updatePenFillForecastDisplay() {
   updatePenFullnessCatchAnalysisDisplay();
   const statusClassNames = [
@@ -15005,6 +15033,7 @@ function updatePenFillForecastDisplay() {
     setText(elements.penFillForecastAssumption, assumptionText);
     setForecastStatus(analysis);
     setLastCatchOpportunity(options.lastCatchOpportunity || { status: "waiting", message: "N/A" });
+    updateSharedFinalCatchDisplay(planner, options.elapsed, options.duration, options.clock);
     setFillStrategy(planner);
     updatePenFillPlannerStrategyDetails({ planner });
   };
@@ -15051,7 +15080,7 @@ function updatePenFillForecastDisplay() {
   const catchText=planner.finalCatch?clockAt(planner.finalCatch.time)+" · "+formatPenFillCountdownDisplay(planner.finalCatchMargin)+" before bell":"N/A";
   const amount=next?next.fillAmount+" sheep"+(next.reduction?" · "+next.reduction+" less than normal":""):"N/A";
   const analysis={status:planner.status==="recommendReduction"?"onTarget":"waiting",message:planner.planning?(planner.manualTarget?"Manual timing target":"Automatic · 10s margin"):"Final strategy starts with 30 minutes left"};
-  setForecastDisplay(nextText,finalText,"Estimated from current pen and pace",analysis,planner,{lastCatchOpportunity:{message:catchText}});
+  setForecastDisplay(nextText,finalText,"Estimated from current pen and pace",analysis,planner,{lastCatchOpportunity:{message:catchText},elapsed:elapsedSeconds,duration:runDurationSeconds,clock:currentClock});
   setText(document.getElementById("penFillNextAmount"),amount);
   setText(document.getElementById("penFillPlannerProjectedAfterTarget"),planner.planning&&final?String(planner.afterCount)+" predicted catches after final refill":"N/A");
   setText(document.getElementById("penFillPlannerReason"),planner.reason);
@@ -15260,7 +15289,6 @@ function updateStatsPanel() {
   setText(elements.projectedTotal, displayPredictions.projectedTotal === null ? "N/A" : String(displayPredictions.projectedTotal));
   setText(elements.estimatedLastCatchTime, displayPredictions.estimatedLastCatchTime);
   setText(elements.timeSpareToBell, target.timeSpareText);
-  setText(elements.maxCatchTime, livePredictions.maxCatchTime);
   setText(elements.catchPrediction, displayPredictions.catchPrediction);
   if (elements.estimatedLastCatchTimeLabel) {
     setText(elements.estimatedLastCatchTimeLabel, getTargetRunTotalPredictionLabel(requiredRunTotalSheep));
@@ -15320,7 +15348,6 @@ function getLiveTargetPacePredictions(targetMetrics = null, quarterTotals = null
     predictedHourTotal,
     projectedTotal: target.projectedTotal,
     estimatedLastCatchTime: targetCatchTime,
-    maxCatchTime: formatPredictedCatchTime(target.predictedFinalCatchRunSeconds),
     catchPrediction: predictCatch(target, calculateRequiredRunTotalSheep())
   };
 }

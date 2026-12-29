@@ -102,11 +102,12 @@ function render(d){
  put("timed",d.timed,isBreak&&Number.isFinite(d.runTarget)?(d.timed>=d.runTarget?"good":"bad"):"");
  put("runTarget","Target: "+num(d.runTarget));put("dayTimed",d.dayTimed);put("dayTarget","Target: "+num(d.dayTarget));
  const day=projectedDifference(d.projected,d.dayTarget);
- put("projected",num(d.projected)+(Number.isFinite(d.dayTarget)?" / "+num(d.dayTarget):""),day.tone);
+ put("projected",num(d.projected),day.tone);
  $("dayProjectionLine").hidden=d.phase==="finished";
  put("official",d.official);put("rejected","Rejects: "+(d.rejected??"—"));
  put("rating",d.rating);put("dayRating","Day average: "+num(d.dayRating,2)+(d.warnings?" · Warnings: "+d.warnings:""));
- for(const id of ["countdownLabel","countdown","catchNow","shearNow","currentLeft","pen","nextFill","nextFillAmount","finalRefill","penFinalCatch","lastRefill","drink","alert"])put(id,d[id]);
+ for(const id of ["countdownLabel","countdown","catchNow","shearNow","currentLeft","pen","nextFill","finalRefill","drink","alert"])put(id,d[id]);
+ put("nextFillAmount",String(d.nextFillAmount??"—").replace(/ · (\d+) less than normal$/, " (−$1)"));
  put("current",Number.isFinite(d.current)?d.current.toFixed(3)+"s":"—",d.currentTone);
  put("currentLeft",d.currentLeft,d.currentTone);
  renderRefillCue(d);
@@ -118,7 +119,7 @@ function render(d){
  const ahead=timeDifference(d.runAheadSeconds),projected=projectedDifference(d.runProjected,d.runTarget);
  put("runAhead",ahead.text,ahead.tone);put("runProjected",num(d.runProjected)+(Number.isFinite(d.runTarget)?" / "+num(d.runTarget):""),projected.tone);
  put("projectedStatus",projected.text,projected.tone);
- put("paceDifference",d.paceDifference,d.paceTone);put("targetCatch",d.targetCatch);put("targetMargin",d.targetMargin,d.marginTone);put("finalCatch",d.finalCatch);
+ put("paceDifference",d.paceDifference,d.paceTone);put("targetCatch",d.targetCatch);put("targetMargin",d.targetMargin,d.marginTone);put("finalCatch",d.finalCatch);put("finalCatchMargin",d.finalCatchMargin);
  if(isBreak){
   const finished=d.phase==="finished";
   put("breakLabel",finished?"Record day complete":d.breakLabel||"Break");

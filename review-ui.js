@@ -1115,7 +1115,7 @@ function liveTvSnapshot(){
     hourly:rows.length?appState.currentStats.sheepPerHour:null,
     runTarget,dayTarget:m.requiredDaySheep||null,required:m.requiredCycle||null,
     runAhead,runAheadSeconds,runProjected,catchTrend:tvRecentTrend(appState.sheep,"catchDuration"),shearTrend:tvRecentTrend(appState.sheep,"shearDuration"),projected:outlook.projected,paceDifference:pace.text,paceTone:pace.tone,
-    targetCatch:havePace?tvRead("estimatedLastCatchTime").replace("Not reachable before end of run","Not reachable"):"—",finalCatch:rows.length?tvRead("maxCatchTime"):"—",
+    targetCatch:havePace?tvRead("estimatedLastCatchTime").replace("Not reachable before end of run","Not reachable"):"—",finalCatch:inRun&&rows.length?tvRead("maxCatchTime"):"—",finalCatchMargin:inRun&&rows.length?tvRead("finalCatchMargin"):"—",
     targetMargin:havePace?tvRead("timeSpareToBell").replace(/^Projected to catch target sheep /,"").replace(/end of run/,"the bell"):"—",
     marginTone:havePace&&m.timeSpareIsAhead!==null?(m.timeSpareIsAhead?"good":"bad"):"",
     pen:penCount,penSource,penUntil:penState&&Number.isFinite(penState.nextRefillAllowedInSheep)?Math.max(0,penState.nextRefillAllowedInSheep):null,penDue:!!penState?.refillAllowedNow,lastRefill:lastRefillText,penStatus:penState?(penState.refillAllowedNow?(active?"Refill now":"Refill due"):(penState.nextRefillAllowedInSheep+" sheep until refill")):"—",
