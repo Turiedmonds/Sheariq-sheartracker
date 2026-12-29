@@ -37,7 +37,7 @@ const APP_ZOOM_STORAGE_KEY = "sheariq.appZoomPercent";
 const APP_ZOOM_MIN_PERCENT = 50;
 const APP_ZOOM_MAX_PERCENT = 125;
 const APP_ZOOM_DEFAULT_PERCENT = 100;
-const SW_CACHE_NAME = "sheariq-shear-tracker-v35";
+const SW_CACHE_NAME = "sheariq-shear-tracker-v36";
 const SHEEP_NOTE_MAX_LENGTH = 200;
 const DEFAULT_AUTOSAVE_INTERVAL_SECONDS = 60;
 const SESSION_TRANSFER_APP = "SHEARiQ Shear Tracker";
@@ -73,12 +73,6 @@ const DAY_SCHEDULES = {
   "8": [7200, 7200, 7200, 7200]
 };
 
-const DEFAULT_FINAL_FILL_TARGET_BEFORE_END_SECONDS = 180;
-const FINAL_FILL_TARGET_OPTIONS_SECONDS = Object.freeze([0, 60, 120, 180, 240, 300]);
-const DEFAULT_FINAL_FILL_TARGET_TOLERANCE_SECONDS = 20;
-const FINAL_FILL_IDEAL_BEFORE_END_SECONDS = DEFAULT_FINAL_FILL_TARGET_BEFORE_END_SECONDS;
-const FINAL_FILL_MIN_BEFORE_END_SECONDS = Math.max(DEFAULT_FINAL_FILL_TARGET_BEFORE_END_SECONDS - DEFAULT_FINAL_FILL_TARGET_TOLERANCE_SECONDS, 0);
-const FINAL_FILL_MAX_BEFORE_END_SECONDS = DEFAULT_FINAL_FILL_TARGET_BEFORE_END_SECONDS + DEFAULT_FINAL_FILL_TARGET_TOLERANCE_SECONDS;
 const FINAL_FILL_ANALYSIS_START_SECONDS = 1800;
 const LAST_CATCH_BUFFER_SECONDS = 1;
 const LAST_CATCH_ACTIVE_WINDOW_SECONDS = 300;
@@ -113,52 +107,6 @@ const PEN_FILL_EVENT_SOURCE = {
 
 function getPenRule(recordType) {
   return PEN_RULES_BY_RECORD_TYPE[recordType] || null;
-}
-
-function sanitizeFinalFillTargetBeforeEndSeconds(value) {
-  const seconds = Number(value);
-  if (!Number.isFinite(seconds)) return DEFAULT_FINAL_FILL_TARGET_BEFORE_END_SECONDS;
-  const roundedSeconds = Math.round(seconds);
-  return FINAL_FILL_TARGET_OPTIONS_SECONDS.includes(roundedSeconds)
-    ? roundedSeconds
-    : DEFAULT_FINAL_FILL_TARGET_BEFORE_END_SECONDS;
-}
-
-function getDefaultFinalFillTargetByRecordType() {
-  return Object.keys(PEN_RULES_BY_RECORD_TYPE).reduce((targets, recordType) => {
-    targets[recordType] = 0;
-    return targets;
-  }, {});
-}
-
-function sanitizeFinalFillTargetByRecordType(rawTargets = {}) {
-  const defaults = getDefaultFinalFillTargetByRecordType();
-  return Object.keys(defaults).reduce((targets, recordType) => {
-    targets[recordType] = rawTargets?.[recordType] == null ? 0 : sanitizeFinalFillTargetBeforeEndSeconds(rawTargets[recordType]);
-    return targets;
-  }, defaults);
-}
-
-function getFinalFillTargetBeforeEndSeconds(recordType = appState.recordType) {
-  const targetByRecordType = sanitizeFinalFillTargetByRecordType(appState.finalFillTargetByRecordType);
-  return sanitizeFinalFillTargetBeforeEndSeconds(targetByRecordType[recordType]);
-}
-
-function getFinalFillTimingWindow(recordType = appState.recordType) {
-  const idealBeforeEndSeconds = getFinalFillTargetBeforeEndSeconds(recordType) || DEFAULT_FINAL_FILL_TARGET_BEFORE_END_SECONDS;
-  const toleranceSeconds = DEFAULT_FINAL_FILL_TARGET_TOLERANCE_SECONDS;
-  return {
-    idealBeforeEndSeconds,
-    minBeforeEndSeconds: Math.max(idealBeforeEndSeconds - toleranceSeconds, 0),
-    maxBeforeEndSeconds: idealBeforeEndSeconds + toleranceSeconds,
-    toleranceSeconds
-  };
-}
-
-function formatFinalFillTargetOption(seconds) {
-  if(Number(seconds)===0)return "Automatic – final catch";
-  const minutes = Math.round(sanitizeFinalFillTargetBeforeEndSeconds(seconds) / 60);
-  return `${minutes} min before end`;
 }
 
 const SHEEP_STATUS = {
@@ -1150,7 +1098,7 @@ function getCurrentPenStateFromEvents(options = {}) {
       : Number(lastFillEvent.resultingPenCount);
     const currentPenCount = baselinePenCount - sheepTakenSinceLastFill;
     const nextRefillAllowedInSheep = Math.max(currentPenCount - Number(rule.refillTriggerLeft), 0);
-    const stateSource = isManualCurrentPenCountCorrectionEvent(lastFillEvent) ? "manualCorrection" : "confirmed";
+    const stateSource = isManualCurrentPenCountCorrectionEvent(lastFillEvent) ? "manualCorrection" : lastFillEvent.source === PEN_FILL_EVENT_SOURCE.ASSUMED_FULL ? "assumedFull" : "confirmed";
     return {
       recordType,
       rule,
@@ -1168,7 +1116,7 @@ function getCurrentPenStateFromEvents(options = {}) {
       manualCurrentPenCountCorrection: isManualCurrentPenCountCorrectionEvent(lastFillEvent) ? lastFillEvent : null,
       assumption: isManualCurrentPenCountCorrectionEvent(lastFillEvent)
         ? "Using manual current pen count correction."
-        : "Using confirmed refills."
+        : stateSource === "assumedFull" ? "Assuming full refills." : "Using confirmed refills."
     };
   }
 
@@ -1922,79 +1870,7 @@ function formatUsefulRefillTimingWindowSeconds(totalSeconds) {
   return `${seconds}s`;
 }
 
-function buildUsefulRefillTimingTargetContext(options = {}) {
-  const catchAdvantageWindowAnalysis = options.catchAdvantageWindowAnalysis || null;
-  const unavailableResult = (reason, extras = {}) => ({
-    available: false,
-    reason,
-    usefulAdvantageSheep: null,
-    avgCycleSeconds: null,
-    estimatedUsefulWindowSeconds: null,
-    selectedTargetSeconds: null,
-    differenceSeconds: null,
-    alignment: "unavailable",
-    message: "",
-    ...extras
-  });
-
-  const usefulAdvantageSheep = Number(catchAdvantageWindowAnalysis?.usefulAdvantageSheep);
-  if (
-    !catchAdvantageWindowAnalysis?.available
-    || !Number.isFinite(usefulAdvantageSheep)
-    || usefulAdvantageSheep <= 0
-  ) {
-    return unavailableResult("Catch benefit timing is not available yet.", {
-      usefulAdvantageSheep: Number.isFinite(usefulAdvantageSheep) ? usefulAdvantageSheep : null
-    });
-  }
-
-  const avgCycleSeconds = Number(options.avgCycleSeconds);
-  if (!Number.isFinite(avgCycleSeconds) || avgCycleSeconds <= 0) {
-    return unavailableResult("Average cycle time is not available yet.", { usefulAdvantageSheep });
-  }
-
-  const recordType = Object.prototype.hasOwnProperty.call(options, "recordType") ? options.recordType : appState.recordType;
-  if (!recordType || recordType === "none") {
-    return unavailableResult("Select a pen refill record type before useful refill timing is available.", {
-      usefulAdvantageSheep,
-      avgCycleSeconds
-    });
-  }
-
-  const timingWindow = options.timingWindow || getFinalFillTimingWindow(recordType);
-  const selectedTargetSeconds = Number.isFinite(Number(options.selectedTargetSeconds))
-    ? Number(options.selectedTargetSeconds)
-    : Number(timingWindow?.idealBeforeEndSeconds);
-  const toleranceSeconds = Number.isFinite(Number(options.toleranceSeconds))
-    ? Math.max(Number(options.toleranceSeconds), 0)
-    : Math.max(Number(timingWindow?.toleranceSeconds), 0);
-
-  if (!Number.isFinite(selectedTargetSeconds)) {
-    return unavailableResult("Selected final refill target is not available yet.", {
-      usefulAdvantageSheep,
-      avgCycleSeconds
-    });
-  }
-
-  const estimatedUsefulWindowSeconds = usefulAdvantageSheep * avgCycleSeconds;
-  const differenceSeconds = selectedTargetSeconds - estimatedUsefulWindowSeconds;
-  const alignment = Math.abs(differenceSeconds) <= toleranceSeconds
-    ? "aligned"
-    : (differenceSeconds > toleranceSeconds ? "selectedEarlier" : "selectedLater");
-
-  return {
-    available: true,
-    reason: "Catch benefit timing estimate is available.",
-    usefulAdvantageSheep,
-    avgCycleSeconds,
-    estimatedUsefulWindowSeconds,
-    selectedTargetSeconds,
-    differenceSeconds,
-    alignment
-  };
-}
-
-function buildPenFullnessCatchSummary({ available, reason, refillComparisons = [], usefulRefillTimingTargetContext = null } = {}) {
+function buildPenFullnessCatchSummary({ available, reason, refillComparisons = [] } = {}) {
   if (!available) return reason || "Not enough catch data yet.";
 
   const usableComparisons = refillComparisons.filter((comparison) => (
@@ -2008,14 +1884,7 @@ function buildPenFullnessCatchSummary({ available, reason, refillComparisons = [
   const averageDelta = averageNumericValues(usableComparisons.map((comparison) => comparison.averageCatchDeltaAfterMinusBefore));
   if (!Number.isFinite(averageDelta)) return "Not enough catch data yet.";
 
-  const baseSummary = formatPenFullnessCatchDifference(averageDelta);
-  if (!usefulRefillTimingTargetContext?.available) return baseSummary;
-
-  const usefulAdvantageSheep = Math.floor(Number(usefulRefillTimingTargetContext.usefulAdvantageSheep));
-  const estimatedUsefulWindowSeconds = Number(usefulRefillTimingTargetContext.estimatedUsefulWindowSeconds);
-  if (usefulAdvantageSheep <= 0 || !Number.isFinite(estimatedUsefulWindowSeconds)) return baseSummary;
-
-  return `${baseSummary} Helps for about ${usefulAdvantageSheep} sheep after refill.`;
+  return formatPenFullnessCatchDifference(averageDelta);
 }
 
 function buildPenFullnessCatchAnalysis(options = {}) {
@@ -3567,29 +3436,6 @@ function getPenFillInstructionModel(options = {}) {
     status: planner?.status,
     hasReductionPlan: selectedPlan.some((fill) => Number(fill?.reduction) > 0)
   });
-  const finalTargetPrediction = getFinalTargetPrediction(appState.currentStats.avgCycle, recordType);
-  const includeUsefulCatchAdvantageContext = Boolean(options.includeUsefulCatchAdvantageContext);
-  const catchAdvantageWindowAnalysis = includeUsefulCatchAdvantageContext
-    ? (Object.prototype.hasOwnProperty.call(options, "catchAdvantageWindowAnalysis")
-      ? options.catchAdvantageWindowAnalysis
-      : buildCatchAdvantageWindowAnalysis({ recordType }))
-    : null;
-  const usefulCatchAdvantageContext = includeUsefulCatchAdvantageContext
-    ? buildUsefulCatchAdvantageStrategyContext({
-      catchAdvantageWindowAnalysis,
-      finalTargetPrediction,
-      planner,
-      recordType
-    })
-    : buildUsefulCatchAdvantageStrategyContext({ planner: null, recordType });
-  const reason = usefulCatchAdvantageContext.available && usefulCatchAdvantageContext.message
-    ? `${baseReason} ${usefulCatchAdvantageContext.message}`
-    : baseReason;
-  const finalFillTimingWindow = getFinalFillTimingWindow(recordType);
-  const finalTargetMessage = Number.isFinite(projectedFinalFillSecondsBeforeEnd)
-    && projectedFinalFillSecondsBeforeEnd < finalFillTimingWindow.minBeforeEndSeconds
-      ? "Final refill too late"
-      : finalTargetPrediction.message;
   let lastFullFillMessage = "";
   if (!canUseFullFill || !recordType || recordType === "none" || !appState.runActive) {
     lastFullFillMessage = "N/A";
@@ -3611,11 +3457,9 @@ function getPenFillInstructionModel(options = {}) {
     lastFullFillMessage,
     remainingFillPlan,
     remainingFillsMessage,
-    finalTargetPrediction,
-    finalTargetMessage,
-    usefulCatchAdvantageContext,
+    finalTargetMessage: planner?.planning && Number.isFinite(planner.projectedFinalFillEffectiveElapsedSeconds) && planner.timingKnown && planner.profileAvailable ? planner.afterCount + " predicted catches · " + planner.usefulUsed + " within measured advantage" : "N/A",
     canConfirmNow,
-    reason,
+    reason: baseReason,
     planner,
     validation
   };
@@ -3635,8 +3479,7 @@ function updatePenFillPlannerStrategyDetails(options = {}) {
     rule,
     physicalSheepTakenFromPen,
     penState,
-    planner: options.planner,
-    includeUsefulCatchAdvantageContext: false
+    planner: options.planner
   });
 
   setText(elements.penFillPlannerReason, instructionModel.reason || "N/A");
@@ -3998,7 +3841,7 @@ function getRefillPlanningInputs(options={}){
   const runDurationSeconds=options.runDurationSeconds??getCurrentRunDurationSeconds();
   if(!penState||!Number.isFinite(avgCycleSeconds)||avgCycleSeconds<=0)return null;
   const sample=getLiveSheepTimingSample();
-  const timingKnown=appState.simulationMode||Number.isFinite(sample.total);
+  const timingKnown=!appState.awaitingCatchBaseline&&!appState.recoveryPending&&!appState.uncertainRecoveryActive&&(appState.simulationMode||Number.isFinite(sample.total));
   const activeShear=options.activeShear??Boolean(appState.currentCycle.motorOn&&appState.currentCycle.shearStart);
   return {rule,recordType,penState,avgCycleSeconds,effectiveElapsedSeconds,runDurationSeconds,activeShear,timingKnown,
     shearElapsed:options.shearElapsed??(activeShear?sample.shearTime??0:0),
@@ -4010,29 +3853,24 @@ function getRefillPlanningInputs(options={}){
 // by reductions. Visit smaller total adjustments first; an explicit work
 // budget protects live timing on unusually short cycles / small pens.
 const MAX_REFILL_PLAN_EVALUATIONS=4096;
-function chooseRefillSequence(input,manualTarget=0,optimise=true){
+function chooseRefillSequence(input,optimise=true){
   const base=simulateRefillSequence(input);
   let best=base,bestReductions=[];
   const useful=input.profile.useful;
   const margin=r=>r.finalCatch?input.runDurationSeconds-r.finalCatch.time:Infinity;
-  const targetError=r=>r.points.length?Math.abs(r.points.at(-1).secondsBeforeRunEnd-manualTarget):Infinity;
   const reductionCost=r=>[r.reduce((a,b)=>a+b,0),Math.max(0,...r),r.filter(Boolean).length];
   const less=(a,b)=>{for(let i=0;i<a.length;i++){if(a[i]!==b[i])return a[i]<b[i];}return false;};
   const better=(candidate,reductions)=>{
     if(!candidate.points.length||candidate.points.at(-1).reduction||!candidate.afterCount||candidate.safeCount<best.safeCount)return false;
     if(candidate.safeCount!==best.safeCount)return candidate.safeCount>best.safeCount;
-    if(manualTarget){
-      const error=targetError(candidate),previous=targetError(best);
-      if(Math.abs(error-previous)>0.001)return error<previous;
-    }
     if(candidate.usefulUsed!==best.usefulUsed)return candidate.usefulUsed>best.usefulUsed;
     if(candidate.finalCatchInUsefulWindow!==best.finalCatchInUsefulWindow)return candidate.finalCatchInUsefulWindow;
     // Do not spend sheep merely to delay a catch outside the useful window.
-    if((manualTarget||candidate.finalCatchInUsefulWindow)&&Math.abs(margin(candidate)-margin(best))>=0.001)
+    if(candidate.finalCatchInUsefulWindow&&Math.abs(margin(candidate)-margin(best))>=0.001)
       return margin(candidate)<margin(best);
     return less(reductionCost(reductions),reductionCost(bestReductions));
   };
-  if(!optimise||!base.points.length||(!manualTarget&&(!input.profile.available||!useful)))return {result:base,base,reductions:[],evaluations:1,searchLimited:false};
+  if(!optimise||!base.points.length||(!input.profile.available||!useful))return {result:base,base,reductions:[],evaluations:1,searchLimited:false};
   const cap=Math.min(2,input.rule.defaultRefillAmount-getMinimumRecommendedFillAmount(input.rule));
   let evaluations=1, searchLimited=false;
   // Every vector is reached once by adding reductions at nondecreasing
@@ -4104,94 +3942,6 @@ function formatRemainingFillsMessage(remainingFillPlan, options = {}) {
   return amounts.length > 5 ? `${visibleAmounts}, …` : visibleAmounts;
 }
 
-function getFinalTargetPrediction(avgCycleSeconds = appState.currentStats.avgCycle, recordType = appState.recordType) {
-  const cycleSecondsUsed = Number(avgCycleSeconds);
-  if (!Number.isFinite(cycleSecondsUsed) || cycleSecondsUsed <= 0) {
-    return {
-      predictedSheep: null,
-      cycleSecondsUsed: null,
-      message: "Waiting for pace data"
-    };
-  }
-
-  if(getFinalFillTargetBeforeEndSeconds(recordType)===0)return {predictedSheep:null,cycleSecondsUsed,message:"Automatic final catch"};
-  const predictedSheep = Math.max(Math.floor(getFinalFillTargetBeforeEndSeconds(recordType) / cycleSecondsUsed), 0);
-  return {
-    predictedSheep,
-    cycleSecondsUsed,
-    message: `About ${predictedSheep} sheep`
-  };
-}
-
-function buildUsefulCatchAdvantageStrategyContext(options = {}) {
-  const catchAdvantageWindowAnalysis = options.catchAdvantageWindowAnalysis || null;
-  const finalTargetPrediction = options.finalTargetPrediction || null;
-  const planner = options.planner || null;
-  const recordType = Object.prototype.hasOwnProperty.call(options, "recordType") ? options.recordType : appState.recordType;
-  const unavailableResult = (extras = {}) => ({
-    available: false,
-    alignment: "unavailable",
-    usefulAdvantageSheep: null,
-    projectedSheepAfterTarget: null,
-    message: "",
-    ...extras
-  });
-
-  const actionableStatuses = new Set([
-    "onTarget",
-    "recommendReduction",
-    "tooEarly",
-    "tooLate",
-    "noGoodPlan"
-  ]);
-  if (!recordType || recordType === "none" || !actionableStatuses.has(planner?.status)) {
-    return unavailableResult();
-  }
-
-  const usefulAdvantageSheep = Number(catchAdvantageWindowAnalysis?.usefulAdvantageSheep);
-  if (
-    !catchAdvantageWindowAnalysis?.available
-    || !Number.isFinite(usefulAdvantageSheep)
-    || usefulAdvantageSheep <= 0
-  ) {
-    return unavailableResult({ usefulAdvantageSheep: Number.isFinite(usefulAdvantageSheep) ? usefulAdvantageSheep : null });
-  }
-
-  const projectedSheepAfterTarget = Number(finalTargetPrediction?.predictedSheep);
-  if (!Number.isFinite(projectedSheepAfterTarget) || projectedSheepAfterTarget <= 0) {
-    return unavailableResult({ usefulAdvantageSheep });
-  }
-
-  const difference = projectedSheepAfterTarget - usefulAdvantageSheep;
-  if (Math.abs(difference) <= 1) {
-    return {
-      available: true,
-      alignment: "aligned",
-      usefulAdvantageSheep,
-      projectedSheepAfterTarget,
-      message: "The target matches where the catch-time gain usually helps."
-    };
-  }
-
-  if (difference > 1) {
-    return {
-      available: true,
-      alignment: "moreThanAdvantage",
-      usefulAdvantageSheep,
-      projectedSheepAfterTarget,
-      message: "The target may be too early for the catch-time gain."
-    };
-  }
-
-  return {
-    available: true,
-    alignment: "lessThanAdvantage",
-    usefulAdvantageSheep,
-    projectedSheepAfterTarget,
-    message: "The target may be too late for the catch-time gain."
-  };
-}
-
 function buildFinalFillPlannerResult(overrides = {}) {
   return {
     status: "waiting",
@@ -4224,25 +3974,21 @@ function planFinalFillStrategy(options = {}) {
     recommendedFillAmount:rule.defaultRefillAmount,reductionAmount:0,message:"Keep full refills",
     reason:"Waiting for pace data; keep full refills.",crewAdvice:"Normal refills",forecastStatus:"Waiting for pace data"});
   const remaining=input.runDurationSeconds-input.effectiveElapsedSeconds;
-  const manual=getFinalFillTargetBeforeEndSeconds(recordType);
   const planning=remaining>0&&remaining<=FINAL_FILL_ANALYSIS_START_SECONDS;
   const cacheable=!options.profile&&!options.events&&!options.sheep&&!options.penState;
-  const key=cacheable?JSON.stringify([appState.currentRunIndex,recordType,manual,Math.floor(input.effectiveElapsedSeconds),planning,input.runDurationSeconds,input.penState.currentPenCount,input.penState.physicalSheepTakenFromPen,input.activeShear,input.timingKnown,Math.floor(input.shearElapsed),Math.floor(input.catchElapsed),input.avgCycleSeconds,input.profile.useful,input.profile.gain,buildPenFillCountdownEventSignature(getCurrentRunPenFillEvents()),appState.sheep.map(e=>[e.number,e.catchDuration,e.shearDuration,e.note,e.manualMarker,e.manualMarkers]),Boolean(options.skipCandidatePlanning),appState.awaitingCatchBaseline,appState.recoveryPending,appState.uncertainRecoveryActive]):null;
+  const key=cacheable?JSON.stringify([appState.currentRunIndex,recordType,Math.floor(input.effectiveElapsedSeconds),planning,input.runDurationSeconds,input.penState.currentPenCount,input.penState.physicalSheepTakenFromPen,input.activeShear,input.timingKnown,Math.floor(input.shearElapsed),Math.floor(input.catchElapsed),input.avgCycleSeconds,input.profile.useful,input.profile.gain,buildPenFillCountdownEventSignature(getCurrentRunPenFillEvents()),appState.sheep.map(e=>[e.number,e.catchDuration,e.shearDuration,e.note,e.manualMarker,e.manualMarkers]),Boolean(options.skipCandidatePlanning),appState.awaitingCatchBaseline,appState.recoveryPending,appState.uncertainRecoveryActive]):null;
   if(key!==null&&refillPlanMemo?.key===key)return refillPlanMemo.value;
-  const {result,base,reductions,searchLimited}=chooseRefillSequence(input,manual,planning&&input.timingKnown&&!options.skipCandidatePlanning&&!appState.awaitingCatchBaseline&&!appState.recoveryPending&&!appState.uncertainRecoveryActive);
+  const {result,base,reductions,searchLimited}=chooseRefillSequence(input,planning&&input.timingKnown&&!options.skipCandidatePlanning&&!appState.awaitingCatchBaseline&&!appState.recoveryPending&&!appState.uncertainRecoveryActive);
   const final=result.points.at(-1), next=result.points[0], normal=base.points.at(-1);
   const changed=reductions.some(Boolean);
-  const manualError=manual&&final?final.secondsBeforeRunEnd-manual:0;
   const status=remaining<=0?"noFutureFill":!planning?"notPlanningYet":!next?"noFutureFill":changed?"recommendReduction":
-    (manual&&Math.abs(manualError)>=1)||(!manual&&!result.finalCatchInUsefulWindow)?"noGoodPlan":"onTarget";
+    !result.finalCatchInUsefulWindow?"noGoodPlan":"onTarget";
   const forecastStatus=remaining<=0?"Run ended":!planning?"To be determined in final 30 min":!next?"No further safe refill forecast":
-    !input.timingKnown?"Timing unavailable":manual?
-      (Math.abs(manualError)<1?"Manual target matched":formatPenFillCountdownDisplay(Math.abs(manualError))+(manualError>0?" earlier":" later")+" than manual target")+(input.profile.available?"":" · average pace only"):
-      !input.profile.available?"Learning catch advantage":!input.profile.useful?"No measured catch advantage":
+    !input.timingKnown?"Timing unavailable":!input.profile.available?"Learning catch advantage":!input.profile.useful?"No measured catch advantage":
       result.finalCatchInUsefulWindow?"Final catch within measured advantage":"Final catch outside measured advantage";
   const crewAdvice=!next?(remaining<=0?"Run ended":planning?"No more refills forecast":"Normal refills"):
     next.reduction?"Reduced refill":changed?"Normal now · adjust later":"Normal refills";
-  const reason=(!planning&&remaining>0?"Final refill advice starts with 30 minutes left.":!next?"No more safe post-refill catches forecast.":!input.timingKnown?"Timing unavailable; keep full refills.":changed?"Small reductions improve the predicted safe tally, useful catch window or selected timing.":!manual&&!input.profile.available?"Keep full refills while learning catch advantage.":!manual&&!input.profile.useful?"No measured catch advantage yet. Keep full refills.":manual&&Math.abs(manualError)>=1?"Keep full refills; no better manual-target plan found at the best predicted safe tally with a full final refill.":"Keep full refills; no improvement found.")+(searchLimited?" Search limit reached; best tested plan shown.":"");
+  const reason=(!planning&&remaining>0?"Final refill advice starts with 30 minutes left.":!next?"No more safe post-refill catches forecast.":!input.timingKnown?"Timing unavailable; keep full refills.":changed?"Small reductions improve the predicted safe tally, useful catch window or final catch timing.":!input.profile.available?"Keep full refills while learning catch advantage.":!input.profile.useful?"No measured catch advantage yet. Keep full refills.":"Keep full refills; no improvement found.")+(searchLimited?" Search limit reached; best tested plan shown.":"");
   const plan=result.points.map(p=>({fillNumber:p.refillNumber,fillAmount:p.fillAmount,fullFillAmount:p.fullFillAmount,reduction:p.reduction}));
   const remainingFillPlan=buildRemainingFillPlanFromCandidate({simulatedRefillPoints:result.points});
   const value=buildFinalFillPlannerResult({status,fullFillAmount:rule.defaultRefillAmount,
@@ -4252,7 +3998,7 @@ function planFinalFillStrategy(options = {}) {
     projectedFinalFillSecondsBeforeEnd:planning?final?.secondsBeforeRunEnd??null:null,projectedFinalFillSheepNumber:planning?final?.sheepNumber??null:null,
     projectedFinalFillEffectiveElapsedSeconds:planning?final?.effectiveElapsedSeconds??null:null,currentFullFillFinalSecondsBeforeEnd:planning?normal?.secondsBeforeRunEnd??null:null,currentFullFillFinalSheepNumber:planning?normal?.sheepNumber??null:null,
     forecastPoints:result.points,finalCatch:result.finalCatch,finalCatchMargin:result.finalCatch?input.runDurationSeconds-result.finalCatch.time:null,
-    usefulAdvantageSheep:input.profile.useful,profileAvailable:input.profile.available,timingKnown:input.timingKnown,afterCount:result.afterCount,usefulUsed:result.usefulUsed,planning,manualTarget:manual,forecastStatus,crewAdvice,searchLimited});
+    usefulAdvantageSheep:input.profile.useful,profileAvailable:input.profile.available,timingKnown:input.timingKnown,afterCount:result.afterCount,usefulUsed:result.usefulUsed,planning,forecastStatus,crewAdvice,searchLimited});
   if(key!==null)refillPlanMemo={key,value};
   return value;
 }
@@ -4279,7 +4025,6 @@ const appState = {
   targetPacePredictionSnapshot: null,
   farm: "",
   recordType: "none",
-  finalFillTargetByRecordType: getDefaultFinalFillTargetByRecordType(),
   lastMotorState: null,
   currentStats: {
     avgShear: 0,
@@ -4557,8 +4302,6 @@ const elements = {
   penFullnessCatchAfterAvg: document.getElementById("penFullnessCatchAfterAvg"),
   penFullnessCatchDifference: document.getElementById("penFullnessCatchDifference"),
   penFullnessCatchAdvantageWindow: document.getElementById("penFullnessCatchAdvantageWindow"),
-  penFillFinalRefillTargetSelect: document.getElementById("penFillFinalRefillTargetSelect"),
-  penFillFinalRefillTargetWindow: document.getElementById("penFillFinalRefillTargetWindow"),
   penFillStrategyRecommendation: document.getElementById("penFillStrategyRecommendation"),
   penFillPlannerReason: document.getElementById("penFillPlannerReason"),
   penFillPlannerLastFullFill: document.getElementById("penFillPlannerLastFullFill"),
@@ -11140,8 +10883,17 @@ function dayOutlook() {
     recent:change?.sustained ? forecast(change.latest) : null};
 }
 
-function outlookText() {
-  const {buffer,required,projected,recent,remaining}=dayOutlook();
+function runTargetPosition(target, elapsed, duration) {
+  const ahead=appState.sheep.length>0&&target.requiredCycle>0&&appState.currentStats.avgCycle>0
+    ? target.paceSheepDoneThisRun-Math.min(elapsed,duration)/target.requiredCycle : null;
+  const seconds=ahead===null?null:ahead*target.requiredCycle;
+  if(seconds===null)return {ahead,seconds,text:"N/A",tone:""};
+  const whole=Math.round(Math.abs(seconds));
+  return {ahead,seconds,text:whole?formatPenFillCountdownDisplay(whole)+" "+(seconds>0?"ahead":"behind"):"On target",tone:seconds>=0||!whole?"good":"bad"};
+}
+
+function outlookText(outlook = dayOutlook()) {
+  const {buffer,required,projected,recent,remaining}=outlook;
   const parts=[];
   if (buffer!==null) parts.push("Day pace: " + (Math.abs(buffer)<0.5?"on target":formatTargetPaceCountdownDisplay(Math.abs(buffer)) + (buffer>0?" ahead of target":" behind target")));
   if (remaining && required!==null) parts.push(required.toFixed(2)+" s/sheep needed");
@@ -11708,12 +11460,22 @@ function formatRunPaceGraphPaceCount(count, total) {
   return `${count} (${percentage.toFixed(1)}%)`;
 }
 
+function paceTone(total, required, tolerance = 0) {
+  if (!Number.isFinite(total) || !Number.isFinite(required) || required <= 0) return "";
+  if (tolerance && Math.abs(total-required)<=tolerance) return "";
+  return total <= required ? "good" : "bad";
+}
+
+function pacePointCounts(points, requiredCycle) {
+  if (!(requiredCycle > 0)) return {on:null,over:null};
+  const on=points.filter(point=>paceTone(point.fullCycle,requiredCycle)==="good").length;
+  return {on,over:points.length-on};
+}
+
 function formatRunPaceGraphSummary(points, requiredCycle) {
   const visiblePoints = Array.isArray(points) ? points : [];
   const total = visiblePoints.length;
-  const hasTarget = Number.isFinite(requiredCycle) && requiredCycle > 0;
-  const onPaceCount = hasTarget && total ? visiblePoints.filter((point) => Number(point?.fullCycle) <= requiredCycle).length : null;
-  const slowerCount = hasTarget && total ? total - onPaceCount : null;
+  const {on:onPaceCount,over:slowerCount}=pacePointCounts(visiblePoints,requiredCycle);
   const average = (metricKey) => {
     const values = visiblePoints
       .map((point) => Number(point?.entry?.[metricKey]))
@@ -13061,57 +12823,9 @@ function sanitizeMarkerSettings(rawSettings) {
 }
 
 
-function syncFinalFillTargetControls() {
-  const selectedTargetSeconds = getFinalFillTargetBeforeEndSeconds(appState.recordType);
-  if (elements.penFillFinalRefillTargetSelect) {
-    if (elements.penFillFinalRefillTargetSelect.options.length === 0) {
-      FINAL_FILL_TARGET_OPTIONS_SECONDS.forEach((seconds) => {
-        const option = document.createElement("option");
-        option.value = String(seconds);
-        option.textContent = formatFinalFillTargetOption(seconds);
-        elements.penFillFinalRefillTargetSelect.appendChild(option);
-      });
-    }
-    elements.penFillFinalRefillTargetSelect.value = String(selectedTargetSeconds);
-    elements.penFillFinalRefillTargetSelect.disabled = !getPenRule(appState.recordType);
-  }
-
-  const timingWindow = getFinalFillTimingWindow(appState.recordType);
-  setText(
-    elements.penFillFinalRefillTargetWindow,
-    selectedTargetSeconds===0?"Automatic · 10s final catch margin":`${formatPenFillCountdownDisplay(timingWindow.minBeforeEndSeconds)} to ${formatPenFillCountdownDisplay(timingWindow.maxBeforeEndSeconds)} before end (±${timingWindow.toleranceSeconds}s)`
-  );
-}
-
-function saveFinalFillTargetSettings() {
-  localStorage.setItem(PEN_FILL_FINAL_TARGET_STORAGE_KEY, JSON.stringify(appState.finalFillTargetByRecordType));
-}
-
-function loadFinalFillTargetSettings() {
-  let parsed = getDefaultFinalFillTargetByRecordType();
-  try {
-    const raw = localStorage.getItem(PEN_FILL_FINAL_TARGET_STORAGE_KEY);
-    if (raw) parsed = sanitizeFinalFillTargetByRecordType(JSON.parse(raw));
-  } catch (error) {
-    parsed = getDefaultFinalFillTargetByRecordType();
-  }
-  appState.finalFillTargetByRecordType = parsed;
-  syncFinalFillTargetControls();
-}
-
-function setFinalFillTargetForCurrentRecordType(value) {
-  const recordType = appState.recordType;
-  if (!getPenRule(recordType)) {
-    syncFinalFillTargetControls();
-    return;
-  }
-  appState.finalFillTargetByRecordType = sanitizeFinalFillTargetByRecordType({
-    ...appState.finalFillTargetByRecordType,
-    [recordType]: sanitizeFinalFillTargetBeforeEndSeconds(value)
-  });
-  syncFinalFillTargetControls();
-  saveFinalFillTargetSettings();
-  updatePenFillForecastDisplay();
+// Old fixed refill time preferences no longer apply. Leave session/refill history untouched.
+function migrateLegacyFinalRefillSettings() {
+  try { localStorage.removeItem(PEN_FILL_FINAL_TARGET_STORAGE_KEY); } catch {}
 }
 
 function syncMarkerSettingsInputs() {
@@ -14050,8 +13764,10 @@ function getNextPlannedDrinkCountdownState() {
   };
 }
 
+let dashboardDrinkCountdown = null;
 function updateNextDrinkCountdownDisplay() {
   const countdownState = getNextPlannedDrinkCountdownState();
+  dashboardDrinkCountdown = countdownState;
   const countdownText = countdownState.mode === "not-started"
     ? "Start run"
     : countdownState.mode === "countdown"
@@ -14314,6 +14030,7 @@ function formatPenRefillNowAlertText(penState, rule, physicalSheepTakenFromPen) 
     : "Refill now";
 }
 
+let dashboardPenAlert = "";
 function updatePenRefillAlertDisplay() {
   const penRefillAlertRow = elements.penRefillAlert ? elements.penRefillAlert.closest(".pen-refill-alert-row") : null;
   const alertClassNames = [
@@ -14323,6 +14040,7 @@ function updatePenRefillAlertDisplay() {
   ];
 
   const setPenRefillAlertDisplay = (alertType, alertText) => {
+    dashboardPenAlert = alertType === "none" ? "" : alertType;
     if (penRefillAlertRow) {
       penRefillAlertRow.classList.remove(...alertClassNames);
       if (alertType !== "none") {
@@ -14581,74 +14299,6 @@ function buildLastCatchOpportunityModel(options = {}) {
   };
 }
 
-function analyzeFinalFillWindow(forecastPoints, options = {}) {
-  const timingWindow = getFinalFillTimingWindow(options.recordType);
-  const minBeforeEndSeconds = Number.isFinite(options.minBeforeEndSeconds)
-    ? options.minBeforeEndSeconds
-    : timingWindow.minBeforeEndSeconds;
-  const maxBeforeEndSeconds = Number.isFinite(options.maxBeforeEndSeconds)
-    ? options.maxBeforeEndSeconds
-    : timingWindow.maxBeforeEndSeconds;
-  const analysisStartSeconds = Number.isFinite(options.analysisStartSeconds)
-    ? options.analysisStartSeconds
-    : FINAL_FILL_ANALYSIS_START_SECONDS;
-  const remainingRunSeconds = Number(options.remainingRunSeconds);
-
-  if (Number.isFinite(remainingRunSeconds) && remainingRunSeconds > analysisStartSeconds) {
-    return {
-      status: "waiting",
-      message: `Final refill advice starts with ${formatCountdown(analysisStartSeconds)} left in the run.`,
-      secondsBeforeRunEnd: null,
-      finalFill: null
-    };
-  }
-
-  if (!Array.isArray(forecastPoints) || forecastPoints.length === 0) {
-    return {
-      status: "none",
-      message: "No more refills expected before the run ends.",
-      secondsBeforeRunEnd: null,
-      finalFill: null
-    };
-  }
-
-  const finalFill = forecastPoints[forecastPoints.length - 1];
-  const secondsBeforeRunEnd = Number(finalFill?.secondsBeforeRunEnd);
-  if (!Number.isFinite(secondsBeforeRunEnd)) {
-    return {
-      status: "waiting",
-      message: "N/A",
-      secondsBeforeRunEnd: null,
-      finalFill: null
-    };
-  }
-
-  if (secondsBeforeRunEnd > maxBeforeEndSeconds) {
-    return {
-      status: "tooEarly",
-      message: "Final refill too early",
-      secondsBeforeRunEnd,
-      finalFill
-    };
-  }
-
-  if (secondsBeforeRunEnd < minBeforeEndSeconds) {
-    return {
-      status: "tooLate",
-      message: "Final refill too late",
-      secondsBeforeRunEnd,
-      finalFill
-    };
-  }
-
-  return {
-    status: "onTarget",
-    message: "Final refill on target",
-    secondsBeforeRunEnd,
-    finalFill
-  };
-}
-
 function formatPenStateCurrentCount(penState) {
   const rawCurrentPenCount = Number(penState?.currentPenCount);
   if (!Number.isFinite(rawCurrentPenCount)) return "N/A";
@@ -14679,12 +14329,14 @@ function formatPenStateLastConfirmedFill(penState) {
       : "N/A";
   }
   const fillAmount = Number(lastFillEvent.actualFillAmount);
-  const adjustedText = lastFillEvent.manuallyAdjusted ? " · adjusted" : "";
+  const adjustedText = lastFillEvent.source === PEN_FILL_EVENT_SOURCE.ASSUMED_FULL ? " · assumed" : lastFillEvent.manuallyAdjusted ? " · adjusted" : "";
   if (!Number.isFinite(fillAmount)) return "N/A";
   return `Sheep ${sheepNumber}: added ${fillAmount}${adjustedText}`;
 }
 
 function formatPenStateModel(penState) {
+  if (penState?.source === "confirmed") return "Using confirmed refills";
+  if (penState?.source === "manualCorrection") return "Using corrected pen count";
   const refillAmount = Number(penState?.rule?.defaultRefillAmount);
   return Number.isInteger(refillAmount) && refillAmount > 0
     ? `Assumed maximum refill (${refillAmount})`
@@ -14950,7 +14602,6 @@ function updatePenStateDisplay() {
   setText(elements.penStateLastConfirmedFill, formatPenStateLastConfirmedFill(displayPenState));
   updatePenFillAdjustButton(displayPenState.lastFillEvent);
   updatePenFillIntervalDisplay();
-  syncFinalFillTargetControls();
   setModel(
     formatPenStateModel(displayPenState),
     displayPenState.source === "confirmed"
@@ -15004,7 +14655,6 @@ function updatePenFillForecastDisplay() {
   ];
 
   updatePenFillIntervalDisplay();
-  syncFinalFillTargetControls();
 
   const setForecastStatus = (analysis) => {
     if (elements.penFillForecastStatus) {
@@ -15110,15 +14760,13 @@ function updatePenFillForecastDisplay() {
   const currentClock=getCurrentDayClockSeconds();
   const clockAt=t=>Number.isFinite(currentClock)&&Number.isFinite(t)?formatPenFillClockAmPm(currentClock+t-elapsedSeconds):"N/A";
   const nextText=next?(next.isCurrentFill?"Sheep "+next.sheepNumber+": Refill now":"Sheep "+next.sheepNumber+": in "+formatPenFillCountdownDisplay(next.effectiveElapsedSeconds-elapsedSeconds)+" · "+clockAt(next.effectiveElapsedSeconds)):"No more refills expected";
-  const finalText=!planner.planning&&remainingRunSeconds>0?"To be determined":!planner.timingKnown&&remainingRunSeconds>0?"Waiting for timing":!planner.profileAvailable&&!planner.manualTarget&&remainingRunSeconds>0?"Waiting for catch data":final?clockAt(final.effectiveElapsedSeconds)+" · Sheep "+final.sheepNumber:"N/A";
+  const finalText=!planner.planning&&remainingRunSeconds>0?"To be determined":!planner.timingKnown&&remainingRunSeconds>0?"Waiting for timing":!planner.profileAvailable&&remainingRunSeconds>0?"Waiting for catch data":final?clockAt(final.effectiveElapsedSeconds)+" · Sheep "+final.sheepNumber:"N/A";
   const catchText=planner.profileAvailable&&planner.timingKnown&&!appState.awaitingCatchBaseline&&!appState.recoveryPending&&!appState.uncertainRecoveryActive&&planner.finalCatch?clockAt(planner.finalCatch.time)+" · "+formatPenFillCountdownDisplay(planner.finalCatchMargin)+" before bell":"N/A";
   const amount=next?next.fillAmount+" sheep"+(next.reduction?" · "+next.reduction+" less than normal":""):"N/A";
   const analysis={status:"waiting",message:planner.forecastStatus||"Waiting for pace data"};
   setForecastDisplay(nextText,finalText,"Estimated from current pen and pace",analysis,planner,{lastCatchOpportunity:{message:catchText},elapsed:elapsedSeconds,duration:runDurationSeconds,clock:currentClock});
   setText(document.getElementById("penFillNextAmount"),amount);
   setText(document.getElementById("penFillCrewAdvice"),planner.crewAdvice||"N/A");
-  setText(document.getElementById("penFillPlannerProjectedAfterTarget"),planner.planning&&final?String(planner.afterCount)+" predicted catches · "+(planner.profileAvailable?planner.usefulUsed+" within measured advantage":"advantage not measured"):"N/A");
-  setText(document.getElementById("penFillPlannerReason"),planner.reason);
 }
 
 function getLiveDisplayNowMs() {
@@ -15141,12 +14789,14 @@ function getCurrentSheepRuntimeSeconds(displayNowMs = getLiveDisplayNowMs()) {
 }
 
 // Shared display sample: the dashboard and TV use the same cycle clock.
-function getLiveSheepTimingSample(displayNowMs = getLiveDisplayNowMs()) {
-  const known = appState.runActive && !appState.breakActive && !appState.dayComplete &&
+function isLiveSheepTimingKnown() {
+  return appState.runActive && !appState.breakActive && !appState.dayComplete &&
     !appState.awaitingCatchBaseline && !appState.recoveryPending && !appState.uncertainRecoveryActive &&
     (appState.simulationMode || (appState.lastMotorState !== null && lastSample !== null &&
       performance.now()-lastSample <= Math.max(1500,3*appState.connection.pollInterval)));
-  const total = known ? getCurrentSheepRuntimeSeconds(displayNowMs) : null;
+}
+function getLiveSheepTimingSample(displayNowMs = getLiveDisplayNowMs()) {
+  const total = isLiveSheepTimingKnown() ? getCurrentSheepRuntimeSeconds(displayNowMs) : null;
   if (!Number.isFinite(total)) return {total:null,catchTime:null,shearTime:null};
   const shearing = appState.currentCycle.motorOn && appState.currentCycle.shearStart;
   return {total,catchTime:shearing?0:total,
@@ -15221,6 +14871,19 @@ function updateTotalSheepTimeDisplay(requiredCycle, displayNowMs = getLiveDispla
   }
 }
 
+// Published operator samples. TV requests do not advance timers or re-run forecasts.
+let dashboardTimingView = null;
+let dashboardDayOutlook = null;
+let dashboardStatsTarget = null;
+let dashboardRunPosition = null;
+function publishRunTargetPosition(target,elapsed) {
+  const position=runTargetPosition(target,elapsed,getCurrentRunDurationSeconds());
+  const field=document.getElementById("runTargetPosition");
+  setText(field,position.text);
+  field?.classList.remove("on-pace-good","on-pace-bad");
+  if(position.tone)field?.classList.add("on-pace-"+position.tone);
+  dashboardRunPosition={run:appState.currentRunIndex,position};
+}
 function updateLivePanel() {
   const liveDisplayNowMs = getLiveDisplayNowMs();
   maybeHandleRunEndExpired(liveDisplayNowMs);
@@ -15257,7 +14920,13 @@ function updateLivePanel() {
   setText(elements.totalSheep, String(appState.daySheep.length));
   const currentSheepNumber = !appState.runActive ? 0 : (appState.currentCycle.motorOn && appState.currentCycle.shearStart ? appState.sheep.length + 1 : appState.sheep.length);
   setText(elements.currentSheepNumber, String(currentSheepNumber));
-  updateCurrentSheepTimeLeft(calculateTargetMetrics().requiredCycle, liveDisplayNowMs);
+  const target = calculateTargetMetrics();
+  updateCurrentSheepTimeLeft(target.requiredCycle, liveDisplayNowMs);
+  const elapsed=appState.breakActive||appState.dayComplete?getCurrentRunDurationSeconds():Math.max(0,getEffectiveElapsedSeconds());
+  publishRunTargetPosition(target,elapsed);
+  dashboardTimingView = {run:appState.currentRunIndex, sample:sheepTiming, elapsed,
+    clock:elements.dayClock?.textContent, countdown:elements.runCountdown?.textContent,
+    breakInfo:getBreakDisplayDetails(), target, updatedAt:performance.now()};
 }
 
 function updateMarkerAverageDisplays() {
@@ -15276,9 +14945,12 @@ function updateStatsPanel() {
 
   setText(elements.totalSheep, String(appState.daySheep.length));
   const progress = dayProgress();
-  setText(document.getElementById("dayOutlook"),outlookText());
+  dashboardStatsTarget = {run:appState.currentRunIndex,target,updatedAt:performance.now()};
+  publishRunTargetPosition(target,appState.breakActive||appState.dayComplete?getCurrentRunDurationSeconds():dashboardTimingView?.run===appState.currentRunIndex?dashboardTimingView.elapsed:Math.max(0,getEffectiveElapsedSeconds()));
+  dashboardDayOutlook = dayOutlook();
+  setText(document.getElementById("dayOutlook"),outlookText(dashboardDayOutlook));
   setText(elements.officialSheepCount, progress.reported ? String(progress.accepted) : "N/A");
-  setText(elements.rejectedSheepCount, String(getRejectedDaySheepCount()));
+  setText(elements.rejectedSheepCount, progress.reported || progress.rejected ? String(progress.rejected) : "N/A");
   setText(elements.qualityRatingSummary, formatQualityRatingSummary());
   const qualityDayMean=reviewQualitySummary({qualityRatings:appState.qualityRatings}).mean;
   setText(document.getElementById("qualityDayAverage"),qualityDayMean==null?"Not confirmed":qualityDayMean.toFixed(2));
@@ -15360,9 +15032,7 @@ function updateStatsPanel() {
   }
 
   if (elements.avgCycle) {
-    const onPaceClass = target.requiredCycle > 0
-      ? (appState.currentStats.avgCycle < target.requiredCycle - 0.05 ? "on-pace-good" : (appState.currentStats.avgCycle > target.requiredCycle + 0.05 ? "on-pace-bad" : "on-pace-neutral"))
-      : "on-pace-neutral";
+    const onPaceClass = "on-pace-"+(paceTone(appState.currentStats.avgCycle,target.requiredCycle,0.05)||"neutral");
     elements.avgCycle.classList.remove("on-pace-good", "on-pace-bad", "on-pace-neutral");
     elements.avgCycle.classList.add(onPaceClass);
   }
@@ -19667,17 +19337,10 @@ function bindEvents() {
       const nextRecordType = elements.recordType.value;
       appState.recordType = nextRecordType === "strongWoolLambs" || nextRecordType === "strongWoolEwes" ? nextRecordType : "none";
       clearPenRefillAlertLatch();
-      syncFinalFillTargetControls();
       updateStatsPanel();
       autosaveState();
     });
   }
-  if (elements.penFillFinalRefillTargetSelect) {
-    elements.penFillFinalRefillTargetSelect.addEventListener("change", () => {
-      setFinalFillTargetForCurrentRecordType(elements.penFillFinalRefillTargetSelect.value);
-    });
-  }
-
   if (elements.dayStartTimeInput) {
     elements.dayStartTimeInput.addEventListener("input", () => {
       appState.dayStartTimeTouched = true;
@@ -20343,7 +20006,7 @@ function initialize() {
   loadSheepLogFillDirectionSettings();
   loadPlannedDelayMarkerVisibility();
   loadMarkerSettings();
-  loadFinalFillTargetSettings();
+  migrateLegacyFinalRefillSettings();
   loadKeyboardShortcuts();
   initializeSessionDate();
   loadControlsDockSettings();
@@ -20375,7 +20038,6 @@ function initialize() {
   if (elements.recordType) {
     elements.recordType.value = appState.recordType;
   }
-  syncFinalFillTargetControls();
 
   setSimulationMode(false);
   updateSimulationRunLengthControls();

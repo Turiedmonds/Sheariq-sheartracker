@@ -29,7 +29,7 @@ const screen=node("screen"), title=node("connectionTitle"), detail=node("connect
 function tick(ms){now+=ms;vm.runInContext("refreshFeed()",ctx);}
 function answer(i,source=opener,srcOrigin=origin){
  const request=messages[i].msg;
- handlers.message({source,origin:srcOrigin,data:{type:"sheariq-tv-response-v2",id:request.id,data:{id:request.id}}});
+ handlers.message({source,origin:srcOrigin,data:{type:"sheariq-tv-response-v3",id:request.id,data:{id:request.id}}});
 }
 assert.equal(messages[0].target,origin);
 assert.ok(screen.classList.contains("stale"));
@@ -49,13 +49,6 @@ opener.closed=true;tick(1);
 assert.match(title.textContent,/closed/i);assert.match(detail.textContent,/Open Live TV again/i);
 opener.closed=false;tick(200);answer(messages.length-1);
 assert.ok(!screen.classList.contains("stale"));
-// Counts cover exactly the points plotted, with equality on target.
-vm.runInContext('updatePaceCounts([{elapsed:1,total:40},{elapsed:2,total:44},{elapsed:3,total:45},{elapsed:null,total:32},{elapsed:4,total:0}],44)',ctx);
-assert.equal(node("paceFast").textContent,2);assert.equal(node("paceSlow").textContent,1);
-vm.runInContext("updatePaceCounts([],44)",ctx);
-assert.equal(node("paceFast").textContent,0);assert.equal(node("paceSlow").textContent,0);
-vm.runInContext("updatePaceCounts([],null)",ctx);
-assert.equal(node("paceFast").textContent,"—");assert.equal(node("paceSlow").textContent,"—");
 // Receiver visual cue state: only pen refill pulses; paused or recovered counts do not.
 node("penUntil").parentElement=node("refillBox");
 function cue(d){scope.sample=d;vm.runInContext("renderRefillCue(sample);renderActivityCues(sample)",ctx);}
@@ -67,6 +60,8 @@ cue({active:true,penUntil:8,penAlert:"now",refill:"—",alertType:"comb"});
 assert.equal(node("penUntil").textContent,"REFILL NOW");assert.ok(node("refillBox").classList.contains("refill-due"));assert.ok(!node("refillBox").classList.contains("refill-soon"));
 cue({active:false,penUntil:0,penDue:true,penAlert:"",refill:"—",alertType:"drink",drinkSoon:true});
 assert.equal(node("penUntil").textContent,"Due");assert.ok(!node("refillBox").classList.contains("refill-due"));assert.ok(!node("alertBox").classList.contains("activity-active"));
+cue({active:true,penUntil:0,penDue:true,penAlert:"",refill:"—"});
+assert.ok(!node("refillBox").classList.contains("refill-due"));
 cue({active:true,penUntil:8,penAlert:"",refill:"—"});
 assert.equal(node("penUntil").textContent,"8");assert.ok(!node("refillBox").classList.contains("refill-due"));
 console.log("TV requests, late replies, disconnection/recovery, opener closure, graph counts and activity/refill cues passed.");
@@ -78,14 +73,15 @@ assert.match(html,/Predicted final catch<\/label><strong id="finalCatch"[^]*?id=
 assert.doesNotMatch(html,/id="(?:penFinalCatch|lastRefill)"|10s margin|Final catch at average pace/);
 scope.document.querySelector=()=>node("breakPanel");
 node("log").replaceChildren=noop;
-vm.runInContext('graph=()=>{};actualRender({phase:"live",run:2,rows:[],dayTarget:732,projected:723,finalCatch:"9:44:28 AM",finalCatchMargin:"32s before bell",nextFillAmount:"7 sheep · 1 less than normal",refillAdvice:"Reduced refill"})',ctx);
+vm.runInContext('graph=()=>{};actualRender({phase:"live",run:2,rows:[],dayTarget:732,projected:723,dayPosition:{tone:"bad"},graphCounts:{on:55,over:69},graphRows:[],finalCatch:"9:44:28 AM",finalCatchMargin:"32s before bell",nextFillAmount:"7 sheep · 1 less than normal",refillAdvice:"Reduced refill"})',ctx);
 assert.equal(node("projected").textContent,"723");
+assert.equal(node("paceFast").textContent,55);assert.equal(node("paceSlow").textContent,69);
 assert.ok(node("projected").classList.contains("bad"));
 assert.equal(node("finalCatch").textContent,"9:44:28 AM");
 assert.equal(node("finalCatchMargin").textContent,"32s before bell");
 assert.equal(node("nextFillAmount").textContent,"7 sheep (−1)");
 assert.equal(node("refillAdvice").textContent,"Reduced refill");
-vm.runInContext('actualRender({phase:"live",run:2,rows:[],dayTarget:732,projected:745,nextFillAmount:"8 sheep",refillAdvice:"Normal refills",finalRefill:"To be determined"})',ctx);
+vm.runInContext('actualRender({phase:"live",run:2,rows:[],dayTarget:732,projected:745,dayPosition:{tone:"good"},nextFillAmount:"8 sheep",refillAdvice:"Normal refills",finalRefill:"To be determined"})',ctx);
 assert.ok(node("projected").classList.contains("good"));
 assert.equal(node("nextFillAmount").textContent,"8 sheep");
 assert.equal(node("refillAdvice").textContent,"Normal refills");

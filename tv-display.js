@@ -25,27 +25,9 @@ document.addEventListener("fullscreenchange",()=>{
  $("fullscreenIcon").setAttribute("href",active?"#tv-icon-exit":"#tv-icon-fullscreen");
 });
 function put(id,value,tone=""){const el=$(id);el.textContent=value==null||value===""?"—":value;el.classList.remove("good","bad","due","paused","live");if(tone)el.classList.add(tone);}
-function timeDifference(n){
- if(!Number.isFinite(n))return {text:"—",tone:""};
- const whole=Math.round(Math.abs(n));
- if(!whole)return {text:"On target",tone:"good"};
- const time=whole>=60?Math.floor(whole/60)+"m "+String(whole%60).padStart(2,"0")+"s":whole+"s";
- return {text:time+" "+(n>0?"ahead":"behind"),tone:n>0?"good":"bad"};
-}
 function trend(id,change,tone){
  if(!change){put(id,"", "");$(id).textContent="";return;}
  put(id,(change.delta<0?"↓ ":"↑ ")+Math.abs(change.delta).toFixed(3)+" s "+(change.delta<0?"faster":"slower")+" · last 5",change.tone);
-}
-function projectedDifference(n,target){
- if(!Number.isFinite(n)||!Number.isFinite(target))return {text:"—",tone:""};
- const diff=n-target;
- return {text:diff===0?"On target":Math.abs(diff)+" sheep "+(diff>0?"ahead":"behind"),tone:diff>=0?"good":"bad"};
-}
-function paceGraphRows(rows){return rows.filter(r=>Number.isFinite(r.elapsed)&&Number.isFinite(r.total)&&r.total>0);}
-function updatePaceCounts(rows,required){
- const valid=paceGraphRows(rows);
- const on=required>0?valid.filter(r=>r.total<=required).length:null;
- put("paceFast",on);put("paceSlow",on===null?null:valid.length-on);
 }
 function graph(d){
  const c=$("pace"),w=c.clientWidth||1050,h=c.clientHeight||235;
@@ -53,7 +35,7 @@ function graph(d){
  if(c.width!==Math.round(w*ratio)||c.height!==Math.round(h*ratio)){c.width=Math.round(w*ratio);c.height=Math.round(h*ratio);}
  const g=c.getContext("2d");g.setTransform(c.width/w,0,0,c.height/h,0,0);g.clearRect(0,0,w,h);
  const colors=getComputedStyle(document.documentElement);const color=k=>colors.getPropertyValue("--"+k).trim();
- const rows=paceGraphRows(d.rows);
+ const rows=d.graphRows||[];
  const values=rows.map(r=>r.total);if(d.required>0)values.push(d.required);
  if(!values.length){g.fillStyle=color("muted");g.font="21px Arial";g.textAlign="center";g.fillText("Waiting for completed sheep",w/2,h/2);return;}
  const lo=Math.max(0,Math.floor((Math.min(...values)-2)/5)*5),hi=Math.max(lo+10,Math.ceil((Math.max(...values)+2)/5)*5);
@@ -64,7 +46,7 @@ function graph(d){
  g.textAlign="center";for(let t=0;t<=span;t+=900){g.strokeStyle=color("grid");g.beginPath();g.moveTo(x(t),y0);g.lineTo(x(t),y1);g.stroke();g.fillStyle=color("muted");g.fillText(Math.round(t/60)+"m",x(t),h-8);}
  if(d.required>0){g.strokeStyle=color("reference");g.lineWidth=2;g.setLineDash([8,5]);g.beginPath();g.moveTo(x0,y(d.required));g.lineTo(x1,y(d.required));g.stroke();g.setLineDash([]);}
  g.lineWidth=1.6;g.strokeStyle=color("graph-line");g.beginPath();rows.forEach((r,i)=>i?g.lineTo(x(r.elapsed),y(r.total)):g.moveTo(x(r.elapsed),y(r.total)));g.stroke();
- for(const r of rows){g.fillStyle=d.required>0?(r.total<=d.required?color("good"):color("bad")):color("muted");g.beginPath();g.arc(x(r.elapsed),y(r.total),3.4,0,Math.PI*2);g.fill();}
+ for(const r of rows){g.fillStyle=color(r.tone||"muted");g.beginPath();g.arc(x(r.elapsed),y(r.total),3.4,0,Math.PI*2);g.fill();}
 }
 const EVENT_LABELS=Object.freeze({drink:"Drink",cutter:"Cutter change",comb:"Comb / handpiece change",penRefill:"Pen refill","last-quarter":"Last quarter"});
 function createEventIcon(type){
@@ -78,7 +60,7 @@ function renderRefillCue(d){
  put("penUntil",due?(d.active?"REFILL NOW":"Due"):num(d.penUntil));
  $("penUntilLabel").textContent=due?"Refill due":"Sheep until refill";
  const box=$("penUntil").parentElement;
- box.classList.toggle("refill-due",due&&d.active);
+ box.classList.toggle("refill-due",d.penAlert==="now"&&d.active);
  box.classList.toggle("refill-soon",soon&&d.active&&!due);
  box.classList.toggle("refill-compact",due);
  const reminder=d.active&&d.refill!=="—"&&!due?d.refill:"";
@@ -99,9 +81,9 @@ function render(d){
  document.querySelector(".break-panel").hidden=!isBreak;
  const status="Run "+d.run+(d.phase==="paused"||d.phase==="break"||d.phase==="finished"||d.phase==="waiting"?" · "+d.state:"");
  put("event",d.event);put("clock",d.clock);put("state",status);
- put("timed",d.timed,isBreak&&Number.isFinite(d.runTarget)?(d.timed>=d.runTarget?"good":"bad"):"");
+ put("timed",d.timed,isBreak?d.completedPosition?.tone:"");
  put("runTarget","Target: "+num(d.runTarget));put("dayTimed",d.dayTimed);put("dayTarget","Target: "+num(d.dayTarget));
- const day=projectedDifference(d.projected,d.dayTarget);
+ const day=d.dayPosition||{};
  put("projected",num(d.projected),day.tone);
  $("dayProjectionLine").hidden=d.phase==="finished";
  put("official",d.official);put("rejected","Rejects: "+(d.rejected??"—"));
@@ -113,10 +95,10 @@ function render(d){
  renderRefillCue(d);
  const alertText=d.alert==="—"?(d.active?"No timing alerts":"—"):d.alert;put("alert",alertText);
  renderActivityCues(d);
- for(const id of ["avgCatch","avgShear","avgTotal","required"])put(id,sec(d[id]),id==="avgTotal"&&d.avgTotal!=null&&d.required>0?(d.avgTotal<=d.required?"good":"bad"):"");
+ for(const id of ["avgCatch","avgShear","avgTotal","required"])put(id,sec(d[id]),id==="avgTotal"?d.avgTotalTone:"");
  trend("catchTrend",d.catchTrend);trend("shearTrend",d.shearTrend);
  put("hourly",num(d.hourly,2));
- const ahead=timeDifference(d.runAheadSeconds),projected=projectedDifference(d.runProjected,d.runTarget);
+ const ahead=d.timePosition||{},projected=d.runPosition||{};
  put("runAhead",ahead.text,ahead.tone);put("runProjected",num(d.runProjected)+(Number.isFinite(d.runTarget)?" / "+num(d.runTarget):""),projected.tone);
  put("projectedStatus",projected.text,projected.tone);
  put("paceDifference",d.paceDifference,d.paceTone);put("targetCatch",d.targetCatch);put("targetMargin",d.targetMargin,d.marginTone);put("finalCatch",d.finalCatch);put("finalCatchMargin",d.finalCatchMargin);
@@ -129,7 +111,7 @@ function render(d){
   put("breakStarts",finished?d.official:d.breakStarts);
   $("breakStatus").textContent=finished?"":d.breakWarning==="Waiting for manual start"?"Waiting for operator":"";
   put("breakCount",num(d.timed)+" / "+num(d.runTarget));
-  const result=projectedDifference(d.timed,d.runTarget);
+  const result=d.completedPosition||{};
   put("breakResult",result.text,result.tone);
  }
  const recent=d.rows.slice(-5).reverse(), logKey=JSON.stringify([recent,d.required]);
@@ -142,12 +124,12 @@ function render(d){
    for(const type of (r.events||[])){if(EVENT_LABELS[type])icons.append(createEventIcon(type));}
    group.append(icons);number.append(group);tr.append(number);
    for(const v of [num(r.catch,3),num(r.shear,3),num(r.total,3)]){const td=document.createElement("td");td.textContent=v;tr.append(td);}
-   if(d.required>0&&Number.isFinite(r.total))tr.lastElementChild.className=r.total<=d.required?"good":"bad";log.append(tr);
+   if(r.tone)tr.lastElementChild.className=r.tone;log.append(tr);
   }
   lastLogKey=logKey;
  }
- const graphKey=JSON.stringify([d.run,d.rows.map(r=>[r.elapsed,r.total]),d.required,d.duration]);
- if(graphKey!==lastGraphKey){updatePaceCounts(d.rows,d.required);graph(d);lastGraphKey=graphKey;}
+ const graphKey=JSON.stringify([d.run,d.graphRows,d.required,d.duration]);
+ if(graphKey!==lastGraphKey){put("paceFast",d.graphCounts?.on);put("paceSlow",d.graphCounts?.over);graph(d);lastGraphKey=graphKey;}
 
 }
 // The visible TV initiates each update. No extrapolated clocks: a delayed or
@@ -161,7 +143,7 @@ function requestUpdate(){
  if(!window.opener||window.opener.closed)return;
  const id=++requestId;
  pendingRequests.set(id,now);
- try{window.opener.postMessage({type:"sheariq-tv-request-v2",id},location.origin);}catch{pendingRequests.delete(id);}
+ try{window.opener.postMessage({type:"sheariq-tv-request-v3",id},location.origin);}catch{pendingRequests.delete(id);}
 }
 function updateConnectionStatus(){
  const age=performance.now()-(lastUpdate??startedAt),closed=!window.opener||window.opener.closed;
@@ -176,7 +158,7 @@ function updateConnectionStatus(){
  $("connectionDetail").textContent=closed?"Open Live TV again from your operator dashboard.":ageText+" Keep the dashboard open. If it persists, bring it forward and select Live TV again.";
 }
 addEventListener("message",e=>{
- if(!window.opener||e.source!==window.opener||e.origin!==location.origin||e.data?.type!=="sheariq-tv-response-v2")return;
+ if(!window.opener||e.source!==window.opener||e.origin!==location.origin||e.data?.type!=="sheariq-tv-response-v3")return;
  const id=e.data.id,sent=pendingRequests.get(id),now=performance.now();
  pendingRequests.delete(id);
  if(sent===undefined||id<=lastAcceptedId||now-sent>TV_REPLY_MAX_MS)return;

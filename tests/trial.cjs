@@ -46,6 +46,14 @@ function fresh(storage=new Map()) {
   return run;
 }
 async function test(){
+  const legacy=new Map([["sheariq.penFillFinalTargetByRecordType",'{"strongWoolEwes":120,"strongWoolLambs":180}'],["unrelated","keep"]]);
+  fresh(legacy)('migrateLegacyFinalRefillSettings();migrateLegacyFinalRefillSettings();assert.equal("finalFillTargetByRecordType" in appState,false)');
+  assert.equal(legacy.has("sheariq.penFillFinalTargetByRecordType"),false);
+  assert.equal(legacy.get("unrelated"),"keep");
+  const corrupt=new Map([["sheariq.penFillFinalTargetByRecordType","{bad"]]);
+  fresh(corrupt)('migrateLegacyFinalRefillSettings()');
+  assert.equal(corrupt.has("sheariq.penFillFinalTargetByRecordType"),false);
+
   await fresh()(`(()=>{
     const rule=getPenRule("strongWoolEwes");
     const profile={available:true,useful:3,gain:2,shear:35,catchAt:(stock)=>stock>=8?5:7};
@@ -60,9 +68,9 @@ async function test(){
     const due={...input,penState:{physicalSheepTakenFromPen:128,currentPenCount:2,sheepTakenSinceLastFill:8}};
     assert.equal(simulateRefillSequence(due,[1]).points[0].secondsFromNow,0);
     assert.equal(simulateRefillSequence(due,[1]).points[1].sheepNumber,135);
-    const noGain=chooseRefillSequence({...input,profile:{...profile,useful:0}},0);
+    const noGain=chooseRefillSequence({...input,profile:{...profile,useful:0}});
     assert.equal(noGain.reductions.length,0);
-    const missing=chooseRefillSequence({...input,profile:{...profile,available:false}},0);
+    const missing=chooseRefillSequence({...input,profile:{...profile,available:false}});
     assert.equal(missing.reductions.length,0);
     const late={...due,runDurationSeconds:due.effectiveElapsedSeconds+30};
     const lateResult=chooseRefillSequence(late);
@@ -116,13 +124,10 @@ async function test(){
     assert.equal(learned.useful,3);
     assert.equal(learned.catchAt(10,10,1),4.5);
     assert.equal(learned.catchAt(8,8,1),4.5);
-    assert.equal(getDefaultFinalFillTargetByRecordType().strongWoolEwes,0);
-    assert.equal(sanitizeFinalFillTargetBeforeEndSeconds(120),120);
     begin();appState.recordType="strongWoolEwes";appState.sheep=sheep;appState.penFillEvents=events;
     appState.currentStats.avgCycle=42;appState.currentStats.avgShear=35;appState.currentStats.avgCatch=7;
     // Actual dashboard and TV agree on visibility and advice at the
     // screenshot countdowns; underlying sheep data are synthetic.
-    appState.finalFillTargetByRecordType.strongWoolEwes=120;
     advance(getCurrentRunDurationSeconds()-2588);updatePenFillForecastDisplay();
     assert.equal(tvRead("penFillForecastFinal"),"To be determined");
     assert.equal(liveTvSnapshot().finalRefill,"To be determined");
@@ -131,7 +136,6 @@ async function test(){
     assert.equal(liveTvSnapshot().finalRefill,tvRead("penFillForecastFinal"));
     assert.equal(liveTvSnapshot().refillAdvice,tvRead("penFillCrewAdvice"));
     assert.equal(liveTvSnapshot().nextFillAmount,tvRead("penFillNextAmount"));
-    appState.finalFillTargetByRecordType.strongWoolEwes=0;
     updatePenFillForecastDisplay();
     const tv=liveTvSnapshot();
     assert.equal(tv.nextFillAmount,tvRead("penFillNextAmount"));
@@ -170,17 +174,15 @@ async function test(){
     const shot={...input,effectiveElapsedSeconds:5614,shearElapsed:9.555,
       avgCycleSeconds:45.134,profile:{available:true,useful:1,gain:.535,shear:37.836,
         catchAt:stock=>stock===10?6.299:6.834}};
-    for(const target of [0,120]){
-      appState.finalFillTargetByRecordType.strongWoolEwes=target;
+    {
       const forecast=planFinalFillStrategy({...shot,recordType:"strongWoolEwes",runActive:true});
       const normalShot=simulateRefillSequence(shot);
       assert.equal(forecast.forecastPoints[0].sheepNumber,128);
       assert.ok(forecast.finalCatchMargin>=10);
       assert.ok(forecast.afterCount>0);
       assert.equal(forecast.forecastPoints.at(-1).reduction,0);
-      assert.ok(chooseRefillSequence(shot,target).result.safeCount>=normalShot.safeCount);
+      assert.ok(chooseRefillSequence(shot).result.safeCount>=normalShot.safeCount);
       assert.match(forecast.crewAdvice,/Normal|Reduced/);
-      if(target)assert.match(forecast.forecastStatus,/manual target/i);
       const early=planFinalFillStrategy({...shot,effectiveElapsedSeconds:6300-2588,recordType:"strongWoolEwes",runActive:true});
       assert.equal(early.planning,false);
       assert.equal(early.projectedFinalFillEffectiveElapsedSeconds,null);
@@ -203,8 +205,8 @@ async function test(){
     assert.equal(afterWindow.finalCatchInUsefulWindow,false);
     // Enumerate all vectors independently for the 11:26 fixture. With
     // these cycle times there can be at most three future refills.
-    for(const target of [0,120]){
-      const chosen=chooseRefillSequence(shot,target);
+    {
+      const chosen=chooseRefillSequence(shot);
       const all=[];
       for(let i=0;i<=2;i++)for(let j=0;j<=2;j++)for(let k=0;k<=2;k++){
         const candidate=simulateRefillSequence(shot,[i,j,k]);
@@ -212,16 +214,17 @@ async function test(){
       }
       const highest=Math.max(...all.map(x=>x.safeCount));
       assert.equal(chosen.result.safeCount,highest);
-      if(target){
-        const closest=Math.min(...all.filter(x=>x.safeCount===highest).map(x=>Math.abs(x.points.at(-1).secondsBeforeRunEnd-target)));
-        assert.equal(Math.abs(chosen.result.points.at(-1).secondsBeforeRunEnd-target),closest);
-      }
+
     }
     // Confirmed actual quantity (not recommendation) controls next trigger.
     const confirmed={runIndex:0,recordType:"strongWoolEwes",physicalSheepTakenFromPen:120,
       resultingPenCount:9,actualFillAmount:7,recommendedFillAmount:8,source:"custom"};
     const actualPen=getCurrentPenStateFromEvents({recordType:"strongWoolEwes",physicalSheepTakenFromPen:125,events:[confirmed]});
     assert.equal(actualPen.currentPenCount,4);
+    assert.equal(formatPenStateModel(actualPen),"Using confirmed refills");
+    const assumedPen=getCurrentPenStateFromEvents({recordType:"strongWoolEwes",physicalSheepTakenFromPen:125,events:[{...confirmed,source:"assumedFull"}]});
+    assert.equal(assumedPen.source,"assumedFull");
+    assert.match(formatPenStateLastConfirmedFill(assumedPen),/assumed/);
     assert.equal(simulateRefillSequence({...shot,penState:actualPen}).points[0].sheepNumber,127);
     // Stress more than six refill positions; include shortened cycles creating new fills.
     const oracleInput={...input,profile:{...profile,shear:23},avgCycleSeconds:30,
@@ -232,9 +235,7 @@ async function test(){
     assert.ok(selected.evaluations>1);
     assert.ok(selected.result.safeCount>=baseline.safeCount);
     assert.ok(selected.evaluations<=MAX_REFILL_PLAN_EVALUATIONS);
-    const manual=chooseRefillSequence(input,120);
-    assert.ok(manual.result.safeCount>=manual.base.safeCount);
-    console.log("Refill anchor, reductions, full final fill, safe catch margin, confirmed samples, automatic/manual and TV parity passed");
+    console.log("Refill anchor, reductions, full final fill, safe catch margin, confirmed samples, automatic and TV parity passed");
   })()`);
   await fresh()(`(async()=>{
     begin();appState.simulationMode=false;
@@ -293,6 +294,18 @@ async function test(){
     assert.match(live.finalCatchMargin,/before bell/);
     assert.equal(live.runProjected,Number(tvRead("projectedTotal")));
     assert.equal(live.hourly,appState.currentStats.sheepPerHour);
+    assert.equal(live.projected,dashboardDayOutlook.projected);
+    assert.equal(live.timePosition.text,document.getElementById("runTargetPosition").textContent);
+    assert.equal(live.clock,elements.dayClock.textContent);
+    assert.equal(live.countdown,elements.runCountdown.textContent);
+    assert.equal(live.graphRows.length,getRunPaceGraphPoints().length);
+    const points=getRunPaceGraphPoints([{fullCycle:44,effectiveElapsedSeconds:1},{fullCycle:45,effectiveElapsedSeconds:2},{fullCycle:40,effectiveElapsedSeconds:null},{fullCycle:0,effectiveElapsedSeconds:3},{fullCycle:30,effectiveElapsedSeconds:-1}]);
+    assert.equal(points.length,3);
+    assert.equal(pacePointCounts(points,44).on,2);
+    assert.equal(pacePointCounts(points,44).over,1);
+    assert.equal(paceTone(44.02,44,.05),"");
+    assert.equal(paceTone(44.02,44),"bad");
+
     assert.equal(live.pen,Math.max(0,Math.floor(getCurrentPenStateFromEvents().currentPenCount)));
     assert.ok(live.penSource.includes("assumed")||live.penSource.includes("recorded"));
     assert.ok(Number.isFinite(live.runAhead));assert.notEqual(live.paceDifference,"—");
@@ -303,6 +316,13 @@ async function test(){
     assert.equal(paused.drink,"—");assert.equal(paused.alert,"—");assert.equal(paused.refill,"—");
     assert.equal(paused.targetCatch,tvRead("estimatedLastCatchTime"));
     assert.equal(JSON.stringify(appState.sheep),before);
+    setPaused(false);updateStatsPanel();
+    const publishedProjection=liveTvSnapshot().projected;
+    advance(30);
+    assert.equal(liveTvSnapshot().projected,publishedProjection);
+    updateStatsPanel();
+    assert.equal(liveTvSnapshot().projected,dashboardDayOutlook.projected);
+
   `);
   fresh()(`
     elements.recordType.value="strongWoolEwes";appState.recordType="strongWoolEwes";begin();
@@ -327,14 +347,12 @@ async function test(){
     assert.equal(tv.alertType,"cutter");assert.equal("simulation" in tv,false);
     alertClass="comb";assert.equal(liveTvSnapshot().alertType,"comb");
     alertClass="drink";assert.equal(liveTvSnapshot().alertType,"drink");
-    elements.penRefillAlert.textContent="Refill now: add 8";
-    assert.equal(liveTvSnapshot().penAlert,"now"); // assumed fill may have already moved forecast
-    elements.penRefillAlert.textContent="N/A";
-    assert.equal(tvPenAlert({nextRefillAllowedInSheep:1}),"soon");
-    assert.equal(tvPenAlert({nextRefillAllowedInSheep:2}),"soon");
-    assert.equal(tvPenAlert({nextRefillAllowedInSheep:3}),"");
-    assert.equal(tvPenAlert({refillAllowedNow:true,nextRefillAllowedInSheep:0}),"now");
-    assert.equal(tvPenAlert(null),"");
+    dashboardPenAlert="now";
+    assert.equal(liveTvSnapshot().penAlert,"now"); // operator may latch after assumed refill
+    dashboardPenAlert="soon";
+    assert.equal(liveTvSnapshot().penAlert,"soon");
+    dashboardPenAlert="";
+    assert.equal(liveTvSnapshot().penAlert,""); // expired operator alert must not be recreated on TV
     const before=JSON.stringify(appState.sheep);
     advance(240); // 410 s elapsed, next planned drink at 450 s
     assert.equal(liveTvSnapshot().drinkSoon,true);
@@ -372,7 +390,7 @@ async function test(){
     window.location.origin="http://localhost:8080";window.location.href="http://localhost:8080/index.html";
     let replies=[];
     const source={opener:window,location:{pathname:"/tv.html"},postMessage:(msg,origin)=>replies.push({msg,origin})};
-    const request={origin:window.location.origin,source,data:{type:"sheariq-tv-request-v2",id:1}};
+    const request={origin:window.location.origin,source,data:{type:"sheariq-tv-request-v3",id:1}};
     const beforeRequest=JSON.stringify(appState.sheep);
     handleLiveTvRequest(request);
     assert.equal(replies.length,1);assert.equal(replies[0].msg.id,1);
@@ -380,6 +398,10 @@ async function test(){
     handleLiveTvRequest({...request,origin:"http://other.invalid"});
     handleLiveTvRequest({...request,source:{...source,opener:null}});
     handleLiveTvRequest({...request,source:{...source,location:{pathname:"/index.html"}}});
+    // A responsive message handler cannot certify an old operator clock.
+    t+=2000;
+    handleLiveTvRequest({...request,data:{...request.data,id:2}});
+    t-=2000;
     assert.equal(replies.length,1);assert.equal(JSON.stringify(appState.sheep),beforeRequest);
     // A responding dashboard cannot make an old motor reading appear current.
     appState.simulationMode=false;appState.lastMotorState=true;lastSample=performance.now()-5000;
