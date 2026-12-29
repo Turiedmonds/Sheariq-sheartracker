@@ -310,6 +310,30 @@ async function test(){
     assert.equal(activity.routine[0].entries[1].average,10);
     assert.equal(activity.routine[0].entries[1].clock,"5:01:22 AM");
     assert.equal(activity.routine[0].entries[1].clockSource,"Sheep finish");
+    // Full gear changes replace the cutter, and a literal Drink note on a
+    // gear-change sheep counts once without mutating or allocating shared time.
+    const gearEntries=[
+      {number:63,effectiveElapsedSeconds:2747,shearDuration:41,catchDuration:15.748,manualMarkers:[{type:"cutter"}],note:"Drink"},
+      {number:83,effectiveElapsedSeconds:3621,shearDuration:33,catchDuration:13.451,manualMarkers:[{type:"comb"},{type:"cutter"},{type:"drink"}],note:"Drink"},
+      {number:105,effectiveElapsedSeconds:4573,shearDuration:36,catchDuration:18.061,manualMarkers:[{type:"cutter"}],note:"Drink"},
+      {number:126,effectiveElapsedSeconds:5476,shearDuration:32,catchDuration:14.752,manualMarkers:[{type:"cutter"}],note:"Drink"},
+      {number:147,effectiveElapsedSeconds:6412,shearDuration:34,catchDuration:14.709,manualMarkers:[{type:"cutter"}],note:"Sheep did not go down porthole cleanly"}];
+    const gearSnap={sheep:gearEntries,reviewMarkerSettings:{drink:{plannedTimingMinutes:7.5},cutter:{plannedTimingMinutes:15},comb:{plannedTimingMinutes:60}}};
+    const gearBefore=JSON.stringify(gearSnap),gear=reviewActivityModel(gearSnap);
+    const cutters=gear.routine.find(g=>g.label==="Cutter Change"),drinks=gear.routine.find(g=>g.label==="Drink");
+    assert.equal(cutters.entries.length,5);assert.equal(cutters.entries.filter(e=>e.replacement).length,1);
+    assert.equal(cutters.entries[1].sheep,83);assert.equal(cutters.entries[1].interval,882);
+    assert.equal(cutters.measured,1);assert.equal(cutters.average,14.709);assert.equal(cutters.sheepSpacing.average,21);
+    assert.equal(drinks.entries.length,4);assert.equal(drinks.measured,0);assert.equal(drinks.planned,450);
+    assert.equal(drinks.entries[0].clockSource,"Drink note / sheep finish");
+    assert.equal(gear.other.length,1);assert.equal(gear.other[0].note,"Sheep did not go down porthole cleanly");
+    assert.equal(gear.shared.reduce((sum,g)=>sum+g.entries.length,0),4);
+    assert.equal(JSON.stringify(gearSnap),gearBefore);
+    const metrics=reviewMetricCards({tally:{reported:1,accepted:160,rejected:3}},{sheep:Array(166),target:163,scheduled:7200,duration:7200});
+    assert.equal(metrics.map(m=>m.label).join("|"),"Total Sheep Shorn|Rejects|Official Count|Run Target Status|Average Sheep / Hour");
+    assert.equal(metrics[0].tone,"good");assert.equal(metrics[3].value,"+3");
+    assert.equal(reviewAveragePace({sheep:Array(166),target:163,scheduled:7200,duration:7200},15).value,"20.75");
+    assert.equal(reviewAveragePace({sheep:Array(160),target:163,scheduled:7200,duration:7200},5).tone,"bad");
     const markedAt=reviewActivityModel({sheep:[{...marked.sheep[0],manualMarkers:[{type:"drink",recordedOfficialClock:18045}]}]});
     assert.equal(markedAt.routine[0].entries[0].clock,"5:00:45 AM");
     assert.equal(markedAt.routine[0].entries[0].clockSource,"Marker entered");
@@ -387,6 +411,13 @@ async function test(){
     const trends=reviewSustainedTrends(trendEntries,{sheep:trendEntries});
     assert.ok(trends.some(t=>t.tone==="bad"&&t.type==="Catch time slowdown"));
     assert.ok(trends.some(t=>t.tone==="good"&&t.type==="Catch time improvement"));
+    const spike=Array.from({length:15},(_,i)=>({number:i+1,effectiveElapsedSeconds:40*(i+1),catchDuration:i===4?34:6,shearDuration:30,fullCycle:i===4?64:36,manualMarkers:i===4?[{type:"stitch"}]:[]}));
+    assert.equal(reviewSustainedTrends(spike,{sheep:spike}).length,0);
+    assert.equal(reviewIncidentRows(spike,{sheep:spike}).length,1);
+    assert.match(reviewIncidentRows(spike,{sheep:spike})[0].text,/Next five unmarked sheep averaged 36.000 s/);
+    const unmarked=spike.map(e=>({...e,manualMarkers:[]}));
+    assert.equal(reviewSustainedTrends(unmarked,{sheep:unmarked}).length,0);
+    assert.equal(spacing.min,10);assert.equal(spacing.max,30);
     assert.equal(reviewPaceStats(m.paceChart.rows,null).longest.good,null);
     assert.equal(JSON.stringify(snapshot),saved);
     const alert=reviewAlert(["Catch time Sheep 162 to 166 · 06:56:52 to 07:00:09 · Window: last 5 · 1.384s faster per sheep gained about 6.919 seconds"]);
@@ -571,6 +602,15 @@ async function test(){
   pdfScope.onmessage({data:custom});
   assert.equal(bytes.subarray(0,5).toString(),"%PDF-");
   if(process.env.REVIEW_PDF)fs.writeFileSync(process.env.REVIEW_PDF,bytes);
+  const fullQuarterReport=run(`
+    const snap={...getCompletedRunsForHistory()[0],runLengthSeconds:7200,effectiveElapsedSeconds:7200,runStartDayClockSeconds:18000,reviewTarget:{cycle:44.172},
+      display:{reviewRows:Array.from({length:8},(_,i)=>[String(5+Math.floor(i/4)).padStart(2,"0")+":"+String(i%4*15).padStart(2,"0"),"","","","Strong recovery"])},
+      sheep:Array.from({length:166},(_,i)=>({number:i+1,effectiveElapsedSeconds:(i+1)*43.4,shearDuration:36,catchDuration:7.4,fullCycle:43.4}))};
+    buildReviewExport("run",["overview","timing","quarters","pace"],snap)
+  `);
+  pdfScope.onmessage({data:fullQuarterReport});
+  assert.equal(bytes.subarray(0,5).toString(),"%PDF-");
+  if(process.env.QUARTER_PDF)fs.writeFileSync(process.env.QUARTER_PDF,bytes);
   const compare=run(`
     const periods=comparePeriods(recordRuns().filter(r=>r.duration>0));
     captureReviewComparison(periods,periodTable(periods));

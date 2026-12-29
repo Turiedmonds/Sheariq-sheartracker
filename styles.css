@@ -5245,3 +5245,4 @@ body.review-window-visible #breakBadge{display:none!important}
 .review-workspace .review-selected-sheep td{box-shadow:inset 0 2px #b49a77,inset 0 -2px #b49a77}
 .review-selection-key{font-size:12px;color:#655848}.review-selection-key::before{content:"";display:inline-block;background:#b49a7740;border:1px solid #b49a77;width:13px;height:10px;margin-right:7px}
 .review-workspace [hidden]{display:none!important}
+.review-pace-period{width:100%;min-width:0;font:inherit;font-size:11px;color:var(--review-muted);border:1px solid var(--review-line);border-radius:4px;background:#fff;padding:3px 5px}

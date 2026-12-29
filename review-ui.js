@@ -137,7 +137,7 @@ function reviewSpacing(rows,point){
     if(Number.isFinite(time)&&time>=0&&previous!=null&&time>previous){const gap=time-previous;gaps.set(row,gap);values.push(gap);}
     previous=Number.isFinite(time)&&time>=0?time:null;
   }
-  return {gaps,count:values.length,average:values.length?values.reduce((a,b)=>a+b,0)/values.length:null};
+  return {gaps,count:values.length,average:values.length?values.reduce((a,b)=>a+b,0)/values.length:null,min:values.length?Math.min(...values):null,max:values.length?Math.max(...values):null};
 }
 function reviewInterval(seconds){return Number.isFinite(seconds)?formatCountdown(Math.round(seconds)):"N/A";}
 function reviewRefillClockSource(snapshot,e){
@@ -153,39 +153,45 @@ function reviewRefillRows(snapshot,model){
 function reviewActivityLabel(marker){
   return ({drink:"Drink",cutter:"Cutter Change",comb:"Comb / Handpiece Change",stitch:"Stitch"})[marker.type]||getManualMarkerDisplayLabel(marker);
 }
+// A full gear change includes a fresh cutter. Count the replacement once,
+ // while keeping the physical catch duration under its actual activity combination.
 function reviewActivityModel(snapshot){
   const routine=new Map(),other=[],shared=new Map();
   const sheep=Array.isArray(snapshot.sheep)?snapshot.sheep:[];
   let catches=[];
+  const add=(map,label,row)=>{const group=map.get(label)||{label,entries:[]};group.entries.push(row);map.set(label,group);};
   for(const entry of sheep){
     const markers=getConfirmedManualMarkersForEntry(entry);
     const duration=getFiniteClockNumber(entry.catchDuration);
     if(Number.isFinite(duration)&&duration>=0)catches.push(duration);
     const routineMarkers=markers.filter(isRoutineActivity);
+    // Exact legacy Drink note accompanying gear change is an explicit observation,
+    // not a guessed drink from catch time. Retain the saved note and label its source.
+    const noteDrink=/^drink$/i.test(String(entry.note||"").trim())&&routineMarkers.some(m=>m.type==="cutter"||m.type==="comb"||m.type==="drink");
+    if(noteDrink&&!routineMarkers.some(m=>m.type==="drink"))routineMarkers.push({type:"drink",fromNote:true,recordedOfficialClock:entry.noteRecordedOfficialClock});
+    const comb=routineMarkers.find(m=>m.type==="comb");
+    const actual=routineMarkers.filter(m=>!comb||m.type!=="cutter");
     const row={sheep:entry.number??"N/A",start:formatReviewRunSnapshotEntryClock(snapshot,entry,"start"),
       end:formatReviewRunSnapshotEntryClock(snapshot,entry,"end"),duration:Number.isFinite(duration)?duration:null,
       average:catches.length?catches.reduce((a,b)=>a+b,0)/catches.length:null,note:entry.note||"",
-      elapsed:getFiniteClockNumber(entry.effectiveElapsedSeconds)-getFiniteClockNumber(entry.shearDuration),labels:routineMarkers.map(reviewActivityLabel),shared:routineMarkers.length>1,shear:getFiniteClockNumber(entry.shearDuration),total:getFiniteClockNumber(entry.fullCycle)};
-    // Only confirmed markers count; free text remains a note, not a confirmed event.
-    for(const marker of markers){
-      const label=reviewActivityLabel(marker);
-      const recorded=Number.isFinite(marker.recordedOfficialClock);
-      const eventRow={...row,clock:recorded?formatReviewRunDayClockSeconds(marker.recordedOfficialClock):row.end,
-        clockSource:recorded?"Marker entered":"Sheep finish"};
-      if(isRoutineActivity(marker)){
-        const group=routine.get(label)||{label,entries:[]};group.entries.push(eventRow);routine.set(label,group);
-      }else other.push({...eventRow,label});
-    }
-    if(row.note&&!markers.some(m=>!isRoutineActivity(m)))other.push({...row,label:"Observation",clock:Number.isFinite(entry.noteRecordedOfficialClock)?formatReviewRunDayClockSeconds(entry.noteRecordedOfficialClock):row.end,clockSource:Number.isFinite(entry.noteRecordedOfficialClock)?"Note entered":"Sheep finish"});
-    if(routineMarkers.length>1){
-      const label=[...row.labels].sort().join(" + ");
-      const group=shared.get(label)||{label,entries:[]};group.entries.push(row);shared.set(label,group);
-    }
+      elapsed:getFiniteClockNumber(entry.effectiveElapsedSeconds)-getFiniteClockNumber(entry.shearDuration),labels:actual.map(reviewActivityLabel),shared:actual.length>1,shear:getFiniteClockNumber(entry.shearDuration),total:getFiniteClockNumber(entry.fullCycle)};
+    const eventRow=marker=>{const recorded=Number.isFinite(marker.recordedOfficialClock);return {...row,
+      clock:recorded?formatReviewRunDayClockSeconds(marker.recordedOfficialClock):row.end,
+      clockSource:marker.fromNote?(recorded?"Drink note entered":"Drink note / sheep finish"):(recorded?"Marker entered":"Sheep finish")};};
+    for(const marker of actual)add(routine,reviewActivityLabel(marker),eventRow(marker));
+    if(comb)add(routine,"Cutter Change",{...eventRow(comb),replacement:true,shared:true,clockSource:eventRow(comb).clockSource+" / full gear change"});
+    for(const marker of markers.filter(m=>!isRoutineActivity(m)))other.push({...eventRow(marker),label:reviewActivityLabel(marker)});
+    if(row.note&&!noteDrink&&!markers.some(m=>!isRoutineActivity(m)))other.push({...row,label:"Observation",clock:Number.isFinite(entry.noteRecordedOfficialClock)?formatReviewRunDayClockSeconds(entry.noteRecordedOfficialClock):row.end,clockSource:Number.isFinite(entry.noteRecordedOfficialClock)?"Note entered":"Sheep finish"});
+    if(actual.length>1)add(shared,[...row.labels].sort().join(" + "),row);
   }
   for(const group of [...routine.values(),...shared.values()]){
     const measured=group.entries.filter(e=>Number.isFinite(e.duration)&&(!e.shared||shared.get(group.label)===group));
     group.average=reviewMean(measured,"duration");group.measured=measured.length;
     group.spacing=reviewSpacing(group.entries,e=>e.elapsed);for(const e of group.entries)e.interval=group.spacing.gaps.get(e)??null;
+    group.sheepSpacing=reviewSpacing(group.entries,e=>e.sheep);
+    const type=({"Drink":"drink","Cutter Change":"cutter","Comb / Handpiece Change":"comb"})[group.label];
+    const planned=getFiniteClockNumber(snapshot.reviewMarkerSettings?.[type]?.plannedTimingMinutes);
+    group.planned=planned>0?planned*60:null;
   }
   return {routine:[...routine.values()],other,shared:[...shared.values()]};
 }
@@ -196,7 +202,9 @@ function reviewOtherRow(e,model=null){
 }
 const REVIEW_EVENT_COLUMNS=["Sheep #","Official time","Recorded as","Catch (s)","Run Catch Avg (s)","Since previous*","Notes"];
 function reviewEventRow(e){return [e.sheep,e.clock||e.end,e.clockSource||"Sheep finish",reviewNumber(e.duration),reviewNumber(e.average),reviewInterval(e.interval),[e.shared?e.labels.join(" + "):"",e.note].filter(Boolean).join(" / ")];}
-function reviewActivityRows(groups){return groups.map(g=>[g.label,g.entries.length,g.measured,reviewNumber(g.average),reviewInterval(g.spacing.average)+(g.spacing.count?" ("+g.spacing.count+" intervals)":"")]);}
+const REVIEW_ACTIVITY_SUMMARY_COLUMNS=["Event","Count","Solo catches","Avg catch (s)","Avg interval","Planned interval","Avg sheep between"];
+const REVIEW_SHARED_SUMMARY_COLUMNS=["Combination","Count","Measured catches","Avg catch (s)","Avg interval","Planned interval","Avg sheep between"];
+function reviewActivityRows(groups){return groups.map(g=>[g.label,g.entries.length,g.measured,reviewNumber(g.average),reviewInterval(g.spacing.average),reviewInterval(g.planned),reviewNumber(g.sheepSpacing.average,1)]);}
 function reviewQualityRows(snapshot){
   const ratings=snapshot.qualityRatings||[];
   return ratings.map(r=>[r.periodNumber??"N/A",formatReviewRunDayClockSeconds(r.enteredClock),
@@ -204,13 +212,30 @@ function reviewQualityRows(snapshot){
     r.qualityRating??"N/A",[!snapshot.tally?.reported&&r.officialCountForPeriod!=null?"Saved count: "+r.officialCountForPeriod+" (unconfirmed)":"",rejectionText(r),r.officialWarning?"Warning: "+[r.warningReason,r.warningNotes].filter(Boolean).join(" / "):"",r.notes].filter(Boolean).join(" / ")]);
 }
 const REVIEW_QUALITY_COLUMNS=["Period","Entered","Official Count","Rejects","Quality","Notes"];
+function reviewObservedEntry(e){return getConfirmedManualMarkersForEntry(e).length>0||Boolean(String(e.note||"").trim());}
+function reviewIncidentRows(sheep,snapshot){
+  const baseline=medianTiming(sheep.filter(e=>!reviewObservedEntry(e)).map(e=>getFiniteClockNumber(e.fullCycle)).filter(n=>n>0));
+  if(!(baseline>0))return [];
+  return sheep.flatMap((e,i)=>{
+    const markers=getConfirmedManualMarkersForEntry(e),note=String(e.note||"").trim();
+    const incident=markers.some(m=>!isRoutineActivity(m))||(note&&!/^drink$/i.test(note));
+    const total=getFiniteClockNumber(e.fullCycle);
+    if(!incident||!(total>baseline+.2))return [];
+    const following=sheep.slice(i+1,i+6),clean=following.length===5&&following.every((r,j)=>!reviewObservedEntry(r)&&Number(r.number)===Number(e.number)+j+1&&getFiniteClockNumber(r.fullCycle)>0);
+    const recovery=clean?reviewMean(following,"fullCycle"):null;
+    return [{type:"Recorded incident",tone:"neutral",first:e.number,last:e.number,range:String(e.number),clock:formatReviewRunSnapshotEntryClock(snapshot,e,"end"),change:reviewNumber(total)+" s total",net:reviewNumber(total-baseline)+" s above typical sheep",text:[getManualMarkersDisplayLabel(markers),note,"Typical unmarked sheep (median): "+reviewNumber(baseline)+" s",recovery!=null?"Next five unmarked sheep averaged "+reviewNumber(recovery)+" s":""].filter(Boolean).join(" | ")}];
+  });
+}
 function reviewSustainedTrends(sheep,snapshot){
   const result=[];
   for(const [label,key] of [["Catch time","catchDuration"],["Shear time","shearDuration"],["Total time","fullCycle"]]){
     const best={good:null,bad:null};
     for(let i=5;i+5<=sheep.length;i++){
       const ten=sheep.slice(i-5,i+5),before=ten.slice(0,5),block=ten.slice(5);
-      if(ten.some((e,j)=>!Number.isFinite(getFiniteClockNumber(e[key]))||!Number.isFinite(getFiniteClockNumber(e.effectiveElapsedSeconds))||(j&&Number(e.number)!==Number(ten[j-1].number)+1)))continue;
+      if(ten.some((e,j)=>reviewObservedEntry(e)||!(getFiniteClockNumber(e[key])>=0)||!Number.isFinite(getFiniteClockNumber(e.effectiveElapsedSeconds))||(j&&Number(e.number)!==Number(ten[j-1].number)+1)))continue;
+      // Reject isolated spikes within either block, including unmarked ones.
+      const isolated=rows=>{const vals=rows.map(e=>Number(e[key])),med=medianTiming(vals),mad=medianTiming(vals.map(v=>Math.abs(v-med)));return vals.some(v=>Math.abs(v-med)>Math.max(2,3*mad));};
+      if(isolated(before)||isolated(block))continue;
       const base=reviewMean(before,key),mean=reviewMean(block,key),delta=mean-base;
       if(!Number.isFinite(delta)||Math.abs(delta)<.2)continue;
       const tone=delta<0?"good":"bad",direction=delta<0?-1:1;
@@ -218,7 +243,7 @@ function reviewSustainedTrends(sheep,snapshot){
       if(best[tone]&&Math.abs(best[tone].delta)>=Math.abs(delta))continue;
       const first=block[0],last=block.at(-1);
       const notes=block.map(e=>[getManualMarkersDisplayLabel(getConfirmedManualMarkersForEntry(e)),e.note].filter(Boolean).join(" / ")).map((n,j)=>n?"#"+block[j].number+": "+n:"").filter(Boolean);
-      best[tone]={type:label+" "+(tone==="good"?"improvement":"slowdown"),tone,delta,first:first.number,last:last.number,range:first.number+" to "+last.number,clock:formatReviewRunSnapshotEntryClock(snapshot,first,"start")+" to "+formatReviewRunSnapshotEntryClock(snapshot,last,"end"),change:reviewChange(base,mean).label+" / sheep",net:reviewNumber(Math.abs(delta)*5)+" s "+(tone==="good"?"gained":"lost"),text:"Five consecutive sheep compared with the previous five (average "+reviewNumber(base)+" s). "+(notes.length?"Recorded observations: "+notes.join("; "):"No recorded observations.")};
+      best[tone]={type:label+" "+(tone==="good"?"improvement":"slowdown"),tone,delta,first:first.number,last:last.number,range:first.number+" to "+last.number,clock:formatReviewRunSnapshotEntryClock(snapshot,first,"start")+" to "+formatReviewRunSnapshotEntryClock(snapshot,last,"end"),change:reviewChange(base,mean).label+" / sheep",comparison:reviewNumber(base)+" s to "+reviewNumber(mean)+" s",net:reviewNumber(Math.abs(delta)*5)+" s "+(tone==="good"?"gained":"lost"),text:"Five consecutive sheep compared with the previous five (average "+reviewNumber(base)+" s). "+(notes.length?"Recorded observations: "+notes.join("; "):"No recorded observations.")};
     }
     result.push(...Object.values(best).filter(Boolean));
   }
@@ -278,7 +303,7 @@ function reviewRunModel(snapshot) {
   const paired=comparisons.filter(c=>c.before?.last2?.sampleSize>=2 && c.after?.first2?.sampleSize>=2 &&
     Number.isFinite(c.primaryBeforeAverageCatchDuration) && Number.isFinite(c.primaryAfterAverageCatchDuration));
   const fillsChart={title:"Sheep added per confirmed refill",unit:"sheep",series:[{label:"Added",color:"charcoal"}],rows:fills.map((e,i)=>({label:String(i+1),values:[getFiniteClockNumber(e.actualFillAmount)]}))};
-  const catchChart={digits:2,title:"Catch before and after refill",unit:"s",series:[{label:"Before",color:"slate"},{label:"After",color:"burgundy"}],
+  const catchChart={digits:2,pairedColors:true,title:"Catch before and after refill",unit:"s",series:[{label:"Before",color:"slate"},{label:"After",color:"burgundy"}],
     rows:fills.map((e,i)=>{const match=paired.find(c=>c.refillEventId?c.refillEventId===e.id:c.refillSheepNumber===boundary[i]);return {label:String(i+1),values:[match?.primaryBeforeAverageCatchDuration??null,match?.primaryAfterAverageCatchDuration??null]};})};
   const averageBefore=reviewMean(paired,"primaryBeforeAverageCatchDuration"),averageAfter=reviewMean(paired,"primaryAfterAverageCatchDuration");
   const quarterChart={kind:"targetBars",title:"15-Minute Results",unit:"sheep",digits:3,series:[{label:"Sheep (incl. part)",color:"charcoal"},{label:"Required",color:"amber"}],
@@ -292,6 +317,8 @@ function reviewRunModel(snapshot) {
     return {...r,values:[known?cumulative:null],tone:!known?"neutral":cumulative>=0?"good":"bad"};
   })};
   const refillSpacing=reviewSpacing(fills,e=>{const explicit=getFiniteClockNumber(e.effectiveElapsedSeconds);return Number.isFinite(explicit)?explicit:findReviewRunRefillEventSheep(snapshot,e)?.effectiveElapsedSeconds;});
+  const refillSheepSpacing=reviewSpacing(fills,e=>getPenFillAnalysisEventSheepNumber(e));
+  const refillIntervalChart={title:"Time between refills",unit:"minutes",digits:2,series:[{label:"Interval",color:"charcoal"}],rows:fills.slice(1).map((e,i)=>({label:String(i+2),values:[refillSpacing.gaps.has(e)?refillSpacing.gaps.get(e)/60:null]}))};
   const trends=reviewSustainedTrends(sheep,snapshot);
   const inferred=scheduled>0&&required>0?scheduled/required:null;
   // Only legacy rounded display seconds can introduce a tiny error around a whole sheep.
@@ -300,7 +327,7 @@ function reviewRunModel(snapshot) {
   const totalAdded=fills.reduce((sum,e)=>sum+Number(e.actualFillAmount),0);
   return {sheep,duration,scheduled,required,target,missing,intervals,hasSavedStatus:usedNotes.size>0,unmatchedNotes:storedNotes.filter((_,i)=>!usedNotes.has(i)),metrics,firstCount:first.length,secondCount:second.length,
     firstProgress,secondProgress,best,worst,bestLabels:fullQuarters.filter(q=>best!=null&&q.progress===best).map(q=>q.label).join(", "),worstLabels:fullQuarters.filter(q=>worst!=null&&q.progress===worst).map(q=>q.label).join(", "),
-    activities:reviewActivityModel(snapshot),fills,penEvents,totalAdded,averageBefore,averageAfter,paired:paired.length,quarterChart,differenceChart,cumulativeChart,refillSpacing,trends,paceChart,paceStats,extremes:reviewExtremes(snapshot),fillsChart,catchChart};
+    activities:reviewActivityModel(snapshot),fills,penEvents,totalAdded,averageBefore,averageAfter,paired:paired.length,quarterChart,differenceChart,cumulativeChart,refillSpacing,refillSheepSpacing,refillIntervalChart,trends,incidents:reviewIncidentRows(sheep,snapshot),paceChart,paceStats,extremes:reviewExtremes(snapshot),fillsChart,catchChart};
 }
 function reviewElement(tag, cls, content) {
   const el=document.createElement(tag); if(cls)el.className=cls;
@@ -311,22 +338,43 @@ function appendReviewMetrics(parent, values) {
   for (const metric of values) {
     const card=reviewElement(metric.action?"button":"div","review-metric "+(metric.tone||"neutral"));
     if(metric.action){card.type="button";card.addEventListener("click",metric.action);}
-    card.append(reviewElement("span","review-metric-label",metric.label),reviewElement("strong","review-metric-value",metric.value));
-    if(metric.detail)card.appendChild(reviewElement("span","review-metric-detail",metric.detail));
+    const value=reviewElement("strong","review-metric-value",metric.value),detail=reviewElement("span","review-metric-detail",metric.detail||"");
+    if(metric.periodModel){
+      const select=reviewElement("select","review-pace-period");select.setAttribute("aria-label","Average sheep period");
+      for(const minutes of [60,30,15,5]){const option=reviewElement("option","",minutes===60?"Average sheep / hour":"Average sheep / "+minutes+" min");option.value=String(minutes);select.appendChild(option);}
+      card.append(select,value,detail);
+      select.addEventListener("change",()=>{const m=reviewAveragePace(metric.periodModel,Number(select.value));value.textContent=m.value;detail.textContent=m.detail;card.className="review-metric "+m.tone;});
+    }else{
+      card.append(reviewElement("span","review-metric-label",metric.label),value);
+      if(metric.detail)card.appendChild(detail);
+    }
     grid.appendChild(card);
   }
   parent.appendChild(grid);
 }
+function reviewAveragePace(model,minutes){
+  const seconds=minutes*60,count=model.sheep.length;
+  const value=model.duration>0?count*seconds/model.duration:null;
+  const required=model.target!=null&&model.scheduled>0?model.target*seconds/model.scheduled:null;
+  const delta=value!=null&&required!=null?value-required:null;
+  return {label:minutes===60?"Average Sheep / Hour":"Average Sheep / "+minutes+" min",value:reviewNumber(value,2),tone:reviewTone(value,required,false),
+    detail:required==null?"": "Required "+reviewNumber(required,2)+" · "+reviewSigned(delta,2)+" sheep"};
+}
 function reviewMetricCards(snapshot,model){
   const count=model.sheep.length,target=model.target,delta=target==null?null:count-target;
+  const status=delta;
   return [
-    {label:"Total Sheep Shorn",value:count,detail:target==null?"": "Run target: "+reviewTargetLabel(target)},
-    {label:"Run Target Status",value:reviewSigned(delta,Number.isInteger(delta)?0:3),tone:delta==null?"neutral":delta>=0?"good":"bad",detail:delta==null?"":delta>=0?"Sheep ahead of target":"Sheep behind target"},
-    {label:"Official Count",value:reviewOfficial(snapshot,"accepted")},
+    {label:"Total Sheep Shorn",value:count,tone:reviewTone(count,target,false),detail:target==null?"": "Run target: "+reviewTargetLabel(target)},
     {label:"Rejects",value:reviewOfficial(snapshot,"rejected")},
-    {label:"Average Sheep / Hour",value:model.duration>0?reviewNumber(count*3600/model.duration,2):"N/A"},
-
+    {label:"Official Count",value:reviewOfficial(snapshot,"accepted")},
+    {label:"Run Target Status",value:reviewSigned(status,Number.isInteger(status)?0:3),tone:status==null?"neutral":status>=0?"good":"bad",detail:status==null?"": "Timed sheep "+(status===0?"on target":status>0?"ahead of target":"behind target")},
+    reviewAveragePace(model,60)
   ];
+}
+function appendReviewOverview(parent,snapshot,model){
+  const cards=reviewMetricCards(snapshot,model);
+  cards.at(-1).periodModel=model;
+  appendReviewMetrics(parent,cards);
 }
 function appendReviewPace(parent,chart,onSelection=()=>{},viewLog=()=>{}){
   if(!chart.rows.length){parent.appendChild(reviewElement("p","","No recorded sheep pace."));return;}
@@ -484,12 +532,12 @@ function appendReviewActivityPanel(parent,activities,model,edit=()=>{}){
   if(activities.routine.length)parent.appendChild(reviewElement("h5","review-subheading","Routine activities"));
   for(const group of activities.routine){
     const detail=reviewElement("details","review-detail");
-    detail.appendChild(reviewElement("summary","",group.label+"  |  "+group.entries.length+"  |  Avg catch "+reviewNumber(group.average)+" s  |  Avg interval "+reviewInterval(group.spacing.average)));
-    appendReviewRunDataTable(detail,REVIEW_EVENT_COLUMNS,group.entries.map(reviewEventRow));detail.appendChild(reviewElement("p","review-caption","* Interval between associated shear starts, not the time of the drink or gear change. "+group.spacing.count+" measured intervals."));parent.appendChild(detail);
+    detail.appendChild(reviewElement("summary","",group.label+"  |  "+group.entries.length+(group.label==="Cutter Change"?" replacements (incl. full gear changes)":"")+"  |  Avg solo catch "+(group.average==null?"N/A":reviewNumber(group.average)+" s")+"  |  Avg interval "+reviewInterval(group.spacing.average)+"  |  Avg sheep between "+reviewNumber(group.sheepSpacing.average,1)+(group.planned?"  |  Planned "+reviewInterval(group.planned):"")));
+    appendReviewRunDataTable(detail,REVIEW_EVENT_COLUMNS,group.entries.map(reviewEventRow));detail.appendChild(reviewElement("p","review-caption","* Interval between associated shear starts, not the time of the drink or gear change. "+group.spacing.count+" measured intervals."+(group.label==="Cutter Change"?" Includes a fresh cutter at each full gear change; solo catch average excludes those changes.":"")));parent.appendChild(detail);
   }
   if(activities.shared.length){
     const detail=reviewElement("details","review-detail");detail.appendChild(reviewElement("summary","","Combined routine activities"));
-    appendReviewRunDataTable(detail,["Combination","Count","Measured","Average Catch (s)","Avg interval"],reviewActivityRows(activities.shared));parent.appendChild(detail);
+    appendReviewRunDataTable(detail,REVIEW_SHARED_SUMMARY_COLUMNS,reviewActivityRows(activities.shared));parent.appendChild(detail);
   }
   if(activities.other.length){
     const detail=reviewElement("details","review-detail");detail.open=true;
@@ -542,7 +590,7 @@ function appendReviewChart(parent, chart) {
   const figure=reviewElement("figure","review-chart");
   figure.appendChild(reviewElement("figcaption","",chart.title+" ("+chart.unit+")"));
   const legend=reviewElement("div","review-chart-legend");
-  const legendSeries=chart.kind==="targetBars"?[{label:"On / above target",color:"good"},{label:"Below target",color:"bad"},{label:"Required"+(chart.rows.every(r=>r.values[1]===chart.rows[0].values[1])&&Number.isFinite(chart.rows[0].values[1])?": "+reviewNumber(chart.rows[0].values[1]):""),color:"amber"},...(chart.rows.some(r=>r.tone==="neutral")?[{label:"No target",color:"charcoal"}]:[])]:chart.series;
+  const legendSeries=chart.kind==="targetBars"?[{label:"On / above target",color:"good"},{label:"Below target",color:"bad"},{label:"Required"+(chart.rows.every(r=>r.values[1]===chart.rows[0].values[1])&&Number.isFinite(chart.rows[0].values[1])?": "+reviewNumber(chart.rows[0].values[1]):""),color:"amber"},...(chart.rows.some(r=>r.tone==="neutral")?[{label:"No target",color:"charcoal"}]:[])]:chart.pairedColors?[{label:"Before",color:"slate"},{label:"After: faster",color:"good"},{label:"After: slower",color:"bad"},{label:"After: unchanged / unavailable",color:"charcoal"}]:chart.series;
   legendSeries.forEach(s=>{const label=reviewElement("span","",s.label);label.dataset.color=s.color;legend.appendChild(label);});
   figure.appendChild(legend);
   const max=Math.max(1,...chart.rows.flatMap(r=>r.values).filter(Number.isFinite))*1.12;
@@ -557,7 +605,7 @@ function appendReviewChart(parent, chart) {
     const bars=reviewElement("div","review-chart-bar-group");
     row.values.forEach((v,i)=>{
       if(chart.kind==="targetBars"&&i===1){if(Number.isFinite(v)){const line=reviewElement("div","review-target-line");line.style.bottom=(v/max*100)+"%";line.title="Required: "+reviewNumber(v);bars.appendChild(line);}return;}
-      const bar=reviewElement("div","review-chart-bar "+(i===0&&row.tone?row.tone:chart.series[i].color));
+      const bar=reviewElement("div","review-chart-bar "+(chart.pairedColors&&i===1?(reviewChange(row.values[0],v).tone):i===0&&row.tone?row.tone:chart.series[i].color));
       const val=Number.isFinite(v)?reviewNumber(v,chart.digits??(chart.unit==="sheep"&&Number.isInteger(v)?0:3)):"N/A";
       bar.style.height=Number.isFinite(v)?Math.max(v/max*100,0)+"%":"0%";
       bar.title=chart.series[i].label+": "+(Number.isFinite(v)?reviewNumber(v,chart.unit==="sheep"&&Number.isInteger(v)?0:3):"N/A")+" "+chart.unit;
@@ -589,7 +637,7 @@ function appendReviewAlerts(parent,rows,focusPace=()=>{}){
   for(const raw of rows){
     const a=raw?.type?raw:reviewAlert(raw),card=reviewElement("details","review-alert "+a.tone),summary=reviewElement("summary","");
     summary.append(reviewElement("strong","",a.type),reviewElement("span","review-alert-change",a.change||"View observation"));
-    if(a.range||a.net)summary.appendChild(reviewElement("small","",[a.range?"Sheep "+a.range:"",a.clock,a.net].filter(Boolean).join(" · ")));
+    if(a.range||a.net)summary.appendChild(reviewElement("small","",[a.range?"Sheep "+a.range:"",a.clock,a.comparison,a.net].filter(Boolean).join(" · ")));
     card.append(summary,reviewElement("p","",a.text));
     if(a.first!=null){const button=reviewElement("button","review-panel-size","Highlight on pace graph");button.type="button";button.addEventListener("click",()=>focusPace({first:a.first,last:a.last}));card.appendChild(button);}
     parent.appendChild(card);
@@ -608,12 +656,13 @@ function appendReviewComparison(parent, model, focusPace=()=>{}) {
 }
 function appendReviewPen(parent, model) {
   appendReviewMetrics(parent,[{label:"Confirmed refills",value:model.fills.length},{label:"Total sheep added",value:model.totalAdded},
-    {label:"Average refill amount",value:model.fills.length?reviewNumber(model.totalAdded/model.fills.length,2):"N/A"},{label:"Average time between confirmed refills",value:reviewInterval(model.refillSpacing.average),detail:model.refillSpacing.count+" intervals · saved refill / associated sheep times"}]);
+    {label:"Average refill amount",value:model.fills.length?reviewNumber(model.totalAdded/model.fills.length,2):"N/A"},{label:"Average time between refills",value:reviewInterval(model.refillSpacing.average)}]);
+  appendReviewMetrics(parent,[{label:"Shortest refill interval",value:reviewInterval(model.refillSpacing.min)},{label:"Longest refill interval",value:reviewInterval(model.refillSpacing.max)},{label:"Average sheep between refills",value:reviewNumber(model.refillSheepSpacing.average,1)}]);
   const charts=reviewElement("details","review-detail");charts.open=true;charts.appendChild(reviewElement("summary","","View refill graphs"));appendReviewChart(charts,model.fillsChart);
   const change=reviewChange(model.averageBefore,model.averageAfter);
   appendReviewMetrics(parent,[{label:"Average catch time before refill",value:Number.isFinite(model.averageBefore)?reviewNumber(model.averageBefore)+" s":"N/A"},{label:"Average catch time after refill",value:Number.isFinite(model.averageAfter)?reviewNumber(model.averageAfter)+" s":"N/A"},
     {label:"Catch time difference",value:change.label,tone:change.tone,detail:model.paired+" paired refills"}]);
-  appendReviewChart(charts,model.catchChart);parent.appendChild(charts);
+  appendReviewChart(charts,model.catchChart);appendReviewChart(charts,model.refillIntervalChart);parent.appendChild(charts);
 }
 
 function reviewPanelConfig(title) { return reviewRead(REVIEW_LAYOUT_KEY).panels?.[title] || {}; }
@@ -792,6 +841,7 @@ function reviewReportRuns() {
       sessionDate:elements.sessionDate.value,farm:getCurrentEventName(),runStartDayClockSeconds:run.start,
       actualLastSheepEndDayClockSeconds:run.sheep.at(-1)?.endDayClockSeconds,
       effectiveElapsedSeconds:run.duration,runLengthSeconds:getScheduleSeconds()[run.index]??run.duration,
+      reviewMarkerSettings:run.index===appState.currentRunIndex?cloneSnapshotValue(appState.markerSettings,{}):null,
       reviewTarget:{cycle:target},tally:runTally(run.index,run.sheep.length),qualityRatings:receipts(run.index),
       timingNotes:(appState.timingNotes||[]).filter(n=>n.run===run.index+1),live:run.live};
   });
@@ -830,6 +880,7 @@ function buildReviewExport(type,selected,snapshot=null,comparison=reviewComparis
     const m=reviewRunModel(run),prefix="Run "+(run.runIndex+1)+(run.live?" (in progress)":"");
     add("overview",prefix+" | Performance overview",["Measure","Result"],[
       ...reviewMetricCards(run,m).map(x=>[x.label,x.value+(x.detail?" ("+x.detail+")":"")]),
+      ...[30,15,5].map(n=>reviewAveragePace(m,n)).map(x=>[x.label,x.value+(x.detail?" ("+x.detail+")":"")]),
       ...(!include.has("timing")?[["Average Total Time Per Sheep",reviewNumber(m.metrics[2].mean)+" s"]]:[]),
       ...reviewRunTimingRows(run,m).filter(([label])=>label!=="Average Sheep / Hour")
     ]);
@@ -847,18 +898,18 @@ function buildReviewExport(type,selected,snapshot=null,comparison=reviewComparis
       ...(m.required>0?[["On target / faster",stats.good+" sheep · Avg "+reviewNumber(stats.goodMean)+" s"],["Slower than required",stats.bad+" sheep · Avg "+reviewNumber(stats.badMean)+" s"],
       ...["good","bad"].map(tone=>{const st=stats.longest[tone];return [tone==="good"?"Longest faster stretch":"Longest slower stretch",st?st.rows.length+" sheep (#"+st.rows[0].label+" to #"+st.rows.at(-1).label+"), "+st.rows[0].startClock+" to "+st.rows.at(-1).clock+", "+reviewNumber(Math.abs(st.net))+" s "+(tone==="good"?"gained":"lost"):"N/A"];})]:[])
     ],[m.paceChart]);
-    add("pace",prefix+" | Performance Trends",["Observation","Sheep / period","Change","Time gained / lost"],[...m.trends,...(run.display?.trendFlagRows||[]).map(reviewAlert)].map(a=>[a.type,[a.range,a.clock].filter(Boolean).join(" / ")||"N/A",a.change||a.text,a.net||"N/A"]));
+    add("pace",prefix+" | Performance Trends",["Observation","Sheep / period","Change","Time gained / lost"],[...m.trends,...m.incidents,...(run.display?.trendFlagRows||[]).map(reviewAlert)].map(a=>[a.type,[a.range,a.clock].filter(Boolean).join(" / ")||"N/A",[a.change,a.comparison,a.type==="Recorded incident"?a.text:""].filter(Boolean).join(" | ")||a.text,a.net||"N/A"]));
     add("pen",prefix+" | Pen Refill Performance",["Measure","Result"],[
-      ["Confirmed Refills",m.fills.length],["Total Sheep Added",m.totalAdded],["Average Refill Amount",m.fills.length?reviewNumber(m.totalAdded/m.fills.length,2):"N/A"],["Average time between confirmed refills",reviewInterval(m.refillSpacing.average)+" ("+m.refillSpacing.count+" intervals)"],
+      ["Confirmed Refills",m.fills.length],["Total Sheep Added",m.totalAdded],["Average Refill Amount",m.fills.length?reviewNumber(m.totalAdded/m.fills.length,2):"N/A"],["Average time between refills",reviewInterval(m.refillSpacing.average)],["Shortest refill interval",reviewInterval(m.refillSpacing.min)],["Longest refill interval",reviewInterval(m.refillSpacing.max)],["Average sheep between refills",reviewNumber(m.refillSheepSpacing.average,1)],
       ["Average Catch Time Before Refill (s)",reviewNumber(m.averageBefore)],["Average Catch Time After Refill (s)",reviewNumber(m.averageAfter)],["Paired Refills",m.paired],
       ["Difference",reviewChange(m.averageBefore,m.averageAfter).label]
     ],[],"Confirmed fills; paired clean catches.");
-    add("penDetail",prefix+" | Refill Graphs",[],[],[m.fillsChart,m.catchChart]);
+    add("penDetail",prefix+" | Refill Graphs",[],[],[m.fillsChart,m.catchChart,m.refillIntervalChart]);
     add("penDetail",prefix+" | Refill and Correction Log",["Sheep #","Added","Official Time","Recorded as","Type","Since previous refill","Note"],reviewRefillRows(run,m));
     add("refereeing",prefix+" | Refereeing Results",REVIEW_QUALITY_COLUMNS,reviewQualityRows(run));
-    add("markers",prefix+" | Markers & Events: Drink, Cutter & Comb",["Event","Count","Solo catches","Average Catch (s)","Avg interval"],reviewActivityRows(m.activities.routine),[],"Average catch uses confirmed solo catches; intervals use associated shear starts, not event onset.");
+    add("markers",prefix+" | Markers & Events: Drink, Cutter & Comb",REVIEW_ACTIVITY_SUMMARY_COLUMNS,reviewActivityRows(m.activities.routine),[],"Solo catch averages exclude combined activities. Cutter count includes fresh cutters at full gear changes. Explicit Drink notes on gear changes are counted once. Intervals use associated shear starts; planned intervals are captured settings where available.");
     for(const group of m.activities.routine)add("markerDetail",prefix+" | "+group.label,REVIEW_EVENT_COLUMNS,group.entries.map(reviewEventRow));
-    add("markers",prefix+" | Combined markers",["Combination","Count","Measured","Average Catch (s)","Avg interval"],reviewActivityRows(m.activities.shared));
+    add("markers",prefix+" | Combined markers",REVIEW_SHARED_SUMMARY_COLUMNS,reviewActivityRows(m.activities.shared));
     add("markers",prefix+" | Other Events & Notes",REVIEW_OTHER_COLUMNS,m.activities.other.map(e=>reviewOtherRow(e)),[],"Marker / note entered is save time. Sheep finish is the associated completion, not exact event time.");
     if(include.has("markers")&&sections.at(-1)?.title===prefix+" | Other Events & Notes")sections.at(-1).cellTones=m.activities.other.map(e=>reviewOtherRow(e,m).map(c=>typeof c==="object"?c.className.replace("review-run-",""):""));
     add("log",prefix+" | Individual sheep log",["Sheep","Start","Finish","Catch (s)","Shear (s)","Total (s)","Markers / notes"],m.sheep.map(e=>[

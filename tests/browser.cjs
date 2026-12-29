@@ -35,6 +35,10 @@ async function main(){
     const win=page.locator("#reviewRunModalOverlay .review-workspace");
     await win.waitFor({state:"visible"});
     assert.ok((await win.boundingBox()).width>1300);
+    const rate=win.getByRole("combobox",{name:"Average sheep period"});
+    await rate.selectOption("15");
+    assert.equal(await rate.locator("..").locator(".review-metric-value").textContent(),"0.13");
+    await rate.selectOption("60");
     const max=page.locator("#reviewRunMax");await max.click();
     assert.ok(!(await win.evaluate(e=>e.classList.contains("review-maximized"))));
     let box=await win.boundingBox();

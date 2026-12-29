@@ -24,14 +24,16 @@ function buildDayPdf(report) {
     const overview=report.sections.find(s=>s.title.includes("Performance overview")||s.title==="Record day");
     if(overview) {
       const pick=(...labels)=>overview.body.find(r=>labels.includes(r[0]));
-      const highlights=[pick("Total Sheep Shorn","Timed sheep","Sheep timed"),pick("Run Target Status","Run target","Day target"),pick("Official Count","Official accepted","Accepted by referees"),pick("Rejects")].filter(Boolean);
+      const highlights=[pick("Total Sheep Shorn","Timed sheep","Sheep timed"),pick("Rejects"),pick("Official Count","Official accepted","Accepted by referees"),pick("Run Target Status","Run target","Day target")].filter(Boolean);
       if(highlights.length) {
         room(24);const width=(182-4*(highlights.length-1))/highlights.length;
         highlights.forEach(([label,value],i)=>{
           const x=14+i*(width+4),parts=text(value).split(" (");
           pdf.setFillColor(245,242,239).roundedRect(x,y,width,22,2,2,"F");
           pdf.setFont("helvetica","normal").setFontSize(7.5).setTextColor(...muted);pdf.text(text(label),x+3,y+5);
-          pdf.setFont("helvetica","bold").setFontSize(14).setTextColor(...(label==="Run Target Status"&&parts[0].startsWith("+")?colors.good:label==="Run Target Status"&&parts[0].startsWith("-")?colors.bad:ink));
+          const targetStatus=pick("Run Target Status"),delta=targetStatus?Number(String(targetStatus[1]).split(" (")[0]):NaN;
+          const tone=(label==="Run Target Status"||label==="Total Sheep Shorn")&&Number.isFinite(delta)?(delta>=0?colors.good:colors.bad):ink;
+          pdf.setFont("helvetica","bold").setFontSize(14).setTextColor(...tone);
           pdf.text(pdf.splitTextToSize(parts[0],width-6),x+3,y+12);
           if(parts[1]){pdf.setFont("helvetica","normal").setFontSize(7).setTextColor(...muted);pdf.text(pdf.splitTextToSize(parts[1].replace(/\)$/,""),width-6),x+3,y+18);}
         });y+=28;
@@ -85,7 +87,7 @@ function buildDayPdf(report) {
   function drawDifference(chart){
     const maxValue=Math.max(.001,...chart.rows.map(r=>Math.abs(r.values[0]??0)));
     const base=10**Math.floor(Math.log10(maxValue)),max=[1,2,5,10].map(n=>n*base).find(n=>n>=maxValue*(1-1e-12))||10*base;
-    const rowHeight=4.2;
+    const rowHeight=3.5;
     room(20+chart.rows.length*rowHeight);line(chart.title+" (sheep)",10,true);
     const mid=105,span=65,top=y+5;
     for(const fraction of [-1,-.5,0,.5,1]){
@@ -117,10 +119,10 @@ function buildDayPdf(report) {
       room(64);
       line(chart.title+" ("+chart.unit+")"+(chart.rows.length>perPage?" | "+(offset+1)+" to "+(offset+chunk.length):""),10,true);
       // Shared zero-baseline scale across continuation charts.
-      const startX=25,plotWidth=170,top=y+5,plotHeight=chart.kind==="targetBars"?32:36,bottom=top+plotHeight;
+      const startX=25,plotWidth=170,top=y+5,plotHeight=chart.kind==="targetBars"?26:36,bottom=top+plotHeight;
       let legendX=25;
       pdf.setFontSize(8);
-      const legend=chart.kind==="targetBars"?[{label:"On / above target",color:"good"},{label:"Below target",color:"bad"},{label:"Required"+(chunk.every(r=>r.values[1]===chunk[0].values[1])&&Number.isFinite(chunk[0].values[1])?": "+chunk[0].values[1].toFixed(3):""),color:"amber"},...(chunk.some(r=>r.tone==="neutral")?[{label:"No target",color:"charcoal"}]:[])]:chart.series;
+      const legend=chart.kind==="targetBars"?[{label:"On / above target",color:"good"},{label:"Below target",color:"bad"},{label:"Required"+(chunk.every(r=>r.values[1]===chunk[0].values[1])&&Number.isFinite(chunk[0].values[1])?": "+chunk[0].values[1].toFixed(3):""),color:"amber"},...(chunk.some(r=>r.tone==="neutral")?[{label:"No target",color:"charcoal"}]:[])]:chart.pairedColors?[{label:"Before",color:"slate"},{label:"After: faster",color:"good"},{label:"After: slower",color:"bad"},{label:"After: unchanged",color:"charcoal"}]:chart.series;
       for(const series of legend) {
         if(series.color==="amber"&&chart.kind==="targetBars")pdf.setDrawColor(...colors.amber).setLineDashPattern([1.5,1],0).line(legendX,y,legendX+4,y).setLineDashPattern([],0);
         else pdf.setFillColor(...(colors[series.color]||charcoal)).rect(legendX,y-1,3,3,"F");
@@ -141,7 +143,7 @@ function buildDayPdf(report) {
             if(Number.isFinite(value)){const py=bottom-value/maximum*plotHeight;pdf.setDrawColor(...colors.amber).setLineDashPattern([1.5,1],0).line(startX+i*col,py,startX+(i+1)*col,py).setLineDashPattern([],0);}continue;
           }
           const x=middle-((chart.kind==="targetBars"?1:chart.series.length)*bw)/2+j*bw;
-          const color=j===0&&row.tone?colors[row.tone]:colors[chart.series[j].color];
+          const color=chart.pairedColors&&j===1?colors[!Number.isFinite(row.values[0])||!Number.isFinite(value)||Math.abs(value-row.values[0])<.0005?"neutral":value<row.values[0]?"good":"bad"]:j===0&&row.tone?colors[row.tone]:colors[chart.series[j].color];
           if(Number.isFinite(value)) {
             const height=Math.max(0,value/maximum*plotHeight);
             if(height>0)pdf.setFillColor(...(color||charcoal)).rect(x+.4,bottom-height,bw-.8,height,"F");
@@ -165,7 +167,8 @@ function buildDayPdf(report) {
         startY:y-1,head:[section.columns.map(text)],
         body:section.body.length?section.body.filter(row=>section!==report.sections.find(s=>s.title.includes("Performance overview"))||!["Total Sheep Shorn","Run Target Status","Official Count","Rejects"].includes(row[0])).map(row=>row.map(text)):[["No recorded data",...Array(section.columns.length-1).fill("")]],
         margin:{top:27,left:14,right:14,bottom:18},theme:"striped",rowPageBreak:"avoid",
-        styles:{fontSize:section.title.includes("Individual sheep log")?8:8.5,cellPadding:section.title.includes("Individual sheep log")?1.25:1.8,overflow:"linebreak",textColor:ink},
+        pageBreak:section.title.includes("15-Minute Results")?"avoid":"auto",
+        styles:{fontSize:section.title.includes("Individual sheep log")?8:section.title.includes("15-Minute Results")?7.8:8.5,cellPadding:section.title.includes("Individual sheep log")||section.title.includes("15-Minute Results")?1.15:1.8,overflow:"linebreak",textColor:ink},
         alternateRowStyles:{fillColor:[248,246,243]},headStyles:{fillColor:ink,textColor:255},
         columnStyles:section.columns.length===2?{0:{cellWidth:55,fontStyle:"bold"}}:{},
         didParseCell(data){

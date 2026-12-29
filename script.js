@@ -37,7 +37,7 @@ const APP_ZOOM_STORAGE_KEY = "sheariq.appZoomPercent";
 const APP_ZOOM_MIN_PERCENT = 50;
 const APP_ZOOM_MAX_PERCENT = 125;
 const APP_ZOOM_DEFAULT_PERCENT = 100;
-const SW_CACHE_NAME = "sheariq-shear-tracker-v25";
+const SW_CACHE_NAME = "sheariq-shear-tracker-v26";
 const SHEEP_NOTE_MAX_LENGTH = 200;
 const DEFAULT_AUTOSAVE_INTERVAL_SECONDS = 60;
 const SESSION_TRANSFER_APP = "SHEARiQ Shear Tracker";
@@ -9601,6 +9601,7 @@ function buildCompletedRunSnapshot() {
     currentStats: cloneSnapshotValue(appState.currentStats, {}),
     target: cloneSnapshotValue(appState.target, {}),
     reviewTarget: {cycle:calculateTargetMetrics().requiredCycle},
+    reviewMarkerSettings: cloneSnapshotValue(appState.markerSettings, {}),
     targetPacePredictionSnapshot: cloneSnapshotValue(appState.targetPacePredictionSnapshot, null),
     sheep: cloneSnapshotValue(sheep, []),
     penFillEvents: cloneSnapshotValue(currentRunPenFillEvents, []),
@@ -10725,7 +10726,7 @@ function renderCompletedRunReport(container, snapshot, options = {}) {
   const exportButton=reviewElement("button","review-primary","Export PDF");exportButton.type="button";
   exportButton.addEventListener("click",()=>openReviewExport("run",snapshot));
   toolbar.appendChild(exportButton);container.appendChild(toolbar);
-  appendReviewMetrics(container,reviewMetricCards(snapshot,model));
+  appendReviewOverview(container,snapshot,model);
   const grid = document.createElement("div");
   grid.className = "completed-review-grid";
   const performance=appendReviewRunSection(grid,"Performance / Run Summary",{span:2,label:"Performance Averages",help:"Compares the first and second halves using the recorded sheep times. Best and lowest quarter use measured fractional progress; this does not explain the cause of a change."});
@@ -10761,12 +10762,13 @@ function renderCompletedRunReport(container, snapshot, options = {}) {
   if(model.unmatchedNotes.length){const archived=reviewElement("details","review-detail");archived.appendChild(reviewElement("summary","","Saved interval notes (unmatched archive)"));appendReviewRunDataTable(archived,["Range","Status"],model.unmatchedNotes.map(r=>[r[0],r[4]]));timing.appendChild(archived);}
   const buckets=appendReviewRunSection(grid,"Run pace graph",{span:3,label:"Run Pace Graph",help:"Each point is one sheep. Green is on or faster than required; red is slower. Compare periods, or select a sheep. Optional averages and quarter boundaries. Marker colours match the live graph; green/red centres retain pace. Highlight streaks to inspect associated records."});
   focusPace=appendReviewPace(buckets,model.paceChart,pick=>highlightSheep(pick),pick=>highlightSheep(pick,true))||(()=>{});
-  const penPlanner=appendReviewRunSection(grid,"Pen Refill Planner",{span:2,help:"Confirmed fills only for quantities. Before and after use two clean recorded catches on each side. Assumed fills and corrections appear separately in the log. Differences do not establish cause."});
+  const penPlanner=appendReviewRunSection(grid,"Pen Refill Planner",{span:2,help:"Intervals use saved refill times or associated sheep times. Confirmed fills only for quantities. Before and after use two clean recorded catches on each side. Assumed fills and corrections appear separately in the log. Differences do not establish cause."});
   appendReviewPen(penPlanner,model);
   const penDetail=reviewElement("details","review-detail");penDetail.appendChild(reviewElement("summary","","View refill and correction log"));
   appendReviewRunDataTable(penDetail,["Sheep #","Added","Official Time","Recorded as","Type","Since previous refill","Note"],reviewRefillRows(snapshot,model),"No pen refill events captured.");penPlanner.appendChild(penDetail);
-  const flags=appendReviewRunSection(grid,"Trend Flags",{label:"Performance Trends",span:1,help:"Saved observations from the live dashboard. Time gained or lost is measured, not an explanation of cause."});
+  const flags=appendReviewRunSection(grid,"Trend Flags",{label:"Performance Trends",span:1,help:"Sustained changes compare consecutive blocks of five unmarked sheep, excluding isolated spikes. Recorded incidents use typical unmarked total time as a reference, not a measured delay. Original live observations are preserved."});
   if(model.trends.length){flags.appendChild(reviewElement("h5","review-subheading","Largest sustained changes"));appendReviewAlerts(flags,model.trends,selection=>focusPace(selection));}
+  if(model.incidents.length){const incidents=reviewElement("details","review-detail");incidents.appendChild(reviewElement("summary","","Recorded incidents and following performance ("+model.incidents.length+")"));appendReviewAlerts(incidents,model.incidents,selection=>focusPace(selection));flags.appendChild(incidents);}
   const savedTrends=reviewElement("details","review-detail");savedTrends.appendChild(reviewElement("summary","","Saved live observations"));appendReviewAlerts(savedTrends,snapshot.display?.trendFlagRows||[],selection=>focusPace(selection));flags.appendChild(savedTrends);
   const markers=appendReviewRunSection(grid,"Markers / activities",{span:3,label:"Markers & Events",help:"Regular markers and custom events in one panel. Time is when the marker was saved against the official clock; legacy entries show the associated sheep finish instead. Catch duration includes the entire recorded catch, not just the event. Only routine activities share catch averages. Incident markers and notes are observations, not measured delays."});
   appendReviewActivityPanel(markers,model.activities,model,()=>{
