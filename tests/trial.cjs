@@ -86,6 +86,34 @@ async function test(){
   })()`);
   console.log("Mock Shelly cord pulls during a custom porthole note, Settings and referee entry passed");
   fresh()(`
+    elements.farmInput.value="Te Pā · Simon Goss";
+    elements.targetSheepInput.value="720";
+    appState.recordType="strongWoolLambs";
+    elements.recordType.value=appState.recordType;
+    begin();cycle(5,35);cycle(5,35);updateStatsPanel();updatePenStateDisplay();updatePenFillForecastDisplay();
+    const before=JSON.stringify(appState.sheep);
+    const live=liveTvSnapshot();
+    assert.equal(live.event,"Te Pā · Simon Goss");
+    assert.equal(live.timed,2);assert.equal(live.dayTimed,2);
+    assert.equal(live.official,null);assert.equal(live.rating,null);
+    assert.equal(live.targetCatch,tvRead("estimatedLastCatchTime"));
+    assert.equal(live.finalCatch,tvRead("maxCatchTime"));
+    assert.equal(live.runProjected,Number(tvRead("projectedTotal")));
+    assert.equal(live.hourly,appState.currentStats.sheepPerHour);
+    assert.equal(live.pen,Math.max(0,Math.floor(getCurrentPenStateFromEvents().currentPenCount)));
+    assert.ok(live.penSource.includes("assumed")||live.penSource.includes("recorded"));
+    assert.ok(Number.isFinite(live.runAhead));assert.notEqual(live.paceDifference,"—");
+    setPaused(true);updateStatsPanel();updatePenStateDisplay();updatePenFillForecastDisplay();
+    const paused=liveTvSnapshot();
+    assert.equal(paused.state,"Paused");assert.equal(paused.active,false);
+    assert.equal(paused.pen,live.pen);assert.equal(paused.hourly,live.hourly);
+    assert.equal(paused.drink,"—");assert.equal(paused.alert,"—");assert.equal(paused.refill,"—");
+    assert.equal(paused.targetCatch,tvRead("estimatedLastCatchTime"));
+    assert.equal(JSON.stringify(appState.sheep),before);
+  `);
+  console.log("TV operator predictions, pen count, unavailable results and paused feed passed");
+
+  fresh()(`
     function press(key,tag="BUTTON",props={}){
       const event={key,target:Object.assign(new HTMLElement(),{tagName:tag}),
         preventDefault(){this.defaultPrevented=true},stopPropagation(){},...props};
@@ -356,9 +384,8 @@ async function test(){
     const tv=liveTvSnapshot();
     assert.equal(tv.rating,"11");assert.equal(tv.dayRating,11);
     assert.equal(tv.rows.length,appState.sheep.length);
-    assert.equal(tvCadence("drink",449,7200,true),"00:01");
-    assert.equal(tvCadence("drink",450,7200,true),"Due now");
-    assert.equal(tvCadence("drink",450,7200,false),"—");
+    assert.equal(tvPaceDifference("On pace: 0.41s spare per sheep. Projected run total: 142 sheep, on target.").text,"0.41 s faster");
+    assert.equal(tvPaceDifference("Behind: 0.45s slow per sheep.").tone,"bad");
     appState.qualityRatings=savedRatings;
 
     assert.equal(reviewAveragePace({sheep:Array(166),target:163,scheduled:7200,duration:7200},15).value,"20.75");

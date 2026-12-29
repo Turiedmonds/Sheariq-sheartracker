@@ -37,7 +37,7 @@ const APP_ZOOM_STORAGE_KEY = "sheariq.appZoomPercent";
 const APP_ZOOM_MIN_PERCENT = 50;
 const APP_ZOOM_MAX_PERCENT = 125;
 const APP_ZOOM_DEFAULT_PERCENT = 100;
-const SW_CACHE_NAME = "sheariq-shear-tracker-v28";
+const SW_CACHE_NAME = "sheariq-shear-tracker-v29";
 const SHEEP_NOTE_MAX_LENGTH = 200;
 const DEFAULT_AUTOSAVE_INTERVAL_SECONDS = 60;
 const SESSION_TRANSFER_APP = "SHEARiQ Shear Tracker";
@@ -11458,7 +11458,7 @@ function dayOutlook() {
 function outlookText() {
   const {buffer,required,projected,recent,remaining}=dayOutlook();
   const parts=[];
-  if (buffer!==null) parts.push("Pace buffer " + formatDeltaPlain(buffer));
+  if (buffer!==null) parts.push("Day pace: " + (Math.abs(buffer)<0.5?"on target":formatTargetPaceCountdownDisplay(Math.abs(buffer)) + (buffer>0?" ahead of target":" behind target")));
   if (remaining && required!==null) parts.push(required.toFixed(2)+" s/sheep needed");
   if (remaining && projected!==null) parts.push("Projected day total " + projected + " at run pace");
   if (remaining && recent!==null) parts.push(recent + " if latest five continue");

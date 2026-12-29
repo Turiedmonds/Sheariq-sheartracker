@@ -109,6 +109,13 @@ async function main(){
     await tv.setViewportSize({width:1920,height:1080});
     await tv.waitForFunction(()=>!document.getElementById("screen").classList.contains("stale"));
     assert.ok((await tv.locator("#state").textContent()).includes("SIMULATION"));
+    assert.equal(await tv.locator("header img").count(),0);
+    assert.equal(await tv.locator("#official").textContent(),"—");
+    assert.ok((await tv.locator("#countdown").getAttribute("class")).includes("hero"));
+    assert.equal(await tv.locator(".reminders > div").count(),2);
+    assert.ok(await tv.locator("#clock").evaluate(e=>parseFloat(getComputedStyle(e).fontSize)>50));
+    assert.ok(await tv.locator(".panels article").evaluateAll(cards=>cards.every(c=>c.scrollHeight<=c.clientHeight+2)));
+
     for(const [width,height] of [[1920,1080],[1280,720],[1024,768]]){
       await tv.setViewportSize({width,height});
       await tv.waitForFunction(()=>{const r=document.getElementById("screen").getBoundingClientRect();return r.left>=-1&&r.top>=-1&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1;});
