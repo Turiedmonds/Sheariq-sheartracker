@@ -88,3 +88,12 @@ assert.equal(node("refillAdvice").textContent,"Normal refills");
 assert.equal(node("finalRefill").textContent,"To be determined");
 assert.equal(node("finalCatchMargin").textContent,"—");
 console.log("TV simplified tally, final catch/margin, and next refill rendering passed.");
+
+// Paused crew still see the operator's text, with no active cue emphasis.
+vm.runInContext('actualRender({phase:"paused",state:"Paused",active:false,run:2,rows:[],graphRows:[],alert:"Drink in 40s",drink:"in 00:40",alertType:"drink",drinkSoon:false,penUntil:2,penAlert:"soon",refill:"—"})',ctx);
+assert.equal(node("alert").textContent,"Drink in 40s");
+assert.equal(node("drink").textContent,"in 00:40");
+assert.ok(!node("alertBox").classList.contains("activity-active"));
+assert.ok(!node("drinkBox").classList.contains("activity-active"));
+assert.ok(!node("refillBox").classList.contains("refill-soon"));
+console.log("Paused TV text retained without active cues.");

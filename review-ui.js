@@ -1113,7 +1113,7 @@ function liveTvSnapshot(){
     countdownLabel:appState.breakActive?"Break remaining":"Run remaining",
     timed:m.physicalSheepDoneThisRun,dayTimed:getPhysicalDaySheepCount(),official:progress.reported?progress.accepted:null,rejected:progress.reported||progress.rejected?progress.rejected:null,
     rating:quality.latest?quality.latest.r.qualityRating:null,dayRating:quality.mean,warnings:quality.warnings,
-    current:Number.isFinite(currentSeconds)?currentSeconds:null,currentTone,catchNow:inRun&&Number.isFinite(sheepTiming.catchTime)?formatSeconds(sheepTiming.catchTime):"—",shearNow:inRun&&Number.isFinite(sheepTiming.shearTime)?formatSeconds(sheepTiming.shearTime):"—",
+    current:Number.isFinite(currentSeconds)?Math.round(currentSeconds*1000)/1000:null,currentTone,catchNow:inRun&&Number.isFinite(sheepTiming.catchTime)?tvRead("currentCatch"):"—",shearNow:inRun&&Number.isFinite(sheepTiming.shearTime)?tvRead("currentShear"):"—",
     currentLeft:Number.isFinite(currentSeconds)&&m.requiredCycle>0?formatSeconds(Math.abs(m.requiredCycle-currentSeconds))+" "+(currentSeconds<=m.requiredCycle?"left":"over"):"—",
     avgCatch:rows.length?appState.currentStats.avgCatch:null,avgShear:rows.length?appState.currentStats.avgShear:null,avgTotal:rows.length?appState.currentStats.avgCycle:null,
     hourly:rows.length?appState.currentStats.sheepPerHour:null,avgTotalTone:rows.length?paceTone(appState.currentStats.avgCycle,m.requiredCycle,0.05):"",
@@ -1127,8 +1127,8 @@ function liveTvSnapshot(){
     nextFillAmount:penState?tvRead("penFillNextAmount"):"—",refillAdvice:penState?tvRead("penFillCrewAdvice"):"—",finalRefill:penState?tvRead("penFillForecastFinal"):"—",penFinalCatch:penState?tvRead("penFillLastCatchOpportunity"):"—",
     refill:active?tvRead("penFillEarlyReminder"):"—",
     penAlert:active?dashboardPenAlert:"",
-    drink:active?tvRead("nextDrinkCountdown"):"—",drinkSoon:drinkState?.mode==="due-now"||drinkState?.mode==="countdown"&&drinkState.secondsUntilNextDrink<=60,
-    alert:active?tvRead("timingAlert"):"—",alertType:active?tvTimingAlertType():"",rows,graphRows,graphCounts};
+    drink:inRun?tvRead("nextDrinkCountdown"):"—",drinkSoon:drinkState?.mode==="due-now"||drinkState?.mode==="countdown"&&drinkState.secondsUntilNextDrink<=60,
+    alert:inRun?tvRead("timingAlert"):"—",alertType:active?tvTimingAlertType():"",rows,graphRows,graphCounts};
 }
 // Pull updates from the visible TV. This does not rely on a timer in the
 // background operator window; a reloaded dashboard can answer again.

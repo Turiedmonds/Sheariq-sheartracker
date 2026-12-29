@@ -144,13 +144,13 @@ async function test(){
     assert.match(tv.penFinalCatch,/before bell/);
     assert.equal(tv.finalRefill,tvRead("penFillForecastFinal"));
     assert.equal(tv.penFinalCatch,tvRead("penFillLastCatchOpportunity"));
-    assert.equal(tvRead("finalCatchBasis"),"Pen refill forecast");
+    assert.equal(tvRead("finalCatchBasis"),"Final catch margin");assert.equal(document.getElementById("finalCatchBasis").title,"Pen refill forecast");
     assert.equal(tv.finalCatch+" · "+tv.finalCatchMargin,tv.penFinalCatch);
     assert.equal(tv.finalCatch,tvRead("maxCatchTime"));
     assert.equal(tv.finalCatchMargin,tvRead("finalCatchMargin"));
     appState.predictedCatchClockMode="run";updatePenFillForecastDisplay();
     assert.match(liveTvSnapshot().finalCatch,/into run/);
-    assert.equal(liveTvSnapshot().finalCatchMargin,tv.finalCatchMargin);
+    assert.equal(liveTvSnapshot().finalCatch+" · "+liveTvSnapshot().finalCatchMargin,liveTvSnapshot().penFinalCatch);
     appState.predictedCatchClockMode="day";updatePenFillForecastDisplay();
     assert.equal(liveTvSnapshot().finalCatch,tv.finalCatch);
     correctClock(2);updatePenFillForecastDisplay();
@@ -162,7 +162,7 @@ async function test(){
     assert.equal(liveTvSnapshot().finalCatchMargin,held.finalCatchMargin);
     setPaused(false);
     appState.penFillEvents=[];updatePenFillForecastDisplay();
-    assert.equal(tvRead("finalCatchBasis"),"Average pace estimate");
+    assert.equal(tvRead("finalCatchBasis"),"Final catch margin");assert.equal(document.getElementById("finalCatchBasis").title,"Average pace estimate");
     assert.equal(liveTvSnapshot().finalRefill,"Waiting for catch data");
     assert.equal(liveTvSnapshot().refillAdvice,"Normal refills");
     assert.equal(liveTvSnapshot().finalCatch,tvRead("maxCatchTime"));
@@ -216,6 +216,89 @@ async function test(){
       assert.equal(chosen.result.safeCount,highest);
 
     }
+    // Independent oracle: absolute door/ON schedule, with stock tracked at ON.
+    // Do not call simulateRefillSequence to generate the reference results.
+    function reference(input,vector){
+      const {rule,profile,penState,runDurationSeconds:end,effectiveElapsedSeconds:now}=input;
+      let stock=penState.currentPenCount,number=penState.physicalSheepTakenFromPen;
+      let offset=penState.sheepTakenSinceLastFill,initial=stock+offset;
+      let door=now+(input.activeShear?Math.max(0,profile.shear-input.shearElapsed):0);
+      let underway=input.catchElapsed, fills=[],safe=[];
+      const add=(on,nextDoor)=>{
+        if(stock>rule.refillTriggerLeft||nextDoor>end-10)return;
+        const amount=rule.defaultRefillAmount-(vector[fills.length]||0);
+        if(stock+amount>rule.maxPen||amount<=0)return;
+        fills.push({number,time:on,amount});
+        initial=stock+=amount;offset=0;
+      };
+      if(!underway)add(now,door);
+      while(door<end&&stock>0){
+        if(!underway&&door<=end-10)safe.push({time:door,number:number+1,fill:fills.length,offset:offset+1,initial});
+        const on=door+Math.max(0,profile.catchAt(stock,initial,offset+1)-underway);
+        underway=0;
+        stock--;number++;offset++;
+        door=on+profile.shear;
+        add(on,door);
+      }
+      const last=safe.at(-1);
+      const after=fills.length?safe.filter(c=>c.fill===fills.length):[];
+      const useful=after.filter(c=>c.initial===rule.maxPen&&c.offset<=profile.useful).length;
+      return {fills,safe,last,after,useful,inside:!!(last&&after.includes(last)&&last.initial===rule.maxPen&&last.offset<=profile.useful)};
+    }
+    function score(r,vector,rule){
+      const used=vector.slice(0,r.fills.length);
+      return [r.safe.length,r.useful,+r.inside,r.inside?r.last.time:0,-used.reduce((a,b)=>a+b,0),-Math.max(0,...used),-used.filter(Boolean).length];
+    }
+    function betterScore(a,b){for(let i=0;i<a.length;i++){if(Math.abs(a[i]-b[i])>=.001)return a[i]>b[i];}return false;}
+    function verifyOracle(input,slots){
+      const chosen=chooseRefillSequence(input),normal=reference(input,[]);
+      let bestScore=score(normal,[],input.rule);
+      function visit(v){
+        if(v.length<slots){for(let x=0;x<=2;x++)visit([...v,x]);return;}
+        const r=reference(input,v);
+        if(!r.fills.length||r.fills.at(-1).amount!==input.rule.defaultRefillAmount||!r.after.length)return;
+        const rank=score(r,v,input.rule);if(betterScore(rank,bestScore))bestScore=rank;
+      }
+      visit([]);
+      const expected=reference(input,chosen.reductions);
+      assert.equal(chosen.result.safeCount,expected.safe.length);
+      assert.equal(chosen.result.afterCount,expected.after.length);
+      assert.equal(chosen.result.usefulUsed,expected.useful);
+      assert.equal(chosen.result.finalCatchInUsefulWindow,expected.inside);
+      assert.ok(Math.abs((chosen.result.finalCatch?.time||0)-(expected.last?.time||0))<1e-6);
+      assert.equal(chosen.result.points.length,expected.fills.length);
+      chosen.result.points.forEach((p,i)=>{const f=expected.fills[i];assert.equal(p.sheepNumber,f.number);assert.equal(p.fillAmount,f.amount);assert.ok(Math.abs(p.effectiveElapsedSeconds-f.time)<1e-6);});
+      assert.ok(!betterScore(bestScore,score(expected,chosen.reductions,input.rule)));
+      assert.ok(!chosen.searchLimited);
+    }
+    verifyOracle(shot,4);
+    verifyOracle({...shot,effectiveElapsedSeconds:5615,shearElapsed:10.263},4);
+    for(const remaining of [10,32,80,330,500,680,900]){
+      for(const stock of [2,3,5,9]){
+        const fixture={...input,penState:{physicalSheepTakenFromPen:125,currentPenCount:stock,sheepTakenSinceLastFill:10-stock},
+          runDurationSeconds:input.effectiveElapsedSeconds+remaining};
+        verifyOracle(fixture,5);
+      }
+    }
+    // Already in the catching pen at the threshold: no phantom refill
+    // or faster catch before the next ON, which removes that sheep.
+    const underway={...input,activeShear:false,shearElapsed:0,catchElapsed:2,
+      penState:{physicalSheepTakenFromPen:128,currentPenCount:2,sheepTakenSinceLastFill:8}};
+    const underwayPlan=simulateRefillSequence(underway);
+    assert.equal(underwayPlan.points[0].sheepNumber,129);
+    assert.equal(underwayPlan.points[0].secondsFromNow,5);
+    assert.equal(underwayPlan.points[0].resultingPenCount,9);
+    verifyOracle(underway,4);
+    verifyOracle({...underway,catchElapsed:9},4);
+    // The clocks display 9:44:28 and 9:45:00: the displayed margin
+    // must be 32 seconds even when the raw interval is 31.2 seconds.
+    const display=formatFinalCatchForecast(6268.8,5615,6300,9*3600+33*60+35);
+    assert.equal(display.text,"9:44:28 AM");assert.equal(display.margin,"32s before bell");
+    assert.equal(formatFinalCatchForecast(6290,5615,6300,34415).margin,"10s before bell");
+    const midnight=formatFinalCatchForecast(100.8,0,132,86300);
+    assert.equal(midnight.text,"12:00:00 AM");assert.equal(midnight.margin,"32s before bell");
+    const day=outlookText({buffer:22,required:44.31,projected:723,target:732,remaining:18000,recent:null});
+    assert.match(day,/22s ahead at this point/);assert.match(day,/723 \\/ 732 \\(9 short\\)/);
     // Confirmed actual quantity (not recommendation) controls next trigger.
     const confirmed={runIndex:0,recordType:"strongWoolEwes",physicalSheepTakenFromPen:120,
       resultingPenCount:9,actualFillAmount:7,recommendedFillAmount:8,source:"custom"};
@@ -237,6 +320,7 @@ async function test(){
     assert.ok(selected.evaluations<=MAX_REFILL_PLAN_EVALUATIONS);
     console.log("Refill anchor, reductions, full final fill, safe catch margin, confirmed samples, automatic and TV parity passed");
   })()`);
+  console.log("Refill planner: independent exhaustive event-clock oracle, 11:25/11:26, in-progress catch, margin display and day progress passed");
   await fresh()(`(async()=>{
     begin();appState.simulationMode=false;
     let motor=false;
@@ -290,7 +374,7 @@ async function test(){
     assert.equal(live.targetCatch,tvRead("estimatedLastCatchTime"));
     assert.equal(live.finalCatch,tvRead("maxCatchTime"));
     assert.equal(live.finalCatchMargin,tvRead("finalCatchMargin"));
-    assert.equal(tvRead("finalCatchBasis"),"Average pace estimate");
+    assert.equal(tvRead("finalCatchBasis"),"Final catch margin");assert.equal(document.getElementById("finalCatchBasis").title,"Average pace estimate");
     assert.match(live.finalCatchMargin,/before bell/);
     assert.equal(live.runProjected,Number(tvRead("projectedTotal")));
     assert.equal(live.hourly,appState.currentStats.sheepPerHour);
@@ -313,7 +397,7 @@ async function test(){
     const paused=liveTvSnapshot();
     assert.equal(paused.state,"Paused");assert.equal(paused.active,false);
     assert.equal(paused.pen,live.pen);assert.equal(paused.hourly,live.hourly);
-    assert.equal(paused.drink,"—");assert.equal(paused.alert,"—");assert.equal(paused.refill,"—");
+    assert.equal(paused.drink,tvRead("nextDrinkCountdown"));assert.equal(paused.alert,tvRead("timingAlert"));assert.equal(paused.refill,"—");
     assert.equal(paused.targetCatch,tvRead("estimatedLastCatchTime"));
     assert.equal(JSON.stringify(appState.sheep),before);
     setPaused(false);updateStatsPanel();
@@ -360,6 +444,17 @@ async function test(){
     setPaused(true);tv=liveTvSnapshot();
     assert.equal(tv.penAlert,"");assert.equal(tv.alertType,"");assert.ok(!tv.drinkSoon);
   `);
+  fresh()(`
+    begin();advance(410);
+    const live=liveTvSnapshot();assert.equal(live.drink,"in 00:40");assert.equal(live.alert,"Drink in 40s");
+    setPaused(true);const held=liveTvSnapshot();assert.equal(held.drink,live.drink);assert.equal(held.alert,live.alert);
+    assert.equal(held.drinkSoon,false);advance(120);
+    assert.equal(liveTvSnapshot().drink,held.drink);assert.equal(liveTvSnapshot().alert,held.alert);
+    setPaused(false);advance(40);
+    assert.equal(liveTvSnapshot().alert,"Drink now");
+    setPaused(true);advance(120);assert.equal(liveTvSnapshot().alert,"Drink now");
+    setPaused(false);advance(36);assert.notEqual(liveTvSnapshot().alert,"Drink now");
+  `);
   console.log("TV activity icons, confirmed refill attribution, dashboard reminder cues and pause passed");
   fresh()(`
     elements.targetSheepInput.value="720";
@@ -383,6 +478,13 @@ async function test(){
     assert.equal(tv.catchNow,elements.currentCatch.textContent);
     assert.equal(tv.shearNow,elements.currentShear.textContent);
     assert.equal(tv.currentTone,"good");assert.ok(tv.current<tv.required);
+    assert.equal(tv.catchNow,"1.000s");
+    assert.equal(tv.shearNow,"1.000s");
+    assert.equal(tv.current,2);
+    const precise=formatLiveSheepTimingComponents({total:17.692,catchTime:7.429,shearTime:10.263});
+    assert.equal(precise.catchTime,"7.429s");assert.equal(precise.shearTime,"10.263s");
+    const fractional=formatLiveSheepTimingComponents({total:17.6928,catchTime:7.4294,shearTime:10.2634});
+    assert.equal(fractional.catchTime,"7.429s");assert.equal(fractional.shearTime,"10.264s");
     advance(60);tv=liveTvSnapshot();
     assert.equal(tv.currentTone,"bad");assert.ok(tv.current>tv.required);
     assert.equal(formatSeconds(tv.current),elements.currentTotalSheepTime.textContent);

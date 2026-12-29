@@ -37,7 +37,7 @@ const APP_ZOOM_STORAGE_KEY = "sheariq.appZoomPercent";
 const APP_ZOOM_MIN_PERCENT = 50;
 const APP_ZOOM_MAX_PERCENT = 125;
 const APP_ZOOM_DEFAULT_PERCENT = 100;
-const SW_CACHE_NAME = "sheariq-shear-tracker-v36";
+const SW_CACHE_NAME = "sheariq-shear-tracker-v37";
 const SHEEP_NOTE_MAX_LENGTH = 200;
 const DEFAULT_AUTOSAVE_INTERVAL_SECONDS = 60;
 const SESSION_TRANSFER_APP = "SHEARiQ Shear Tracker";
@@ -3791,7 +3791,7 @@ function simulateRefillSequence(options, reductions = []) {
   const points=[], catches=[];
   let t=now, n=Number(penState.physicalSheepTakenFromPen), stock=Number(penState.currentPenCount);
   let initial=stock+Number(penState.sheepTakenSinceLastFill||0), offset=Number(penState.sheepTakenSinceLastFill||0);
-  if(![t,end,n,stock,cycle].every(Number.isFinite)||cycle<=0||t>=end||stock<0)return {points,catches,safeCount:0,finalCatch:null,usefulUsed:0};
+  if(![t,end,n,stock,cycle].every(Number.isFinite)||cycle<=0||t>=end||stock<0)return {points,catches,safeCount:0,finalCatch:null,usefulUsed:0,finalCatchInUsefulWindow:false,afterCount:0};
   const shear=profile.shear??cycle*0.85;
   let active=options.activeShear, catchElapsed=options.catchElapsed||0;
   const cutoff=end-REFILL_CATCH_MARGIN_SECONDS;
@@ -3808,8 +3808,9 @@ function simulateRefillSequence(options, reductions = []) {
       resultingPenCount:stock,secondsFromNow:t-now,effectiveElapsedSeconds:t,secondsBeforeRunEnd:end-t,isCurrentFill:t===now,stockBefore:before});
   };
   const remainingShear=active?Math.max(0,shear-options.shearElapsed):0;
-  const remainingCatch=catchElapsed?Math.max(0,(profile.catchAt(stock,initial,offset+1)??Math.max(0.1,cycle-shear))-catchElapsed)+shear:0;
-  refill(t+remainingShear+remainingCatch);
+  // A catch already underway started with the existing stock. Do not
+  // refill or reprice that catch before its next motor-ON stock removal.
+  if(!catchElapsed)refill(t+remainingShear);
   if(active)t+=remainingShear;
   for(let k=0;k<2000&&t<end&&stock>0;k++){
     const catchTime=profile.catchAt(stock,initial,offset+1)??Math.max(0.1,cycle-shear);
@@ -10879,7 +10880,7 @@ function dayOutlook() {
   const change=paceChange(appState.sheep,"fullCycle");
   const forecast=seconds=>!remaining ? progress.paceCount :
     seconds>0 ? progress.paceCount+Math.floor(remaining/seconds) : null;
-  return {progress,buffer,required,remaining,projected:forecast(avg),
+  return {progress,buffer,required,remaining,target,projected:forecast(avg),
     recent:change?.sustained ? forecast(change.latest) : null};
 }
 
@@ -10893,11 +10894,11 @@ function runTargetPosition(target, elapsed, duration) {
 }
 
 function outlookText(outlook = dayOutlook()) {
-  const {buffer,required,projected,recent,remaining}=outlook;
+  const {buffer,required,projected,recent,remaining,target}=outlook;
   const parts=[];
-  if (buffer!==null) parts.push("Day pace: " + (Math.abs(buffer)<0.5?"on target":formatTargetPaceCountdownDisplay(Math.abs(buffer)) + (buffer>0?" ahead of target":" behind target")));
+  if (buffer!==null) parts.push("Day progress: " + (Math.round(Math.abs(buffer))===0?"on target at this point":formatTargetPaceCountdownDisplay(Math.round(Math.abs(buffer))) + (buffer>0?" ahead at this point":" behind at this point")));
   if (remaining && required!==null) parts.push(required.toFixed(2)+" s/sheep needed");
-  if (remaining && projected!==null) parts.push("Projected day total " + projected + " at run pace");
+  if (remaining && projected!==null) parts.push("Predicted day tally: " + projected + (target>0 ? " / " + target + (projected===target?" (on target)":" ("+Math.abs(projected-target)+(projected>target?" above target":" short")+")") : "") + " at run pace");
   if (remaining && recent!==null) parts.push(recent + " if latest five continue");
   return parts.join(" · ");
 }
@@ -13713,8 +13714,8 @@ function getLatchedTimingCadenceNowAlert(alertType, eventTime, elapsedSeconds, r
   if (!Number.isFinite(safeElapsedSeconds) || safeElapsedSeconds < safeEventTime) return null;
 
   const existingLatch = armTimingCadenceAlertLatch(alertType, safeEventTime);
-  const nowMs = recordNow();
-  const existingExpiresAtMs = Number(existingLatch?.expiresAtMs);
+  const nowMs = getLiveDisplayNowMs();
+  const existingExpiresAtMs = existingLatch?.expiresAtMs ?? Infinity;
   if (Number.isFinite(existingExpiresAtMs) && existingExpiresAtMs <= nowMs) {
     clearTimingCadenceAlertLatch(alertType);
     return null;
@@ -14625,6 +14626,17 @@ function selectFinalCatchPrediction(planner, {elapsed, duration, averageCatch, c
   return {time:Number.isFinite(time)&&time>=elapsed&&time<=duration-REFILL_CATCH_MARGIN_SECONDS?time:null,source};
 }
 
+// Match the displayed whole-second clocks; keep the raw ten-second
+// cutoff in the optimiser, independent of presentation rounding.
+function formatFinalCatchForecast(time,elapsed,duration,clock,mode="day") {
+  if(!Number.isFinite(time)||!Number.isFinite(duration))return {text:"N/A",margin:"N/A"};
+  const origin=mode==="run"?0:Number.isFinite(clock)?clock-elapsed:null;
+  if(origin===null)return {text:"N/A",margin:"N/A"};
+  const catchSecond=Math.floor(origin+time),bellSecond=Math.floor(origin+duration);
+  return {text:mode==="run"?formatTargetPaceCountdownDisplay(catchSecond)+" into run":formatPenFillClockAmPm(catchSecond),
+    margin:formatPenFillCountdownDisplay(bellSecond-catchSecond)+" before bell"};
+}
+
 function updateSharedFinalCatchDisplay(planner, elapsed=getEffectiveElapsedSeconds(), duration=getCurrentRunDurationSeconds(), clock=getCurrentDayClockSeconds()) {
   const prediction=selectFinalCatchPrediction(planner,{
     elapsed,duration,averageCatch:calculateTargetMetrics().predictedFinalCatchRunSeconds,cycle:appState.currentStats.avgCycle,
@@ -14632,11 +14644,12 @@ function updateSharedFinalCatchDisplay(planner, elapsed=getEffectiveElapsedSecon
     reliableTiming:!appState.awaitingCatchBaseline&&!appState.recoveryPending&&!appState.uncertainRecoveryActive
   });
   const time=prediction.time;
-  const text=time===null?"N/A":appState.predictedCatchClockMode==="run"
-    ?formatPredictedCatchTime(time):Number.isFinite(clock)?formatPenFillClockAmPm(clock+time-elapsed):"N/A";
-  setText(elements.maxCatchTime,text);
-  setText(document.getElementById("finalCatchMargin"),time===null?"N/A":formatPenFillCountdownDisplay(duration-time)+" before bell");
-  setText(document.getElementById("finalCatchBasis"),prediction.source||"Estimate");
+  const display=formatFinalCatchForecast(time,elapsed,duration,clock,appState.predictedCatchClockMode);
+  setText(elements.maxCatchTime,display.text);
+  setText(document.getElementById("finalCatchMargin"),display.margin);
+  const basis=document.getElementById("finalCatchBasis");
+  setText(basis,"Final catch margin");
+  if(basis)basis.title=prediction.source||"No forecast available";
 }
 
 function updatePenFillForecastDisplay() {
@@ -14761,7 +14774,8 @@ function updatePenFillForecastDisplay() {
   const clockAt=t=>Number.isFinite(currentClock)&&Number.isFinite(t)?formatPenFillClockAmPm(currentClock+t-elapsedSeconds):"N/A";
   const nextText=next?(next.isCurrentFill?"Sheep "+next.sheepNumber+": Refill now":"Sheep "+next.sheepNumber+": in "+formatPenFillCountdownDisplay(next.effectiveElapsedSeconds-elapsedSeconds)+" · "+clockAt(next.effectiveElapsedSeconds)):"No more refills expected";
   const finalText=!planner.planning&&remainingRunSeconds>0?"To be determined":!planner.timingKnown&&remainingRunSeconds>0?"Waiting for timing":!planner.profileAvailable&&remainingRunSeconds>0?"Waiting for catch data":final?clockAt(final.effectiveElapsedSeconds)+" · Sheep "+final.sheepNumber:"N/A";
-  const catchText=planner.profileAvailable&&planner.timingKnown&&!appState.awaitingCatchBaseline&&!appState.recoveryPending&&!appState.uncertainRecoveryActive&&planner.finalCatch?clockAt(planner.finalCatch.time)+" · "+formatPenFillCountdownDisplay(planner.finalCatchMargin)+" before bell":"N/A";
+  const finalCatchDisplay=formatFinalCatchForecast(planner.finalCatch?.time,elapsedSeconds,runDurationSeconds,currentClock,appState.predictedCatchClockMode);
+  const catchText=planner.profileAvailable&&planner.timingKnown&&!appState.awaitingCatchBaseline&&!appState.recoveryPending&&!appState.uncertainRecoveryActive&&planner.finalCatch&&planner.finalCatch.time>=elapsedSeconds&&finalCatchDisplay.text!=="N/A"?finalCatchDisplay.text+" · "+finalCatchDisplay.margin:"N/A";
   const amount=next?next.fillAmount+" sheep"+(next.reduction?" · "+next.reduction+" less than normal":""):"N/A";
   const analysis={status:"waiting",message:planner.forecastStatus||"Waiting for pace data"};
   setForecastDisplay(nextText,finalText,"Estimated from current pen and pace",analysis,planner,{lastCatchOpportunity:{message:catchText},elapsed:elapsedSeconds,duration:runDurationSeconds,clock:currentClock});
@@ -14799,8 +14813,16 @@ function getLiveSheepTimingSample(displayNowMs = getLiveDisplayNowMs()) {
   const total = isLiveSheepTimingKnown() ? getCurrentSheepRuntimeSeconds(displayNowMs) : null;
   if (!Number.isFinite(total)) return {total:null,catchTime:null,shearTime:null};
   const shearing = appState.currentCycle.motorOn && appState.currentCycle.shearStart;
-  return {total,catchTime:shearing?0:total,
-    shearTime:shearing?Math.max((displayNowMs-appState.currentCycle.shearStart)/1000,0):0};
+  const shearTime=shearing?Math.max((displayNowMs-appState.currentCycle.shearStart)/1000,0):0;
+  return {total,catchTime:Math.max(total-shearTime,0),shearTime};
+}
+
+// Display components in milliseconds without independently rounding them
+// to a sum that differs from the displayed total. Keep raw timing for pace.
+function formatLiveSheepTimingComponents(sample) {
+  if(!Number.isFinite(sample.total))return {catchTime:"N/A",shearTime:"N/A"};
+  const totalMs=Math.round(sample.total*1000),catchMs=Math.min(totalMs,Math.round(sample.catchTime*1000));
+  return {catchTime:formatDurationValue(catchMs/1000),shearTime:formatDurationValue((totalMs-catchMs)/1000)};
 }
 
 function updateCurrentSheepTimeLeft(requiredCycle, displayNowMs = getLiveDisplayNowMs()) {
@@ -14863,7 +14885,7 @@ function updateTotalSheepTimeDisplay(requiredCycle, displayNowMs = getLiveDispla
     return;
   }
 
-  setText(elements.currentTotalSheepTime, formatSeconds(totalSheepTime));
+  setText(elements.currentTotalSheepTime, formatSeconds(Math.round(totalSheepTime*1000)/1000));
   if (Number.isFinite(requiredCycle) && requiredCycle > 0) {
     elements.currentTotalSheepTime.classList.add(totalSheepTime <= requiredCycle ? "on-pace-good" : "on-pace-bad");
   } else {
@@ -14900,8 +14922,9 @@ function updateLivePanel() {
 
   setText(elements.motorState, getMotorStateDisplay());
   updateModeStatusUI();
-  setText(elements.currentShear, formatDurationValue(sheepTiming.shearTime));
-  setText(elements.currentCatch, formatDurationValue(sheepTiming.catchTime));
+  const displayedSheepTiming = formatLiveSheepTimingComponents(sheepTiming);
+  setText(elements.currentShear, displayedSheepTiming.shearTime);
+  setText(elements.currentCatch, displayedSheepTiming.catchTime);
   updateTotalSheepTimeDisplay(calculateTargetMetrics().requiredCycle, liveDisplayNowMs);
   setText(elements.runClock, formatCountdown(preparedForNextRunBreak ? 0 : getEffectiveElapsedSeconds()));
   setText(elements.runCountdown, formatCountdown(countdownSeconds));
@@ -15435,6 +15458,8 @@ function setPaused(paused, recovery = null) {
     }
     stopPollingLoop();
     stopLiveAndStatsLoops();
+    updateLivePanel();
+    updateStatsPanel();
     if (appState.runActive && elements.runStatus) {
       elements.runStatus.textContent = "Paused";
     }
@@ -15446,6 +15471,9 @@ function setPaused(paused, recovery = null) {
 
   if (appState.pauseStartedAtMs !== null) {
     const pauseDurationMs = Math.max(recordNow() - appState.pauseStartedAtMs, 0);
+    for(const latch of Object.values(appState.timingCadenceAlertLatches||{})){
+      if(Number.isFinite(latch.expiresAtMs))latch.expiresAtMs+=pauseDurationMs;
+    }
     if (appState.runStartTime) {
       appState.runStartTime += pauseDurationMs;
     }
