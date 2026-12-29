@@ -305,14 +305,14 @@ async function test(){
     assert.equal(activity.routine[0].average,8);
     assert.equal(activity.routine[1].average,null);
     assert.equal(activity.shared[0].average,12);
-    assert.equal(activity.other[0].label,"Note");
+    assert.equal(activity.other[0].label,"Observation");
     assert.equal(activity.routine[0].entries[1].start,"5:00:52 AM");
     assert.equal(activity.routine[0].entries[1].average,10);
     assert.equal(activity.routine[0].entries[1].clock,"5:01:22 AM");
     assert.equal(activity.routine[0].entries[1].clockSource,"Sheep finish");
     const markedAt=reviewActivityModel({sheep:[{...marked.sheep[0],manualMarkers:[{type:"drink",recordedOfficialClock:18045}]}]});
     assert.equal(markedAt.routine[0].entries[0].clock,"5:00:45 AM");
-    assert.equal(markedAt.routine[0].entries[0].clockSource,"Marked");
+    assert.equal(markedAt.routine[0].entries[0].clockSource,"Marker entered");
     assert.equal(reviewTone(43.429,44.172),"good");
     assert.equal(reviewTone(44.199,44.172),"bad");
     assert.equal(reviewTone(20.348,20.375,false),"bad");
@@ -379,6 +379,14 @@ async function test(){
     assert.equal(m.extremes.fast.number,1);assert.equal(m.extremes.slow.number,4);assert.equal(m.extremes.fast.clock,"7:00:35 AM");
     assert.equal(m.paceChart.rows[2].markerStyles[0].key,"custom");
     assert.equal(m.differenceChart.rows[0].values[0],m.intervals[0].progress-m.intervals[0].target);
+    assert.equal(m.cumulativeChart.rows[0].values[0],m.differenceChart.rows[0].values[0]);
+    assert.equal(reviewDifferenceScale({rows:[{values:[.78]}]}),1);
+    const spacing=reviewSpacing([{t:10},{t:20},{t:null},{t:50},{t:80}],e=>e.t);
+    assert.equal(spacing.average,20);assert.equal(spacing.count,2);
+    const trendEntries=Array.from({length:15},(_,i)=>({number:i+1,effectiveElapsedSeconds:40*(i+1),catchDuration:i<5?5:i<10?9:3,shearDuration:30,fullCycle:i<5?35:i<10?39:33}));
+    const trends=reviewSustainedTrends(trendEntries,{sheep:trendEntries});
+    assert.ok(trends.some(t=>t.tone==="bad"&&t.type==="Catch time slowdown"));
+    assert.ok(trends.some(t=>t.tone==="good"&&t.type==="Catch time improvement"));
     assert.equal(reviewPaceStats(m.paceChart.rows,null).longest.good,null);
     assert.equal(JSON.stringify(snapshot),saved);
     const alert=reviewAlert(["Catch time Sheep 162 to 166 · 06:56:52 to 07:00:09 · Window: last 5 · 1.384s faster per sheep gained about 6.919 seconds"]);
@@ -559,6 +567,7 @@ async function test(){
     assert.equal(JSON.stringify(appState.completedRuns),beforeExport);
     result
   `);
+  custom.logo={ram:"data:image/png;base64,"+fs.readFileSync("assets/ram-head.png").toString("base64"),word:"data:image/png;base64,"+fs.readFileSync("assets/shear-text.png").toString("base64")};
   pdfScope.onmessage({data:custom});
   assert.equal(bytes.subarray(0,5).toString(),"%PDF-");
   if(process.env.REVIEW_PDF)fs.writeFileSync(process.env.REVIEW_PDF,bytes);

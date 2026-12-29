@@ -5238,3 +5238,10 @@ body.review-window-visible #breakBadge{display:none!important}
 .review-workspace .review-panel-menu-content select,.review-workspace .review-panel-menu-content button{width:100%;max-width:none;margin:0;min-height:28px}
 
 .review-workspace .review-quarter-controls select{width:auto;max-width:100%;margin:0 0 6px}
+
+.review-diff-axis{display:flex;justify-content:space-between;font-size:11px;font-variant-numeric:tabular-nums;color:#68615d}
+.review-diff-plot{background:linear-gradient(90deg,transparent calc(50% - 1px),#ad761f calc(50% - 1px),#ad761f calc(50% + 1px),transparent calc(50% + 1px)),repeating-linear-gradient(90deg,#dfd9d1 0 1px,transparent 1px 25%)}
+.review-workspace .review-metric:is(button):focus,.review-workspace .review-metric:is(button):active,.review-workspace .review-metric:is(button):hover{background:#f7f4ef!important;outline-color:#9d8361}
+.review-workspace .review-selected-sheep td{box-shadow:inset 0 2px #b49a77,inset 0 -2px #b49a77}
+.review-selection-key{font-size:12px;color:#655848}.review-selection-key::before{content:"";display:inline-block;background:#b49a7740;border:1px solid #b49a77;width:13px;height:10px;margin-right:7px}
+.review-workspace [hidden]{display:none!important}

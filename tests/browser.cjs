@@ -71,6 +71,9 @@ async function main(){
     const quarters=win.locator('[data-panel-title="15-minute results"]');
     await quarters.getByRole("combobox",{name:"15-minute chart view"}).selectOption("difference");
     assert.ok(await quarters.locator(".review-diff-row").count());
+    assert.equal(await quarters.locator(".review-diff-axis span").count(),5);
+    await quarters.getByRole("combobox",{name:"15-minute chart view"}).selectOption("cumulative");
+    assert.ok(await quarters.getByText("Cumulative difference from target (sheep)",{exact:true}).isVisible());
     await quarters.getByRole("combobox",{name:"15-minute chart view"}).selectOption("count");
     await quarters.locator(".review-detail summary").first().click();
     assert.ok(await quarters.locator("table").first().isVisible());

@@ -41,17 +41,23 @@ function buildDayPdf(report) {
   function drawPace(chart){
     if(!chart.rows.length){line("No recorded sheep pace.",9,false,muted);return;}
     room(83);line(chart.title+" (seconds per sheep)",10,true);
-    const left=25,w=170,top=y+5,h=44,bottom=top+h;
+    const left=25,w=134,top=y+5,h=44,bottom=top+h;
     const min=chart.domain.min,max=chart.domain.max;
     const px=t=>left+t/chart.end*w,py=v=>bottom-(v-min)/(max-min)*h;
     for(let i=0;i<=4;i++){const v=min+(max-min)*i/4,p=py(v);pdf.setDrawColor(229,225,220).setLineWidth(.2).line(left,p,left+w,p);pdf.setFontSize(7).setTextColor(...muted).text(v.toFixed(1),23,p+1,{align:"right"});}
     const step=[60,300,900,1800,3600].find(n=>chart.end/n<=6)||7200;for(let t=0;t<=chart.end;t+=step){pdf.setTextColor(...muted).text(Math.floor(t/60)+":"+String(Math.floor(t%60)).padStart(2,"0"),px(t),bottom+4,{align:"center"});}
-    if(chart.required>0){pdf.setDrawColor(...colors.amber).setLineDashPattern([1.5,1],0).line(left,py(chart.required),left+w,py(chart.required)).setLineDashPattern([],0);}
     pdf.setDrawColor(208,200,190).setLineWidth(.15).setLineDashPattern([.8,1.2],0);
     for(let t=900;t<chart.end;t+=900)pdf.line(px(t),top,px(t),bottom);
     pdf.setLineDashPattern([],0);
-    const average=chart.rows.reduce((sum,r)=>sum+r.values[0],0)/chart.rows.length;
-    if(Number.isFinite(average)){pdf.setDrawColor(...ink).setLineWidth(.25).setLineDashPattern([2,1],0).line(left,py(average),left+w,py(average)).setLineDashPattern([],0);}
+    const average=rows=>rows.length?rows.reduce((sum,r)=>sum+r.values[0],0)/rows.length:null;
+    const references=[
+      ["Required",chart.required,colors.amber,[1.5,1]],["Run avg",average(chart.rows),ink,[2,1]],
+      ["Faster avg",chart.required>0?average(chart.rows.filter(r=>r.values[0]<=chart.required)):null,colors.good,[.8,1]],
+      ["Slower avg",chart.required>0?average(chart.rows.filter(r=>r.values[0]>chart.required)):null,colors.bad,[.8,1]]
+    ].filter(r=>Number.isFinite(r[1])&&r[1]>=min&&r[1]<=max).sort((a,b)=>py(a[1])-py(b[1]));
+    let labelY=top-4;
+    for(const r of references){pdf.setDrawColor(...r[2]).setLineWidth(.25).setLineDashPattern(r[3],0).line(left,py(r[1]),left+w,py(r[1])).setLineDashPattern([],0);r[4]=Math.max(py(r[1]),labelY+4);labelY=r[4];}
+    for(const r of references){const ly=r[4]-Math.max(0,labelY-bottom);pdf.setDrawColor(...r[2]).line(left+w,py(r[1]),left+w+2,ly);pdf.setFontSize(6.5).setTextColor(...r[2]).text(r[0]+" "+r[1].toFixed(3),left+w+3,ly+1);}
     chart.rows.forEach((r,i)=>{
       const color=colors[r.tone]||charcoal;
       if(i){const prev=chart.rows[i-1];pdf.setDrawColor(...color).setLineWidth(.18).line(px(prev.elapsed),py(prev.values[0]),px(r.elapsed),py(r.values[0]));}
@@ -77,12 +83,19 @@ function buildDayPdf(report) {
     y=legendY+5;
   }
   function drawDifference(chart){
-    const max=Math.max(.001,...chart.rows.map(r=>Math.abs(r.values[0]??0)));
-    room(18+chart.rows.length*6);line("Difference from required pace (sheep)",10,true);
-    const mid=105,span=65,top=y;
-    pdf.setDrawColor(...colors.amber).setLineWidth(.25).setLineDashPattern([1,1],0).line(mid,top-3,mid,top+chart.rows.length*6).setLineDashPattern([],0);
+    const maxValue=Math.max(.001,...chart.rows.map(r=>Math.abs(r.values[0]??0)));
+    const base=10**Math.floor(Math.log10(maxValue)),max=[1,2,5,10].map(n=>n*base).find(n=>n>=maxValue*(1-1e-12))||10*base;
+    const rowHeight=4.2;
+    room(20+chart.rows.length*rowHeight);line(chart.title+" (sheep)",10,true);
+    const mid=105,span=65,top=y+5;
+    for(const fraction of [-1,-.5,0,.5,1]){
+      const x=mid+fraction*span,value=max*fraction;
+      pdf.setDrawColor(222,217,212).setLineWidth(.15).line(x,top-1,x,top+chart.rows.length*rowHeight);
+      pdf.setFontSize(7).setTextColor(...muted).text((value>0?"+":"")+Number(value.toPrecision(5)),x,top-3,{align:"center"});
+    }
+    pdf.setDrawColor(...colors.amber).setLineWidth(.25).setLineDashPattern([1,1],0).line(mid,top-3,mid,top+chart.rows.length*rowHeight).setLineDashPattern([],0);
     chart.rows.forEach((r,i)=>{
-      const v=r.values[0],py=top+i*6;
+      const v=r.values[0],py=top+i*rowHeight;
       pdf.setFontSize(8).setTextColor(...ink).text(text(r.label),15,py+2);
       if(Number.isFinite(v)){
         const width=Math.abs(v)/max*span;
@@ -90,7 +103,7 @@ function buildDayPdf(report) {
         pdf.setTextColor(...(v<0?colors.bad:colors.good)).text((v>0?"+":"")+v.toFixed(3),190,py+2,{align:"right"});
       }else pdf.setTextColor(...muted).text("N/A",190,py+2,{align:"right"});
     });
-    y=top+chart.rows.length*6+3;line("Negative: behind target | Positive: ahead of target",8,false,muted);
+    y=top+chart.rows.length*rowHeight+3;line("Zero = on target | Negative: behind | Positive: ahead",8,false,muted);
   }
   function drawChart(chart) {
     if(chart.kind==="difference"){drawDifference(chart);return;}
@@ -104,7 +117,7 @@ function buildDayPdf(report) {
       room(64);
       line(chart.title+" ("+chart.unit+")"+(chart.rows.length>perPage?" | "+(offset+1)+" to "+(offset+chunk.length):""),10,true);
       // Shared zero-baseline scale across continuation charts.
-      const startX=25,plotWidth=170,top=y+5,plotHeight=36,bottom=top+plotHeight;
+      const startX=25,plotWidth=170,top=y+5,plotHeight=chart.kind==="targetBars"?32:36,bottom=top+plotHeight;
       let legendX=25;
       pdf.setFontSize(8);
       const legend=chart.kind==="targetBars"?[{label:"On / above target",color:"good"},{label:"Below target",color:"bad"},{label:"Required"+(chunk.every(r=>r.values[1]===chunk[0].values[1])&&Number.isFinite(chunk[0].values[1])?": "+chunk[0].values[1].toFixed(3):""),color:"amber"},...(chunk.some(r=>r.tone==="neutral")?[{label:"No target",color:"charcoal"}]:[])]:chart.series;
@@ -152,7 +165,7 @@ function buildDayPdf(report) {
         startY:y-1,head:[section.columns.map(text)],
         body:section.body.length?section.body.filter(row=>section!==report.sections.find(s=>s.title.includes("Performance overview"))||!["Total Sheep Shorn","Run Target Status","Official Count","Rejects"].includes(row[0])).map(row=>row.map(text)):[["No recorded data",...Array(section.columns.length-1).fill("")]],
         margin:{top:27,left:14,right:14,bottom:18},theme:"striped",rowPageBreak:"avoid",
-        styles:{fontSize:8.5,cellPadding:1.8,overflow:"linebreak",textColor:ink},
+        styles:{fontSize:section.title.includes("Individual sheep log")?8:8.5,cellPadding:section.title.includes("Individual sheep log")?1.25:1.8,overflow:"linebreak",textColor:ink},
         alternateRowStyles:{fillColor:[248,246,243]},headStyles:{fillColor:ink,textColor:255},
         columnStyles:section.columns.length===2?{0:{cellWidth:55,fontStyle:"bold"}}:{},
         didParseCell(data){
@@ -177,10 +190,15 @@ function buildDayPdf(report) {
     pdf.setPage(i);
     pdf.setFillColor(...ink).rect(0,0,210,20,"F");pdf.setFillColor(...red).rect(0,20,210,1.2,"F");
     pdf.setFont("helvetica","bold").setFontSize(12).setTextColor(255);
-    pdf.text("SHEAR iQ",14,9);pdf.setFontSize(9).text("PERFORMANCE REPORT",196,9,{align:"right"});
+    if(report.logo?.ram&&report.logo?.word){
+      pdf.setFillColor(255,255,255).roundedRect(14,2,52,11,1,1,"F");
+      pdf.addImage(report.logo.ram,"PNG",15,3,13,9,"ram");
+      pdf.addImage(report.logo.word,"PNG",30,5,34,6.74,"word");
+    }else pdf.text("SHEAR iQ",14,9);
+    pdf.setFontSize(9).text("PERFORMANCE REPORT",196,9,{align:"right"});
     pdf.setFont("helvetica","normal").setFontSize(8);
-    pdf.text(text(report.event).slice(0,72),14,15);
-    pdf.text(text(report.date),196,15,{align:"right"});
+    pdf.text(text(report.event).slice(0,72),14,17);
+    pdf.text(text(report.date),196,17,{align:"right"});
     pdf.setDrawColor(222,217,212).line(14,282,196,282);
     pdf.setTextColor(...muted);pdf.text("Shear Tracker | Official record clock | N/A means unavailable",14,288);
     pdf.text("Page "+i+" of "+pages,196,288,{align:"right"});
