@@ -1797,8 +1797,9 @@
     <select aria-label="Run" id="eventRun"></select>
     <select aria-label="Sheep" id="eventSheep"></select>
     <fieldset id="eventChoices"></fieldset>
-    <label>Add custom marker <input id="eventCustom" maxlength="60"></label>
+    <label>Add incident / custom marker <input id="eventCustom" maxlength="60" list="customChoices" placeholder="Type to search or add"></label>
     <label>Notes <input id="eventNote" maxlength="200"></label>
+    <div id="eventNoteSuggestions"></div>
     <button type="button" id="eventSave">Save event</button>
     <p id="eventSummary"></p>
   </dialog>

@@ -40,25 +40,60 @@ function buildDayPdf(report) {
   }
   function drawPace(chart){
     if(!chart.rows.length){line("No recorded sheep pace.",9,false,muted);return;}
-    room(66);line(chart.title+" (seconds per sheep)",10,true);
+    room(83);line(chart.title+" (seconds per sheep)",10,true);
     const left=25,w=170,top=y+5,h=44,bottom=top+h;
     const min=chart.domain.min,max=chart.domain.max;
     const px=t=>left+t/chart.end*w,py=v=>bottom-(v-min)/(max-min)*h;
     for(let i=0;i<=4;i++){const v=min+(max-min)*i/4,p=py(v);pdf.setDrawColor(229,225,220).setLineWidth(.2).line(left,p,left+w,p);pdf.setFontSize(7).setTextColor(...muted).text(v.toFixed(1),23,p+1,{align:"right"});}
     const step=[60,300,900,1800,3600].find(n=>chart.end/n<=6)||7200;for(let t=0;t<=chart.end;t+=step){pdf.setTextColor(...muted).text(Math.floor(t/60)+":"+String(Math.floor(t%60)).padStart(2,"0"),px(t),bottom+4,{align:"center"});}
     if(chart.required>0){pdf.setDrawColor(...colors.amber).setLineDashPattern([1.5,1],0).line(left,py(chart.required),left+w,py(chart.required)).setLineDashPattern([],0);}
+    pdf.setDrawColor(208,200,190).setLineWidth(.15).setLineDashPattern([.8,1.2],0);
+    for(let t=900;t<chart.end;t+=900)pdf.line(px(t),top,px(t),bottom);
+    pdf.setLineDashPattern([],0);
+    const average=chart.rows.reduce((sum,r)=>sum+r.values[0],0)/chart.rows.length;
+    if(Number.isFinite(average)){pdf.setDrawColor(...ink).setLineWidth(.25).setLineDashPattern([2,1],0).line(left,py(average),left+w,py(average)).setLineDashPattern([],0);}
     chart.rows.forEach((r,i)=>{
       const color=colors[r.tone]||charcoal;
       if(i){const prev=chart.rows[i-1];pdf.setDrawColor(...color).setLineWidth(.18).line(px(prev.elapsed),py(prev.values[0]),px(r.elapsed),py(r.values[0]));}
-      pdf.setFillColor(...color).circle(px(r.elapsed),py(r.values[0]),chart.rows.length>120?.48:.7,"F");if(r.markers)pdf.setDrawColor(...ink).setLineWidth(.15).circle(px(r.elapsed),py(r.values[0]),1,"S");
+      pdf.setFillColor(...color).circle(px(r.elapsed),py(r.values[0]),chart.rows.length>120?.48:.7,"F");for(const [j,marker] of (r.markerStyles||[]).entries()){
+        const rad=.9+j*.32;pdf.setDrawColor(marker.borderColor||marker.color).setLineWidth(.22);
+        if(marker.shape==="square")pdf.rect(px(r.elapsed)-rad,py(r.values[0])-rad,rad*2,rad*2,"S");
+        else pdf.circle(px(r.elapsed),py(r.values[0]),rad,"S");
+      }
     });
     pdf.setFontSize(8).setTextColor(...colors.good).text("On / faster",left,bottom+9);
     pdf.setTextColor(...colors.bad).text("Slower",left+29,bottom+9);
     pdf.setTextColor(...colors.amber).text("Required",left+49,bottom+9);
-    pdf.setTextColor(...ink).text("Event marker (ring)",left+73,bottom+9);
-    y=bottom+15;
+    pdf.setTextColor(...ink).text("Run average",left+73,bottom+9);
+    const markerStyles=[...new Map(chart.rows.flatMap(r=>r.markerStyles||[]).map(m=>[m.key,m])).values()];
+    let legendX=left,legendY=bottom+15;
+    for(const m of markerStyles){
+      const label=text(m.label),length=pdf.getTextWidth(label)+8;
+      if(legendX+length>195){legendX=left;legendY+=5;}
+      pdf.setDrawColor(m.borderColor||m.color).setLineWidth(.4);
+      if(m.shape==="square")pdf.rect(legendX,legendY-2,2,2,"S");else pdf.circle(legendX+1,legendY-1,1,"S");
+      pdf.setTextColor(...muted).text(label,legendX+4,legendY);legendX+=length;
+    }
+    y=legendY+5;
+  }
+  function drawDifference(chart){
+    const max=Math.max(.001,...chart.rows.map(r=>Math.abs(r.values[0]??0)));
+    room(18+chart.rows.length*6);line("Difference from required pace (sheep)",10,true);
+    const mid=105,span=65,top=y;
+    pdf.setDrawColor(...colors.amber).setLineWidth(.25).setLineDashPattern([1,1],0).line(mid,top-3,mid,top+chart.rows.length*6).setLineDashPattern([],0);
+    chart.rows.forEach((r,i)=>{
+      const v=r.values[0],py=top+i*6;
+      pdf.setFontSize(8).setTextColor(...ink).text(text(r.label),15,py+2);
+      if(Number.isFinite(v)){
+        const width=Math.abs(v)/max*span;
+        pdf.setFillColor(...(v<0?colors.bad:colors.good)).rect(v<0?mid-width:mid,py-1,width,3,"F");
+        pdf.setTextColor(...(v<0?colors.bad:colors.good)).text((v>0?"+":"")+v.toFixed(3),190,py+2,{align:"right"});
+      }else pdf.setTextColor(...muted).text("N/A",190,py+2,{align:"right"});
+    });
+    y=top+chart.rows.length*6+3;line("Negative: behind target | Positive: ahead of target",8,false,muted);
   }
   function drawChart(chart) {
+    if(chart.kind==="difference"){drawDifference(chart);return;}
     if(chart.kind==="line"){drawPace(chart);return;}
     const values=chart.rows.flatMap(row=>row.values).filter(Number.isFinite);
     if(!values.length){line(chart.title+": No measured data available.",9,false,muted);return;}

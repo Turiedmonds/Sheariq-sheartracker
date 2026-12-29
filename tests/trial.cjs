@@ -349,6 +349,41 @@ async function test(){
     assert.equal(entry.noteRecordedOfficialClock,markedTime);
     assert.equal(sanitizeManualMarker(entry.manualMarkers[0]).recordedOfficialClock,markedTime);
   `);
+  fresh()(`
+    begin();cycle(8,30);
+    const e=appState.sheep[0], drink=buildManualMarker("drink"),kick=buildManualMarker("custom","Kicked on long blow");
+    updateSheepEntryMarkerNoteById(e.id,[drink,kick],"Observed incident");
+    const legacy=reviewActivityModel({sheep:[e]});
+    assert.equal(legacy.routine[0].average,8);assert.equal(legacy.shared.length,0);
+    assert.equal(legacy.other[0].label,"Kicked on long blow");assert.equal(legacy.other[0].shear,30);assert.equal(legacy.other[0].total,38);
+    assert.equal(buildResolvedMarkerStats([e]).buckets.drink.catchCount,1);
+    assert.equal(buildResolvedMarkerStats([e]).buckets.custom.catchCount,0);
+    assert.equal([...buildResolvedMarkerStats([e]).combinations.values()][0].label,"Drink");
+    updateSheepEntryMarkerNoteById(e.id,[drink,buildManualMarker("cutter"),kick],"Observed incident");
+    assert.equal(reviewActivityModel({sheep:[e]}).shared[0].label,"Cutter Change + Drink");
+    assert.equal(buildResolvedMarkerStats([e]).buckets.drink.catchCount,0);
+    assert.ok(incidentMemory().labels.includes("Kicked on long blow"));
+    assert.ok(savedObservationNotes().includes("Observed incident"));
+    assert.ok(savedCustomLabels().includes("Handpiece kicked off"));
+    appState.daySheep=[];assert.ok(savedCustomLabels().includes("Kicked on long blow"));
+    const entries=[{number:1,effectiveElapsedSeconds:35,fullCycle:35,shearDuration:30,catchDuration:5,endDayClockSeconds:25235},
+    {number:2,effectiveElapsedSeconds:73,fullCycle:38,shearDuration:32,catchDuration:6,endDayClockSeconds:25273},
+    {number:3,effectiveElapsedSeconds:120,fullCycle:47,shearDuration:40,catchDuration:7,endDayClockSeconds:25320,manualMarkers:[kick]},
+    {number:4,effectiveElapsedSeconds:170,fullCycle:50,shearDuration:40,catchDuration:10,endDayClockSeconds:25370},
+    {number:6,effectiveElapsedSeconds:220,fullCycle:50,shearDuration:40,catchDuration:10,endDayClockSeconds:25420}];
+    const snapshot={sheep:entries,runLengthSeconds:900,effectiveElapsedSeconds:900,reviewTarget:{cycle:40}};
+    const saved=JSON.stringify(snapshot),m=reviewRunModel(snapshot),stats=m.paceStats;
+    assert.equal(stats.good,2);assert.equal(stats.bad,3);assert.equal(stats.goodMean,36.5);
+    assert.equal(stats.longest.good.rows.length,2);assert.equal(stats.longest.good.net,7);
+    assert.equal(stats.longest.bad.rows.length,2);assert.equal(stats.longest.bad.net,-17);
+    assert.equal(m.extremes.fast.number,1);assert.equal(m.extremes.slow.number,4);assert.equal(m.extremes.fast.clock,"7:00:35 AM");
+    assert.equal(m.paceChart.rows[2].markerStyles[0].key,"custom");
+    assert.equal(m.differenceChart.rows[0].values[0],m.intervals[0].progress-m.intervals[0].target);
+    assert.equal(reviewPaceStats(m.paceChart.rows,null).longest.good,null);
+    assert.equal(JSON.stringify(snapshot),saved);
+    const alert=reviewAlert(["Catch time Sheep 162 to 166 · 06:56:52 to 07:00:09 · Window: last 5 · 1.384s faster per sheep gained about 6.919 seconds"]);
+    assert.equal(alert.first,162);assert.equal(alert.last,166);assert.equal(alert.clock,"06:56:52 to 07:00:09");
+  `);
   console.log("Review metrics, late final sheep, explicit target, confirmed refill pairs, missing data and preferences passed");
 
 

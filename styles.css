@@ -5198,3 +5198,43 @@ body.review-window-visible #breakBadge{display:none!important}
 .review-workspace .review-run-section-body{align-content:start;min-width:0}
 .review-workspace .review-metric-value{overflow-wrap:normal}
 .review-workspace .review-run-section[data-span="1"] .review-metric-value{font-size:clamp(16px,1.5cqw,22px)}
+
+/* Review panels: keep all content inside its own grid track. Menus float above it. */
+.review-workspace .review-run-section,.review-workspace .review-run-section-body,
+.review-workspace .review-detail,.review-workspace .review-metrics,.review-workspace .review-chart,
+.review-workspace .review-chart-scroll,.review-workspace .review-quarter-chart{min-width:0;max-width:100%;box-sizing:border-box}
+.review-workspace .review-run-section{grid-template-columns:minmax(0,1fr);position:relative;align-self:start}
+.review-workspace .review-run-section-header{min-width:0;position:relative}
+.review-workspace .review-run-section-actions{flex:none}
+.review-workspace .review-run-section-body{overflow-wrap:anywhere;grid-template-columns:minmax(0,1fr)}
+.review-workspace .review-metrics{grid-template-columns:repeat(auto-fit,minmax(min(125px,100%),1fr))}
+.review-workspace .review-metric{min-width:0;overflow-wrap:anywhere}
+.review-workspace .review-metric-value{overflow-wrap:anywhere}
+.review-workspace .review-metric:is(button){text-align:left;cursor:pointer;color:inherit;font:inherit}
+.review-workspace .review-metric:is(button):hover{box-shadow:0 0 0 2px #b49a77}
+.review-workspace .review-chart-scroll{width:100%;overflow-x:auto;overflow-y:hidden;padding-bottom:8px}
+.review-workspace .review-chart-columns{flex:1 0 auto}
+.review-workspace .review-chart-bar-group{min-width:0}
+.review-workspace .review-panel-menu,.review-workspace .review-panel-menu[open]{display:inline-block;position:relative;min-width:0;width:auto;flex:0 0 auto}
+.review-workspace .review-panel-menu[open]>:not(summary){position:absolute;right:0;top:calc(100% + 4px);width:min(280px,65vw);max-width:none;margin:0;background:#fff;border:1px solid #d6cfc7;border-radius:5px;padding:8px;box-shadow:0 4px 16px #29262420;z-index:10;white-space:normal}
+.review-workspace .review-panel-menu[open]:not(.review-panel-help)>:nth-child(2){top:calc(100% + 4px)}
+.review-workspace .review-panel-menu[open]:not(.review-panel-help)>:nth-child(3){top:calc(100% + 39px)}
+.review-workspace .review-panel-menu[open]:not(.review-panel-help)>:nth-child(4){top:calc(100% + 74px)}
+.review-workspace .review-panel-menu[open]:not(.review-panel-help)>:nth-child(5){top:calc(100% + 109px)}
+.review-workspace .review-run-section:has(.review-panel-menu[open]){z-index:5}
+.review-workspace .review-panel-help[open] p{min-width:0;line-height:1.45}
+.review-workspace .review-difference{display:grid;gap:6px}
+.review-diff-row{display:grid;grid-template-columns:32px minmax(0,1fr) 80px;align-items:center;gap:8px;font-variant-numeric:tabular-nums}
+.review-diff-plot{height:22px;position:relative;background:linear-gradient(90deg,transparent calc(50% - 1px),#ad761f calc(50% - 1px),#ad761f calc(50% + 1px),transparent calc(50% + 1px))}
+.review-diff-bar{position:absolute;height:16px;top:3px;border-radius:2px}.review-diff-bar.good{background:#23805f}.review-diff-bar.bad{background:#c04444}
+.review-diff-value.good{color:#176344}.review-diff-value.bad{color:#a52c2c}
+.review-marker-legend{display:flex;flex-wrap:wrap;gap:5px 12px;font-size:11px;color:#68615d;margin:4px 0}
+.review-marker-legend[hidden]{display:none}
+.review-marker-key{display:inline-flex;gap:5px;align-items:center}
+.review-marker-key i{display:inline-block;width:10px;height:10px;border:1px solid;border-radius:50%}.review-marker-key i.square{border-radius:1px}
+.review-subheading{font-size:13px;margin:4px 0;color:#514944}
+.incident-note-picker{width:100%;max-width:100%;font-size:12px}
+.review-workspace .review-panel-menu[open]>.review-panel-menu-content{display:grid;gap:6px;width:min(165px,65vw);top:calc(100% + 4px);padding:8px}
+.review-workspace .review-panel-menu-content select,.review-workspace .review-panel-menu-content button{width:100%;max-width:none;margin:0;min-height:28px}
+
+.review-workspace .review-quarter-controls select{width:auto;max-width:100%;margin:0 0 6px}

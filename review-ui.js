@@ -68,16 +68,49 @@ function reviewTargetLabel(value){return Number.isInteger(value)?String(value):r
 function reviewOfficial(snapshot,key){
   return snapshot.tally?.reported?reviewText(snapshot.tally[key]):"Not confirmed";
 }
+function reviewPaceStats(rows,required){
+  const valid=rows.filter(r=>Number.isFinite(r.values[0]));
+  const groups={good:[],bad:[]},longest={good:null,bad:null};
+  let streak=[];
+  function finish(){
+    if(!streak.length)return;
+    const tone=streak[0].tone,old=longest[tone];
+    const net=streak.reduce((n,r)=>n+required-r.values[0],0);
+    if(!old||streak.length>old.rows.length||(streak.length===old.rows.length&&Math.abs(net)>Math.abs(old.net)))longest[tone]={rows:streak,net};
+    streak=[];
+  }
+  if(Number.isFinite(required)&&required>0)for(const r of valid){
+    const tone=r.values[0]<=required?"good":"bad";
+    groups[tone].push(r);
+    // A missing sheep number or timestamp breaks a consecutive stretch.
+    if(streak.length&&(streak[0].tone!==tone||Number(r.label)!==Number(streak.at(-1).label)+1))finish();
+    streak.push({...r,tone});
+  }
+  finish();
+  const mean=rs=>reviewMean(rs.map(r=>({value:r.values[0]})),"value");
+  return {count:valid.length,mean:mean(valid),good:groups.good.length,bad:groups.bad.length,goodMean:mean(groups.good),badMean:mean(groups.bad),longest};
+}
+function reviewExtremes(snapshot){
+  const valid=(snapshot.sheep||[]).filter(e=>getFiniteClockNumber(e.fullCycle)>0);
+  const extremum=(direction)=>{
+    const e=valid.reduce((best,e)=>!best||direction*(Number(e.fullCycle)-Number(best.fullCycle))>0?e:best,null);
+    return e?{number:e.number,total:Number(e.fullCycle),catch:getFiniteClockNumber(e.catchDuration),shear:getFiniteClockNumber(e.shearDuration),clock:formatReviewRunSnapshotEntryClock(snapshot,e,"end"),markers:getManualMarkersDisplayLabel(getConfirmedManualMarkersForEntry(e)),note:e.note||""}:null;
+  };
+  return {fast:extremum(-1),slow:extremum(1)};
+}
 function reviewPaceChart(snapshot,required,duration){
   const points=getRunPaceGraphPoints(snapshot.sheep||[]);
   const domain=getRunPaceGraphYDomain(points,required);
   return {kind:"line",title:"Run Pace Graph",unit:"s",required,domain,duration,end:Math.max(duration, ...points.map(p=>p.elapsed),1),
     rows:points.map(p=>{
       const markers=getConfirmedManualMarkersForEntry(p.entry);
-      const markerStyle=markers.map(m=>RUN_PACE_MARKER_DOT_STYLES[m.type]).filter(Boolean).sort((a,b)=>a.priority-b.priority)[0];
+      const styleKeys=markers.map(m=>m.type).filter(k=>RUN_PACE_MARKER_DOT_STYLES[k]);
+      if((snapshot.penFillEvents||[]).some(e=>!e.undone&&!e.undoneAt&&isPenFillAmountEvent(e)&&e.source!==PEN_FILL_EVENT_SOURCE.ASSUMED_FULL&&Number(e.physicalSheepTakenFromPen??e.sheepNumber)===p.sheepNumber))styleKeys.push("penRefill");
+      if(!styleKeys.length&&p.entry.note)styleKeys.push("noteOnly");
+      const markerStyles=[...new Set(styleKeys)].map(k=>({key:k,...RUN_PACE_MARKER_DOT_STYLES[k]})).sort((a,b)=>a.priority-b.priority);
       return {label:String(p.sheepNumber),elapsed:p.elapsed,values:[p.fullCycle],
-        tone:required>0?(p.fullCycle<=required?"good":"bad"):"neutral",markerColor:markerStyle?.color,
-        clock:formatReviewRunSnapshotEntryClock(snapshot,p.entry,"end"),catch:reviewNumber(getFiniteClockNumber(p.entry.catchDuration)),
+        tone:required>0?(p.fullCycle<=required?"good":"bad"):"neutral",markerStyles,
+        clock:formatReviewRunSnapshotEntryClock(snapshot,p.entry,"end"),startClock:formatReviewRunSnapshotEntryClock(snapshot,p.entry,"start"),catch:reviewNumber(getFiniteClockNumber(p.entry.catchDuration)),
         shear:reviewNumber(getFiniteClockNumber(p.entry.shearDuration)),markers:markers.map(m=>getManualMarkerDisplayLabel(m)).join(" + "),note:p.entry.note||""};
     }),series:[{label:"Total time per sheep",color:"charcoal"}]};
 }
@@ -112,22 +145,23 @@ function reviewActivityModel(snapshot){
     const markers=getConfirmedManualMarkersForEntry(entry);
     const duration=getFiniteClockNumber(entry.catchDuration);
     if(Number.isFinite(duration)&&duration>=0)catches.push(duration);
+    const routineMarkers=markers.filter(isRoutineActivity);
     const row={sheep:entry.number??"N/A",start:formatReviewRunSnapshotEntryClock(snapshot,entry,"start"),
       end:formatReviewRunSnapshotEntryClock(snapshot,entry,"end"),duration:Number.isFinite(duration)?duration:null,
       average:catches.length?catches.reduce((a,b)=>a+b,0)/catches.length:null,note:entry.note||"",
-      labels:markers.map(reviewActivityLabel),shared:markers.length>1};
+      labels:routineMarkers.map(reviewActivityLabel),shared:routineMarkers.length>1,shear:getFiniteClockNumber(entry.shearDuration),total:getFiniteClockNumber(entry.fullCycle)};
     // Only confirmed markers count; free text remains a note, not a confirmed event.
     for(const marker of markers){
       const label=reviewActivityLabel(marker);
       const recorded=Number.isFinite(marker.recordedOfficialClock);
       const eventRow={...row,clock:recorded?formatReviewRunDayClockSeconds(marker.recordedOfficialClock):row.end,
         clockSource:recorded?"Marked":"Sheep finish"};
-      if(["drink","cutter","comb"].includes(marker.type)){
+      if(isRoutineActivity(marker)){
         const group=routine.get(label)||{label,entries:[]};group.entries.push(eventRow);routine.set(label,group);
       }else other.push({...eventRow,label});
     }
-    if(row.note&&!markers.some(m=>!["drink","cutter","comb"].includes(m.type)))other.push({...row,label:"Note",clock:Number.isFinite(entry.noteRecordedOfficialClock)?formatReviewRunDayClockSeconds(entry.noteRecordedOfficialClock):row.end,clockSource:Number.isFinite(entry.noteRecordedOfficialClock)?"Marked":"Sheep finish"});
-    if(markers.length>1){
+    if(row.note&&!markers.some(m=>!isRoutineActivity(m)))other.push({...row,label:"Note",clock:Number.isFinite(entry.noteRecordedOfficialClock)?formatReviewRunDayClockSeconds(entry.noteRecordedOfficialClock):row.end,clockSource:Number.isFinite(entry.noteRecordedOfficialClock)?"Marked":"Sheep finish"});
+    if(routineMarkers.length>1){
       const label=[...row.labels].sort().join(" + ");
       const group=shared.get(label)||{label,entries:[]};group.entries.push(row);shared.set(label,group);
     }
@@ -138,6 +172,8 @@ function reviewActivityModel(snapshot){
   }
   return {routine:[...routine.values()],other,shared:[...shared.values()]};
 }
+const REVIEW_OTHER_COLUMNS=["Event","Sheep #","Official time","Time source","Catch (s)","Shear (s)","Total (s)","Notes"];
+function reviewOtherRow(e){return [e.label,e.sheep,e.clock||e.end,e.clockSource||"Sheep finish",reviewNumber(e.duration),reviewNumber(e.shear),reviewNumber(e.total),e.note||""]; }
 const REVIEW_EVENT_COLUMNS=["Sheep #","Official time","Time source","Catch (s)","Run Catch Avg (s)","Notes"];
 function reviewEventRow(e){return [e.sheep,e.clock||e.end,e.clockSource||"Sheep finish",reviewNumber(e.duration),reviewNumber(e.average),[e.shared?e.labels.join(" + "):"",e.note].filter(Boolean).join(" / ")];}
 function reviewActivityRows(groups){return groups.map(g=>[g.label,g.entries.length,g.measured,reviewNumber(g.average)]);}
@@ -193,12 +229,14 @@ function reviewRunModel(snapshot) {
   const paired=comparisons.filter(c=>c.before?.last2?.sampleSize>=2 && c.after?.first2?.sampleSize>=2 &&
     Number.isFinite(c.primaryBeforeAverageCatchDuration) && Number.isFinite(c.primaryAfterAverageCatchDuration));
   const fillsChart={title:"Sheep added per confirmed refill",unit:"sheep",series:[{label:"Added",color:"charcoal"}],rows:fills.map((e,i)=>({label:String(i+1),values:[getFiniteClockNumber(e.actualFillAmount)]}))};
-  const catchChart={title:"Catch before and after refill",unit:"s",series:[{label:"Before",color:"slate"},{label:"After",color:"burgundy"}],
+  const catchChart={digits:2,title:"Catch before and after refill",unit:"s",series:[{label:"Before",color:"slate"},{label:"After",color:"burgundy"}],
     rows:fills.map((e,i)=>{const match=paired.find(c=>c.refillEventId?c.refillEventId===e.id:c.refillSheepNumber===boundary[i]);return {label:String(i+1),values:[match?.primaryBeforeAverageCatchDuration??null,match?.primaryAfterAverageCatchDuration??null]};})};
   const averageBefore=reviewMean(paired,"primaryBeforeAverageCatchDuration"),averageAfter=reviewMean(paired,"primaryAfterAverageCatchDuration");
   const quarterChart={kind:"targetBars",title:"15-Minute Results",unit:"sheep",digits:3,series:[{label:"Sheep (incl. part)",color:"charcoal"},{label:"Required",color:"amber"}],
     rows:intervals.map(q=>({label:q.label,values:[q.progress,q.target],tone:q.progress==null||q.target==null?"neutral":q.progress>=q.target?"good":"bad"}))};
   const paceChart=reviewPaceChart(snapshot,required,duration);
+  const paceStats=reviewPaceStats(paceChart.rows,required);
+  const differenceChart={kind:"difference",title:"Difference from required pace",unit:"sheep",digits:3,series:[{label:"Difference",color:"charcoal"}],rows:quarterChart.rows.map(r=>({label:r.label,values:[Number.isFinite(r.values[0])&&Number.isFinite(r.values[1])?r.values[0]-r.values[1]:null],tone:r.tone}))};
   const inferred=scheduled>0&&required>0?scheduled/required:null;
   // Only legacy rounded display seconds can introduce a tiny error around a whole sheep.
   const explicitCycle=getFiniteClockNumber(snapshot.reviewTarget?.cycle??snapshot.target?.requiredCycle);
@@ -206,7 +244,7 @@ function reviewRunModel(snapshot) {
   const totalAdded=fills.reduce((sum,e)=>sum+Number(e.actualFillAmount),0);
   return {sheep,duration,scheduled,required,target,missing,intervals,metrics,firstCount:first.length,secondCount:second.length,
     firstProgress,secondProgress,best,worst,bestLabels:fullQuarters.filter(q=>best!=null&&q.progress===best).map(q=>q.label).join(", "),worstLabels:fullQuarters.filter(q=>worst!=null&&q.progress===worst).map(q=>q.label).join(", "),
-    activities:reviewActivityModel(snapshot),fills,penEvents,totalAdded,averageBefore,averageAfter,paired:paired.length,quarterChart,paceChart,fillsChart,catchChart};
+    activities:reviewActivityModel(snapshot),fills,penEvents,totalAdded,averageBefore,averageAfter,paired:paired.length,quarterChart,differenceChart,paceChart,paceStats,extremes:reviewExtremes(snapshot),fillsChart,catchChart};
 }
 function reviewElement(tag, cls, content) {
   const el=document.createElement(tag); if(cls)el.className=cls;
@@ -215,7 +253,8 @@ function reviewElement(tag, cls, content) {
 function appendReviewMetrics(parent, values) {
   const grid=reviewElement("div","review-metrics");
   for (const metric of values) {
-    const card=reviewElement("div","review-metric "+(metric.tone||"neutral"));
+    const card=reviewElement(metric.action?"button":"div","review-metric "+(metric.tone||"neutral"));
+    if(metric.action){card.type="button";card.addEventListener("click",metric.action);}
     card.append(reviewElement("span","review-metric-label",metric.label),reviewElement("strong","review-metric-value",metric.value));
     if(metric.detail)card.appendChild(reviewElement("span","review-metric-detail",metric.detail));
     grid.appendChild(card);
@@ -248,15 +287,40 @@ function appendReviewPace(parent,chart){
   }
   const apply=reviewElement("button","review-panel-size","Apply");apply.type="button";range.appendChild(apply);range.hidden=true;
   const activities=reviewElement("label","");const toggle=reviewElement("input","");toggle.type="checkbox";toggle.checked=true;activities.append(toggle,reviewElement("span","","Show event markers"));
-  controls.append(mode,activities,range);parent.appendChild(controls);
+  function check(label,checked){const wrap=reviewElement("label",""),input=reviewElement("input","");input.type="checkbox";input.checked=checked;wrap.append(input,reviewElement("span","",label));controls.appendChild(wrap);return input;}
+  controls.append(mode,activities);
+  const averageToggle=check("Run average",true),groupToggle=check("Faster / slower averages",false),quarterToggle=check("Quarter boundaries",true);
+  controls.appendChild(range);parent.appendChild(controls);
   const canvas=reviewElement("canvas","review-pace-canvas");canvas.width=900;canvas.height=300;canvas.setAttribute("aria-label","Individual sheep pace with required time per sheep");
   const detail=reviewElement("div","review-pace-detail","Select a sheep on the graph.");
   const summary=reviewElement("div","review-pace-summary");
   const legend=reviewElement("div","review-chart-legend");
   for(const [label,color] of [...(chart.required>0?[["On / faster","good"],["Slower","bad"],["Required","amber"]]:[["Recorded time","charcoal"]]),["Event marker (ring)","slate"]]){const item=reviewElement("span","",label);item.dataset.color=color;legend.appendChild(item);}
-  parent.append(legend,canvas,summary,detail);
-  let hits=[];
+  const markerLegend=reviewElement("div","review-marker-legend");
+  for(const style of Object.values(RUN_PACE_MARKER_DOT_STYLES).sort((a,b)=>a.priority-b.priority)){
+    const chip=reviewElement("span","review-marker-key");const dot=reviewElement("i",style.shape==="square"?"square":"");
+    dot.style.background=style.color;dot.style.borderColor=style.borderColor||"#555";chip.append(dot,reviewElement("span","",style.label));markerLegend.appendChild(chip);
+  }
+  const streaks=reviewElement("div","review-pace-streaks");
+  const fullStats=reviewPaceStats(chart.rows,chart.required);
+  parent.append(legend,markerLegend,canvas,summary,streaks,detail);
+  let hits=[],selection=null;
+  const showDetail=r=>{detail.textContent="Sheep #"+r.label+" | "+r.clock+" | Catch "+r.catch+" s | Shear "+r.shear+" s | Total "+reviewNumber(r.values[0])+" s"+([r.markers,r.note].filter(Boolean).length?" | "+[r.markers,r.note].filter(Boolean).join(" / "):"");};
+  function focusSelection(pick){
+    const section=parent.closest?.(".review-run-section");
+    if(section?.hidden){section.hidden=false;}
+    if(section?.classList.contains("is-collapsed"))section.querySelector(".review-run-section-collapse")?.click();
+    selection=pick;mode.value="full";redraw();
+    section?.scrollIntoView?.({block:"start"});
+    const selected=chart.rows.filter(r=>Number(r.label)>=pick.first&&Number(r.label)<=pick.last);
+    if(selected.length===1)showDetail(selected[0]);
+    else if(selected.length){
+      const notes=selected.filter(r=>r.markers||r.note).map(r=>"#"+r.label+": "+[r.markers,r.note].filter(Boolean).join(" / "));
+      detail.textContent="Sheep "+pick.first+" to "+pick.last+" | "+selected[0].startClock+" to "+selected.at(-1).clock+(notes.length?" | "+notes.join(" · "):" | No recorded markers or notes");
+    }else detail.textContent="No plotted timing for this selection.";
+  }
   function redraw(){
+    markerLegend.hidden=!toggle.checked;
     range.hidden=!["custom","compare"].includes(mode.value);
     wraps.slice(2).forEach(wrap=>wrap.hidden=mode.value!=="compare");
     const ctx=canvas.getContext("2d");if(!ctx)return;
@@ -278,33 +342,67 @@ function appendReviewPace(parent,chart){
     const other=mode.value==="compare"&&otherEnd>otherStart?chart.rows.filter(r=>r.elapsed>=otherStart&&r.elapsed<=otherEnd):[];
     const yDomain=getRunPaceGraphYDomain([...rows,...other].map(r=>({fullCycle:r.values[0]})),chart.required);
     const x=t=>left+(t-start)/(end-start)*w,y=v=>top+h-(v-yDomain.min)/(yDomain.max-yDomain.min)*h;
+    const selected=selection?rows.filter(r=>Number(r.label)>=selection.first&&Number(r.label)<=selection.last):[];
+    if(selected.length){const low=x(selected[0].elapsed),high=x(selected.at(-1).elapsed);ctx.fillStyle="#b49a7740";ctx.fillRect(Math.max(left,low-6),top,Math.min(left+w,high+6)-Math.max(left,low-6),h);}
+    if(quarterToggle.checked){ctx.strokeStyle="#cbc4b9";ctx.lineWidth=.8;ctx.setLineDash([2,4]);for(let t=Math.ceil(start/900)*900;t<end;t+=900){if(t<=start)continue;ctx.beginPath();ctx.moveTo(x(t),top);ctx.lineTo(x(t),top+h);ctx.stroke();}ctx.setLineDash([]);}
     ctx.font="12px Segoe UI, Arial";ctx.lineWidth=1;ctx.textAlign="right";
     for(let i=0;i<=4;i++){const v=yDomain.min+(yDomain.max-yDomain.min)*i/4,py=y(v);ctx.strokeStyle="#e5e1dc";ctx.beginPath();ctx.moveTo(left,py);ctx.lineTo(left+w,py);ctx.stroke();ctx.fillStyle="#57534e";ctx.fillText(reviewNumber(v,1),left-6,py+4);}
     ctx.textAlign="center";
     const step=[60,120,300,600,900,1800,3600].find(n=>(end-start)/n<=Math.max(2,Math.floor(w/85)))||7200;
     for(let t=Math.ceil(start/step)*step;t<=end;t+=step)ctx.fillText(formatCountdown(t),x(t),height-8);
     if(chart.required>0){ctx.strokeStyle="#b45309";ctx.setLineDash([5,4]);ctx.beginPath();ctx.moveTo(left,y(chart.required));ctx.lineTo(left+w,y(chart.required));ctx.stroke();ctx.setLineDash([]);}
+    const refLine=(value,color,dashes)=>{
+      if(!Number.isFinite(value)||value<yDomain.min||value>yDomain.max)return;
+      ctx.strokeStyle=color;ctx.setLineDash(dashes);ctx.beginPath();ctx.moveTo(left,y(value));ctx.lineTo(left+w,y(value));ctx.stroke();ctx.setLineDash([]);
+    };
+    if(averageToggle.checked)refLine(fullStats.mean,"#393532",[6,3]);
+    if(groupToggle.checked){refLine(fullStats.goodMean,"#21865a",[2,4]);refLine(fullStats.badMean,"#be4444",[2,4]);}
     rows.forEach((r,i)=>{const px=x(r.elapsed),py=y(r.values[0]);const color=r.tone==="good"?"#21865a":r.tone==="bad"?"#be4444":"#78716c";
       if(i){ctx.strokeStyle=color;ctx.beginPath();ctx.moveTo(x(rows[i-1].elapsed),y(rows[i-1].values[0]));ctx.lineTo(px,py);ctx.stroke();}
-      ctx.fillStyle=color;ctx.beginPath();ctx.arc(px,py,rows.length>100?2.5:4,0,Math.PI*2);ctx.fill();if(toggle.checked&&r.markers){ctx.strokeStyle="#292524";ctx.beginPath();ctx.arc(px,py,5,0,Math.PI*2);ctx.stroke();}hits.push({r,x:px,y:py});
+      ctx.fillStyle=color;ctx.beginPath();ctx.arc(px,py,rows.length>100?2.5:4,0,Math.PI*2);ctx.fill();
+      if(toggle.checked)for(const [j,style] of (r.markerStyles||[]).entries()){
+        const radius=5+j*2;ctx.strokeStyle=style.borderColor||style.color;ctx.lineWidth=1.7;
+        if(style.shape==="square")ctx.strokeRect(px-radius,py-radius,radius*2,radius*2);
+        else{ctx.beginPath();ctx.arc(px,py,radius,0,Math.PI*2);ctx.stroke();}
+        ctx.lineWidth=1;
+      }
+      hits.push({r,x:px,y:py});
     });
     if(other.length){
       const otherX=t=>left+(t-otherStart)/(otherEnd-otherStart)*w;ctx.strokeStyle="#783841";ctx.setLineDash([4,3]);
       other.forEach((r,i)=>{const px=otherX(r.elapsed),py=y(r.values[0]);if(i){ctx.beginPath();ctx.moveTo(otherX(other[i-1].elapsed),y(other[i-1].values[0]));ctx.lineTo(px,py);ctx.stroke();}ctx.fillStyle="#783841";ctx.beginPath();ctx.arc(px,py,3,0,Math.PI*2);ctx.fill();hits.push({r,x:px,y:py});});ctx.setLineDash([]);
     }
     const avg=rs=>reviewMean(rs.map(r=>({value:r.values[0]})),"value");
-    summary.textContent=rows.length+" sheep · Average total time: "+reviewNumber(avg(rows))+" s"+(mode.value==="compare"?" | Second period (burgundy dashed, relative time): "+other.length+" sheep · "+reviewNumber(avg(other))+" s":"");
+    const stats=reviewPaceStats(rows,chart.required),pct=n=>stats.count?(100*n/stats.count).toFixed(1)+"%":"N/A";
+    summary.replaceChildren();
+    summary.appendChild(reviewElement("p","",rows.length+" plotted sheep · Selected period average: "+reviewNumber(avg(rows))+" s"+(mode.value==="compare"?" | Second period (burgundy dashed, relative time): "+other.length+" sheep · "+reviewNumber(avg(other))+" s":"")));
+    if(chart.required>0)appendReviewMetrics(summary,[
+      {label:"On target / faster",value:stats.good+" sheep",tone:"good",detail:pct(stats.good)+" · Avg "+reviewNumber(stats.goodMean)+" s"},
+      {label:"Slower than required",value:stats.bad+" sheep",tone:"bad",detail:pct(stats.bad)+" · Avg "+reviewNumber(stats.badMean)+" s"},
+      {label:"Run average",value:reviewNumber(fullStats.mean)+" s",detail:averageToggle.checked?"Charcoal dashed line":"Run average reference hidden"},
+      {label:"Required average",value:reviewNumber(chart.required)+" s",detail:"Amber dashed line"}
+    ]);
+    streaks.replaceChildren();
+    if(chart.required>0)appendReviewMetrics(streaks,[["good","Longest faster stretch"],["bad","Longest slower stretch"]].map(([tone,label])=>{
+      const st=stats.longest[tone],first=st?.rows[0],last=st?.rows.at(-1);
+      return {label,value:st?st.rows.length+" consecutive sheep":"N/A",tone:st?tone:"neutral",
+        detail:st?"#"+first.label+" to #"+last.label+" · "+first.startClock+" to "+last.clock+" · "+reviewNumber(Math.abs(st.net))+" s "+(tone==="good"?"gained":"lost")+" against required times":"",
+        action:st?()=>focusSelection({first:Number(first.label),last:Number(last.label)}):null};
+    }));
   }
-  mode.addEventListener("change",redraw);toggle.addEventListener("change",redraw);apply.addEventListener("click",redraw);
+  mode.addEventListener("change",()=>{selection=null;redraw();});
+  for(const input of [toggle,averageToggle,groupToggle,quarterToggle])input.addEventListener("change",redraw);
+  apply.addEventListener("click",()=>{selection=null;redraw();});
   canvas.addEventListener("click",e=>{const rect=canvas.getBoundingClientRect(),x=(e.clientX-rect.x)*(canvas.reviewPlotSize?.width||900)/rect.width,y=(e.clientY-rect.y)*(canvas.reviewPlotSize?.height||300)/rect.height;
     const nearest=hits.slice().sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y))[0];
-    if(nearest){const r=nearest.r;detail.textContent="Sheep #"+r.label+" | "+r.clock+" | Catch "+r.catch+" s | Shear "+r.shear+" s | Total "+reviewNumber(r.values[0])+" s"+([r.markers,r.note].filter(Boolean).length?" | "+[r.markers,r.note].filter(Boolean).join(" / "):"");}
+    if(nearest)showDetail(nearest.r);
   });
   if(typeof ResizeObserver!=="undefined"){
     const observer=new ResizeObserver(()=>{if(!canvas.isConnected){observer.disconnect();return;}redraw();});
     observer.observe(canvas);
   }
   redraw();
+  return focusSelection;
 }
 function reviewRunTimingRows(snapshot,model){
   return [
@@ -316,13 +414,14 @@ function reviewRunTimingRows(snapshot,model){
 }
 function appendReviewActivityPanel(parent,activities){
   if(!activities.routine.length&&!activities.shared.length&&!activities.other.length){parent.appendChild(reviewElement("p","","No saved events."));return;}
+  if(activities.routine.length)parent.appendChild(reviewElement("h5","review-subheading","Routine activities"));
   for(const group of activities.routine){
     const detail=reviewElement("details","review-detail");
     detail.appendChild(reviewElement("summary","",group.label+"  |  "+group.entries.length+"  |  Avg "+reviewNumber(group.average)+" s"));
     appendReviewRunDataTable(detail,REVIEW_EVENT_COLUMNS,group.entries.map(reviewEventRow));parent.appendChild(detail);
   }
   if(activities.shared.length){
-    const detail=reviewElement("details","review-detail");detail.appendChild(reviewElement("summary","","Combined markers"));
+    const detail=reviewElement("details","review-detail");detail.appendChild(reviewElement("summary","","Combined routine activities"));
     appendReviewRunDataTable(detail,["Combination","Count","Measured","Average Catch (s)"],reviewActivityRows(activities.shared));parent.appendChild(detail);
   }
   if(activities.other.length){
@@ -332,9 +431,34 @@ function appendReviewActivityPanel(parent,activities){
   }
 }
 function appendReviewOtherEvents(parent,activities){
-  appendReviewRunDataTable(parent,["Event",...REVIEW_EVENT_COLUMNS],activities.other.map(e=>[e.label,...reviewEventRow(e)]),"No other events or notes recorded.");
+  appendReviewRunDataTable(parent,REVIEW_OTHER_COLUMNS,activities.other.map(reviewOtherRow),"No other events or notes recorded.");
+}
+function appendReviewQuarterToggle(parent,model){
+  const controls=reviewElement("div","review-quarter-controls"),select=reviewElement("select","review-panel-size");
+  select.setAttribute("aria-label","15-minute chart view");
+  for(const [k,label] of [["count","Sheep per quarter"],["difference","Difference from target"]]){const o=reviewElement("option","",label);o.value=k;select.appendChild(o);}
+  const chart=reviewElement("div","review-quarter-chart");
+  const update=()=>{chart.replaceChildren();appendReviewChart(chart,select.value==="difference"?model.differenceChart:model.quarterChart);};
+  controls.appendChild(select);parent.append(controls,chart);select.addEventListener("change",update);update();
+}
+function appendReviewDifference(parent,chart){
+  const figure=reviewElement("figure","review-chart review-difference");
+  figure.appendChild(reviewElement("figcaption","","Difference from target (sheep)"));
+  const max=Math.max(.001,...chart.rows.map(r=>Math.abs(r.values[0]??0)));
+  for(const row of chart.rows){
+    const v=row.values[0],line=reviewElement("div","review-diff-row"),plot=reviewElement("div","review-diff-plot");
+    const bar=reviewElement("div","review-diff-bar "+(v<0?"bad":"good"));
+    bar.style.width=Number.isFinite(v)?Math.abs(v)/max*49+"%":"0%";
+    if(v<0)bar.style.right="50%";else bar.style.left="50%";
+    plot.appendChild(bar);
+    line.append(reviewElement("strong","",row.label),plot,reviewElement("strong","review-diff-value "+(v<0?"bad":v>0?"good":""),reviewSigned(v)));
+    figure.appendChild(line);
+  }
+  figure.appendChild(reviewElement("p","review-caption","Negative: behind target · Positive: ahead of target"));
+  parent.appendChild(figure);
 }
 function appendReviewChart(parent, chart) {
+  if(chart.kind==="difference"){appendReviewDifference(parent,chart);return;}
   if(chart.kind==="line"){appendReviewPace(parent,chart);return;}
   if(!chart.rows.length || !chart.rows.some(r=>chart.kind==="targetBars"?Number.isFinite(r.values[0]):r.values.some(Number.isFinite))) {
     parent.appendChild(reviewElement("p","review-caption","No measured data available.")); return;
@@ -347,8 +471,9 @@ function appendReviewChart(parent, chart) {
   figure.appendChild(legend);
   const max=Math.max(1,...chart.rows.flatMap(r=>r.values).filter(Number.isFinite))*1.12;
   const plot=reviewElement("div","review-chart-scroll");
+  const valueDetail=reviewElement("div","review-caption review-chart-selection","");
   const columns=reviewElement("div","review-chart-columns");
-  columns.style.minWidth=Math.max(260,chart.rows.length*(chart.series.length>1?54:35))+"px";
+  columns.style.minWidth=Math.max(260,chart.rows.length*(chart.kind==="targetBars"?65:chart.series.length>1?92:42))+"px";
   const scale=reviewElement("div","review-chart-scale");scale.append(reviewElement("span","",reviewNumber(max,1)),reviewElement("span","","0"));
   plot.append(scale,columns);
   for (const row of chart.rows) {
@@ -359,48 +484,59 @@ function appendReviewChart(parent, chart) {
       const bar=reviewElement("div","review-chart-bar "+(i===0&&row.tone?row.tone:chart.series[i].color));
       const val=Number.isFinite(v)?reviewNumber(v,chart.digits??(chart.unit==="sheep"&&Number.isInteger(v)?0:3)):"N/A";
       bar.style.height=Number.isFinite(v)?Math.max(v/max*100,0)+"%":"0%";
-      bar.title=chart.series[i].label+": "+val+" "+chart.unit;
+      bar.title=chart.series[i].label+": "+(Number.isFinite(v)?reviewNumber(v,chart.unit==="sheep"&&Number.isInteger(v)?0:3):"N/A")+" "+chart.unit;
       bar.appendChild(reviewElement("span","review-chart-value",val));
+      if(chart.series.length>1&&chart.kind!=="targetBars"){
+        bar.setAttribute("role","button");bar.setAttribute("tabindex","0");bar.setAttribute("aria-label",row.label+" "+bar.title);
+        const select=()=>{valueDetail.textContent="Refill "+row.label+" · "+bar.title;};
+        bar.addEventListener("click",select);bar.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();select();}});
+      }
       bars.appendChild(bar);
     });
     column.append(bars,reviewElement("span","review-chart-label",row.label));columns.appendChild(column);
   }
-  figure.appendChild(plot);parent.appendChild(figure);
+  figure.append(plot,valueDetail);parent.appendChild(figure);
 }
 function reviewAlert(raw){
   const text=Array.isArray(raw)?raw.join(" "):String(raw);
   const type=text.match(/^(Catch time|Shear time|Total time|Kick style)/i)?.[0]||"Performance alert";
-  const range=text.match(/Sheep\s+(\d+\s+to\s+\d+)/i)?.[1];
+  const match=text.match(/Sheep\s*#?\s*(\d+)\s*(?:to|[-–])\s*#?\s*(\d+)/i);
+  const range=match?match[1]+" to "+match[2]:"";
+  const clock=text.match(/(\d{1,2}:\d{2}:\d{2}(?:\s*[AP]M)?)\s*(?:to|[-–])\s*(\d{1,2}:\d{2}:\d{2}(?:\s*[AP]M)?)/i);
   const change=text.match(/([\d.]+)s?\s+(faster|slower)\s+per sheep/i);
   const net=text.match(/(gained|lost) about ([\d.]+) seconds/i);
-  return {text,type,range,change:change?change[1]+" s "+change[2]+" / sheep":"",tone:change?change[2].toLowerCase()==="faster"?"good":"bad":"neutral",net:net?net[2]+" s "+net[1]:""};
+  const steady=/stayed close|no sustained shift|mixed timings/i.test(text)&&!change;
+  return {text,type,range,first:match?Number(match[1]):null,last:match?Number(match[2]):null,clock:clock?clock[1]+" to "+clock[2]:"",change:change?change[1]+" s "+change[2]+" / sheep":steady?"No sustained change":"",tone:change&&!/mixed timings|no sustained shift/i.test(text)?change[2].toLowerCase()==="faster"?"good":"bad":"neutral",net:net?net[2]+" s "+net[1]:steady&&/0\.000 seconds net/i.test(text)?"0.000 s":""};
 }
-function appendReviewAlerts(parent,rows){
+function appendReviewAlerts(parent,rows,focusPace=()=>{}){
   if(!rows.length){parent.appendChild(reviewElement("p","review-caption","No saved alerts."));return;}
   for(const raw of rows){
     const a=reviewAlert(raw),card=reviewElement("details","review-alert "+a.tone),summary=reviewElement("summary","");
     summary.append(reviewElement("strong","",a.type),reviewElement("span","review-alert-change",a.change||"View observation"));
-    if(a.range||a.net)summary.appendChild(reviewElement("small","",["Sheep "+(a.range||""),a.net].filter(Boolean).join(" · ")));
-    card.append(summary,reviewElement("p","",a.text));parent.appendChild(card);
+    if(a.range||a.net)summary.appendChild(reviewElement("small","",[a.range?"Sheep "+a.range:"",a.clock,a.net].filter(Boolean).join(" · ")));
+    card.append(summary,reviewElement("p","",a.text));
+    if(a.first!=null){const button=reviewElement("button","review-panel-size","Highlight on pace graph");button.type="button";button.addEventListener("click",()=>focusPace({first:a.first,last:a.last}));card.appendChild(button);}
+    parent.appendChild(card);
   }
 }
-function appendReviewComparison(parent, model) {
+function appendReviewComparison(parent, model, focusPace=()=>{}) {
   const metrics=model.metrics.map((m,i)=>({label:m.label,value:Number.isFinite(m.mean)?reviewNumber(m.mean)+" s":"N/A",
     tone:i===2?reviewTone(m.mean,model.required):"neutral",
     detail:i===2&&model.required>0?"Required "+reviewNumber(model.required)+" s · "+reviewChange(model.required,m.mean).label:""}));
   appendReviewMetrics(parent,metrics);
+  appendReviewMetrics(parent,[[model.extremes.fast,"Quickest sheep","good"],[model.extremes.slow,"Slowest sheep","bad"]].map(([e,label,tone])=>({label,value:e?reviewNumber(e.total)+" s":"N/A",tone:e?tone:"neutral",detail:e?"#"+e.number+" · "+e.clock+" · Catch "+reviewNumber(e.catch)+" s / Shear "+reviewNumber(e.shear)+" s":"",action:e?()=>focusPace({first:e.number,last:e.number}):null})));
   const table=model.metrics.map(m=>[m.label,Number.isFinite(m.first)?reviewNumber(m.first)+" s":"N/A",Number.isFinite(m.second)?reviewNumber(m.second)+" s":"N/A",{text:model.missing?"Incomplete elapsed stamps":reviewChange(m.first,m.second).label,
     className:model.missing?"":m.tone==="good"?"review-run-good":m.tone==="bad"?"review-run-bad":""}]);
   appendReviewRunDataTable(parent,["Measurement","First half","Second half","Difference"],table);
 
 }
 function appendReviewPen(parent, model) {
-  appendReviewMetrics(parent,[{label:"Confirmed refills",value:model.fills.length},{label:"Sheep added",value:model.totalAdded},
-    {label:"Average refill",value:model.fills.length?reviewNumber(model.totalAdded/model.fills.length,2):"N/A"}]);
+  appendReviewMetrics(parent,[{label:"Confirmed refills",value:model.fills.length},{label:"Total sheep added",value:model.totalAdded},
+    {label:"Average refill amount",value:model.fills.length?reviewNumber(model.totalAdded/model.fills.length,2):"N/A"}]);
   const charts=reviewElement("details","review-detail");charts.open=true;charts.appendChild(reviewElement("summary","","View refill graphs"));appendReviewChart(charts,model.fillsChart);
   const change=reviewChange(model.averageBefore,model.averageAfter);
-  appendReviewMetrics(parent,[{label:"Before refill",value:Number.isFinite(model.averageBefore)?reviewNumber(model.averageBefore)+" s":"N/A"},{label:"After refill",value:Number.isFinite(model.averageAfter)?reviewNumber(model.averageAfter)+" s":"N/A"},
-    {label:"Difference",value:change.label,tone:change.tone,detail:model.paired+" paired refills"}]);
+  appendReviewMetrics(parent,[{label:"Average catch time before refill",value:Number.isFinite(model.averageBefore)?reviewNumber(model.averageBefore)+" s":"N/A"},{label:"Average catch time after refill",value:Number.isFinite(model.averageAfter)?reviewNumber(model.averageAfter)+" s":"N/A"},
+    {label:"Catch time difference",value:change.label,tone:change.tone,detail:model.paired+" paired refills"}]);
   appendReviewChart(charts,model.catchChart);parent.appendChild(charts);
 }
 
@@ -433,7 +569,7 @@ function installReviewPanelSizing(section,actions,title,options) {
   for(const value of ["compact","normal","tall"]) {const opt=reviewElement("option","",value[0].toUpperCase()+value.slice(1));opt.value=value;height.appendChild(opt);}
   height.value=section.dataset.height;
   height.addEventListener("change",()=>{section.dataset.height=height.value;saveReviewPanelConfig(title,{height:height.value});});
-  const settings=reviewElement("details","review-panel-menu");const settingsLabel=reviewElement("summary","","⚙");settingsLabel.title="Panel settings";settingsLabel.setAttribute("aria-label",title+" settings");settings.append(settingsLabel,size,height);
+  const settings=reviewElement("details","review-panel-menu");const settingsLabel=reviewElement("summary","","⚙");settingsLabel.title="Panel settings";settingsLabel.setAttribute("aria-label",title+" settings");const menu=reviewElement("div","review-panel-menu-content");menu.append(size,height);settings.append(settingsLabel,menu);
   actions.appendChild(settings);
   return typeof cfg.collapsed==="boolean"?cfg.collapsed:!!options.collapsedByDefault;
 }
@@ -621,15 +757,22 @@ function buildReviewExport(type,selected,snapshot=null,comparison=reviewComparis
       ...reviewRunTimingRows(run,m).filter(([label])=>label!=="Average Sheep / Hour")
     ]);
     add("timing",prefix+" | Performance Averages",["Measurement","Average (s)","Required (s)"],m.metrics.map((x,i)=>[x.label,reviewNumber(x.mean),i===2?reviewNumber(m.required):"N/A"]));
+    add("timing",prefix+" | Quickest and Slowest Sheep",["Result","Sheep #","Completed","Catch (s)","Shear (s)","Total (s)"],[[m.extremes.fast,"Quickest"],[m.extremes.slow,"Slowest"]].filter(([e])=>e).map(([e,label])=>[label,e.number,e.clock,reviewNumber(e.catch),reviewNumber(e.shear),reviewNumber(e.total)]));
     add("comparison",prefix+" | First Half vs Second Half",["Measurement","First half (s)","Second half (s)","Difference"],m.metrics.map(x=>[x.label,reviewNumber(x.first),reviewNumber(x.second),m.missing?"N/A":reviewChange(x.first,x.second).label]),
       [],"Best quarter: "+reviewNumber(m.best)+" ("+(m.bestLabels||"N/A")+") | Lowest: "+reviewNumber(m.worst)+" ("+(m.worstLabels||"N/A")+")");
-    add("quarters",prefix+" | 15-Minute Results",REVIEW_QUARTER_COLUMNS,reviewQuarterTable(m),[m.quarterChart],
+    add("quarters",prefix+" | 15-Minute Results",REVIEW_QUARTER_COLUMNS,reviewQuarterTable(m),[m.quarterChart,m.differenceChart],
       m.intervals.some(q=>q.progress==null)?"Fractional progress unavailable for this save.":"Sheep (incl. part) uses measured shearing time at each boundary; completed includes late finishers.");
     if(include.has("quarters")&&sections.at(-1)?.title===prefix+" | 15-Minute Results")sections.at(-1).cellTones=reviewQuarterTable(m,true).map(row=>row.map(cell=>typeof cell==="object"?cell.className.replace("review-run-",""):""));
-    add("pace",prefix+" | Run Pace Graph",[],[],[m.paceChart]);
+    const stats=m.paceStats;
+    add("pace",prefix+" | Run Pace Graph",["Measure","Result"],[
+      ["Recorded sheep",stats.count],["Run average (s)",reviewNumber(stats.mean)],["Required (s)",reviewNumber(m.required)],
+      ...(m.required>0?[["On target / faster",stats.good+" sheep · Avg "+reviewNumber(stats.goodMean)+" s"],["Slower than required",stats.bad+" sheep · Avg "+reviewNumber(stats.badMean)+" s"],
+      ...["good","bad"].map(tone=>{const st=stats.longest[tone];return [tone==="good"?"Longest faster stretch":"Longest slower stretch",st?st.rows.length+" sheep (#"+st.rows[0].label+" to #"+st.rows.at(-1).label+"), "+st.rows[0].startClock+" to "+st.rows.at(-1).clock+", "+reviewNumber(Math.abs(st.net))+" s "+(tone==="good"?"gained":"lost"):"N/A"];})]:[])
+    ],[m.paceChart]);
+    add("pace",prefix+" | Performance Trends",["Observation","Sheep / period","Change","Time gained / lost"],(run.display?.trendFlagRows||[]).map(reviewAlert).map(a=>[a.type,[a.range,a.clock].filter(Boolean).join(" / ")||"N/A",a.change||a.text,a.net||"N/A"]));
     add("pen",prefix+" | Pen Refill Performance",["Measure","Result"],[
-      ["Confirmed Refills",m.fills.length],["Sheep Added",m.totalAdded],["Average Refill",m.fills.length?reviewNumber(m.totalAdded/m.fills.length,2):"N/A"],
-      ["Average Catch Before (s)",reviewNumber(m.averageBefore)],["Average Catch After (s)",reviewNumber(m.averageAfter)],["Paired Refills",m.paired],
+      ["Confirmed Refills",m.fills.length],["Total Sheep Added",m.totalAdded],["Average Refill Amount",m.fills.length?reviewNumber(m.totalAdded/m.fills.length,2):"N/A"],
+      ["Average Catch Time Before Refill (s)",reviewNumber(m.averageBefore)],["Average Catch Time After Refill (s)",reviewNumber(m.averageAfter)],["Paired Refills",m.paired],
       ["Difference",reviewChange(m.averageBefore,m.averageAfter).label]
     ],[],"Confirmed fills; paired clean catches.");
     add("penDetail",prefix+" | Refill Graphs",[],[],[m.fillsChart,m.catchChart]);
@@ -638,7 +781,7 @@ function buildReviewExport(type,selected,snapshot=null,comparison=reviewComparis
     add("markers",prefix+" | Markers & Events: Drink, Cutter & Comb",["Event","Count","Solo catches","Average Catch (s)"],reviewActivityRows(m.activities.routine),[],"Average uses confirmed solo catches.");
     for(const group of m.activities.routine)add("markerDetail",prefix+" | "+group.label,REVIEW_EVENT_COLUMNS,group.entries.map(reviewEventRow));
     add("markers",prefix+" | Combined markers",["Combination","Count","Measured","Average Catch (s)"],reviewActivityRows(m.activities.shared));
-    add("markers",prefix+" | Other Events & Notes",["Event",...REVIEW_EVENT_COLUMNS],m.activities.other.map(e=>[e.label,...reviewEventRow(e)]));
+    add("markers",prefix+" | Other Events & Notes",REVIEW_OTHER_COLUMNS,m.activities.other.map(reviewOtherRow));
     add("log",prefix+" | Individual sheep log",["Sheep","Start","Finish","Catch (s)","Shear (s)","Total (s)","Markers / notes"],m.sheep.map(e=>[
       e.number,formatReviewRunSnapshotEntryClock(run,e,"start"),formatReviewRunSnapshotEntryClock(run,e,"end"),reviewNumber(e.catchDuration),reviewNumber(e.shearDuration),reviewNumber(e.fullCycle),
       [getManualMarkersDisplayLabel(getConfirmedManualMarkersForEntry(e)),e.note].filter(Boolean).join(" / ")]));

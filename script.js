@@ -37,7 +37,7 @@ const APP_ZOOM_STORAGE_KEY = "sheariq.appZoomPercent";
 const APP_ZOOM_MIN_PERCENT = 50;
 const APP_ZOOM_MAX_PERCENT = 125;
 const APP_ZOOM_DEFAULT_PERCENT = 100;
-const SW_CACHE_NAME = "sheariq-shear-tracker-v23";
+const SW_CACHE_NAME = "sheariq-shear-tracker-v24";
 const SHEEP_NOTE_MAX_LENGTH = 200;
 const DEFAULT_AUTOSAVE_INTERVAL_SECONDS = 60;
 const SESSION_TRANSFER_APP = "SHEARiQ Shear Tracker";
@@ -173,6 +173,27 @@ const MANUAL_MARKER_TYPES = {
   stitch: "Stitch"
 };
 const MANUAL_MARKER_CUSTOM_TYPE = "custom";
+function isRoutineActivity(marker) {return ["drink","cutter","comb"].includes(marker?.type);}
+const INCIDENT_EXAMPLES=["Handpiece kicked off","Sheep did not go down porthole cleanly","Awkward catch","Another sheep came out of catching pen","Kicked on long blow","Kicked on last leg"];
+const INCIDENT_MEMORY_KEY="sheariq.incidentSuggestions.v1";
+function incidentMemory(){
+  try {const v=JSON.parse(localStorage.getItem(INCIDENT_MEMORY_KEY)||"{}");return v&&typeof v==="object"?v:{};}catch{return {};}
+}
+function rememberIncidentSuggestions(markers,note){
+  const old=incidentMemory(),merge=(items,previous)=>Array.from(new Map([...items,...(Array.isArray(previous)?previous:[])].filter(x=>typeof x==="string"&&x.trim()).map(x=>[x.toLowerCase(),x])).values()).slice(0,80);
+  try{localStorage.setItem(INCIDENT_MEMORY_KEY,JSON.stringify({labels:merge(markers.filter(m=>m.type==="custom").map(m=>m.label),old.labels),notes:merge(note?[note]:[],old.notes)}));}catch{}
+}
+function savedObservationNotes(){
+  const memory=incidentMemory();
+  return Array.from(new Set([...(appState.daySheep||[]).map(e=>e.note).filter(Boolean),...(Array.isArray(memory.notes)?memory.notes:[])])).slice(0,80);
+}
+function addObservationNotePicker(parent,input){
+  const select=document.createElement("select");select.className="incident-note-picker";select.setAttribute("aria-label","Reuse a previous observation note");
+  const blank=document.createElement("option");blank.value="";blank.textContent="Reuse previous note (optional)";select.appendChild(blank);
+  for(const note of savedObservationNotes()){const o=document.createElement("option");o.value=note;o.textContent=note;select.appendChild(o);}
+  select.addEventListener("change",()=>{if(select.value){input.value=normalizeSheepNote([input.value,select.value].filter(Boolean).join(" / "));select.value="";input.focus();}});
+  parent.appendChild(select);
+}
 const RUN_PACE_MARKER_DOT_STYLES = {
   stitch: { label: MANUAL_MARKER_TYPES.stitch, color: "#111827", priority: 1 },
   penRefill: { label: "Pen refill", color: "#a855f7", borderColor: "#7e22ce", shape: "square", priority: 2 },
@@ -9826,7 +9847,7 @@ function appendReviewRunSection(parent, title, options = {}) {
   actions.append(help,collapse);
   const initiallyCollapsed=installReviewPanelSizing(section,actions,title,options);
   moveUp.textContent="Move up";moveDown.textContent="Move down";
-  actions.lastElementChild?.append(moveUp,moveDown);
+  actions.lastElementChild?.querySelector?.(".review-panel-menu-content")?.append(moveUp,moveDown);
   header.append(heading, actions);
 
   const body = document.createElement("div");
@@ -10708,11 +10729,12 @@ function renderCompletedRunReport(container, snapshot, options = {}) {
   const grid = document.createElement("div");
   grid.className = "completed-review-grid";
   const performance=appendReviewRunSection(grid,"Performance / Run Summary",{span:2,label:"Performance Averages",help:"Compares the first and second halves using the recorded sheep times. Best and lowest quarter use measured fractional progress; this does not explain the cause of a change."});
-  appendReviewComparison(performance,model);
+  let focusPace=()=>{};
+  appendReviewComparison(performance,model,selection=>focusPace(selection));
   const runInfo=appendReviewRunSection(grid,"Run Info",{label:"Run Timing",help:"Official record times. A sheep underway at the bell can finish afterward. Working time excludes that extra time."});
   appendReviewRunKeyValueTable(runInfo,reviewRunTimingRows(snapshot,model));
   const timing=appendReviewRunSection(grid,"15-minute results",{span:3,label:"15-Minute Results",help:"Completed is whole sheep finishing in the block (including the permitted late sheep in the last block). Progress apportions actual shearing time across each boundary, so a sheep is never credited twice. The last block progress stops at the bell. Interrupted or missing intervals cannot be reconstructed. Older saves may show N/A."});
-  appendReviewChart(timing,model.quarterChart);
+  appendReviewQuarterToggle(timing,model);
   const fullTarget=model.required>0?900/model.required:null;
   appendReviewMetrics(timing,[
     {label:"Best 15-minute block",value:reviewNumber(model.best),detail:model.bestLabels,tone:reviewTone(model.best,fullTarget,false)},
@@ -10726,15 +10748,15 @@ function renderCompletedRunReport(container, snapshot, options = {}) {
   if(model.intervals.some(q=>q.progress==null))timing.appendChild(reviewElement("p","review-caption","Fractional results unavailable for this save."));
   const notes=(snapshot.display?.reviewRows||[]).map(row=>[row[0],reviewColored(row[4],/strong recovery|ahead|on pace/i.test(row[4])?"good":/slower|behind|loss/i.test(row[4])?"bad":"neutral")]);
   if(notes.length){const archived=reviewElement("details","review-detail");archived.appendChild(reviewElement("summary","","Recorded interval notes"));appendReviewRunDataTable(archived,["Range","Status"],notes);timing.appendChild(archived);}
-  const buckets=appendReviewRunSection(grid,"Run pace graph",{span:3,label:"Run Pace Graph",help:"Each point is one sheep. Green is on or faster than required; red is slower. Compare periods, or select a sheep. Rings mark saved events."});
-  appendReviewChart(buckets,model.paceChart);
+  const buckets=appendReviewRunSection(grid,"Run pace graph",{span:3,label:"Run Pace Graph",help:"Each point is one sheep. Green is on or faster than required; red is slower. Compare periods, or select a sheep. Optional averages and quarter boundaries. Marker colours match the live graph; green/red centres retain pace. Highlight streaks to inspect associated records."});
+  focusPace=appendReviewPace(buckets,model.paceChart)||(()=>{});
   const penPlanner=appendReviewRunSection(grid,"Pen Refill Planner",{span:2,help:"Confirmed fills only for quantities. Before and after use two clean recorded catches on each side. Assumed fills and corrections appear separately in the log. Differences do not establish cause."});
   appendReviewPen(penPlanner,model);
   const penDetail=reviewElement("details","review-detail");penDetail.appendChild(reviewElement("summary","","View refill and correction log"));
   appendReviewRunDataTable(penDetail,["Sheep #","Added","Official Time","Type","Note"],reviewRefillRows(snapshot,model),"No pen refill events captured.");penPlanner.appendChild(penDetail);
-  const flags=appendReviewRunSection(grid,"Trend Flags",{label:"Performance Alerts",span:1,help:"Saved observations from the live dashboard. Time gained or lost is measured, not an explanation of cause."});
-  appendReviewAlerts(flags,snapshot.display?.trendFlagRows||[]);
-  const markers=appendReviewRunSection(grid,"Markers / activities",{span:3,label:"Markers & Events",help:"Regular markers and custom events in one panel. Time is when the marker was saved against the official clock; legacy entries show the associated sheep finish instead. Catch duration includes the entire recorded catch, not just the event. Averages use solo catches; combined markers are separate."});
+  const flags=appendReviewRunSection(grid,"Trend Flags",{label:"Performance Trends",span:1,help:"Saved observations from the live dashboard. Time gained or lost is measured, not an explanation of cause."});
+  appendReviewAlerts(flags,snapshot.display?.trendFlagRows||[],selection=>focusPace(selection));
+  const markers=appendReviewRunSection(grid,"Markers / activities",{span:3,label:"Markers & Events",help:"Regular markers and custom events in one panel. Time is when the marker was saved against the official clock; legacy entries show the associated sheep finish instead. Catch duration includes the entire recorded catch, not just the event. Only routine activities share catch averages. Incident markers and notes are observations, not measured delays."});
   appendReviewActivityPanel(markers,model.activities);
   const sheepLog=appendReviewRunSection(grid,"Sheep Log",{collapsedByDefault:true,span:3,help:"Official shear start and finish, catch and shear durations, total time and saved notes. Seconds are shown where available."});
   appendReviewRunDataTable(sheepLog,["Sheep #","Start Time","End Time","Catch (s)","Shear (s)","Total (s)","Markers","Notes"],buildReviewRunSheepLogRows(snapshot),"No sheep captured for this run.");
@@ -12849,7 +12871,7 @@ function createSheepLogMarkerNoteEditor(entry, manualMarkers, noteText) {
   markerGroup.className = "sheep-log-marker-checkboxes";
 
   const markerLegend = document.createElement("legend");
-  markerLegend.textContent = "Confirmed markers";
+  markerLegend.textContent = "Routine activities & incident markers";
   markerGroup.appendChild(markerLegend);
 
   Object.entries(MANUAL_MARKER_TYPES).forEach(([type, label]) => {
@@ -12898,7 +12920,7 @@ function createSheepLogMarkerNoteEditor(entry, manualMarkers, noteText) {
   customToggle.checked = Boolean(customMarker);
 
   const customToggleText = document.createElement("span");
-  customToggleText.textContent = "Custom";
+  customToggleText.textContent = "Incident / custom";
 
   customToggleLabel.append(customToggle, customToggleText);
   markerGroup.appendChild(customToggleLabel);
@@ -12910,7 +12932,7 @@ function createSheepLogMarkerNoteEditor(entry, manualMarkers, noteText) {
   customInputWrap.hidden = !customToggle.checked;
 
   const customInputLabel = document.createElement("span");
-  customInputLabel.textContent = "Custom marker";
+  customInputLabel.textContent = "Incident (type to search or add)";
 
   const customInput = document.createElement("input");
   customInput.type = "text";
@@ -12919,7 +12941,7 @@ function createSheepLogMarkerNoteEditor(entry, manualMarkers, noteText) {
   refreshCustomChoices();
   customInput.setAttribute("list","customChoices");
   customInput.maxLength = 60;
-  customInput.placeholder = "e.g. Crutching delay";
+  customInput.placeholder = "e.g. Handpiece kicked off";
   customInput.value = customMarker?.customLabel || "";
 
   customToggle.addEventListener("change", () => {
@@ -12959,6 +12981,7 @@ function createSheepLogMarkerNoteEditor(entry, manualMarkers, noteText) {
   updateNoteInputWording();
 
   noteInputWrap.append(noteInputLabel, noteInput);
+  addObservationNotePicker(noteInputWrap,noteInput);
   editor.appendChild(noteInputWrap);
 
   const validation = document.createElement("div");
@@ -13075,22 +13098,20 @@ function buildResolvedMarkerStats(entries, markerSettings) {
 
   entries.forEach((entry) => {
     const markers = getConfirmedMarkersForStats(entry);
-    if (!markers.length) return;
-    const labels = markers.map(marker => {
-      const label = marker.type==="custom" ? "Custom · "+marker.label : marker.label;
-      const key = label.toLowerCase();
-      const activity = stats.activities.get(key) || {label,count:0};
-      activity.count++;
-      stats.activities.set(key,activity);
-      const bucket = stats.buckets[marker.type];
-      if (markers.length===1) addMarkerStatCatchDuration(bucket,entry.catchDuration);
+    const routine=markers.filter(isRoutineActivity);
+    for(const marker of markers){
+      const label=marker.type==="custom"?"Incident: "+marker.label:marker.label;
+      const key=label.toLowerCase(), activity=stats.activities.get(key)||{label,count:0};
+      activity.count++;stats.activities.set(key,activity);
+      const bucket=stats.buckets[marker.type];
+      if(isRoutineActivity(marker)&&routine.length===1)addMarkerStatCatchDuration(bucket,entry.catchDuration);
       else bucket.count++;
-      return activity.label;
-    }).sort();
-    const key=JSON.stringify(labels);
-    const group=stats.combinations.get(key) || {...createMarkerStatBucket(),label:labels.join(" + ")};
-    addMarkerStatCatchDuration(group,entry.catchDuration);
-    stats.combinations.set(key,group);
+    }
+    if(routine.length){
+      const labels=routine.map(m=>m.label).sort(),key=JSON.stringify(labels);
+      const group=stats.combinations.get(key)||{...createMarkerStatBucket(),label:labels.join(" + ")};
+      addMarkerStatCatchDuration(group,entry.catchDuration);stats.combinations.set(key,group);
+    }
   });
   return stats;
 }
@@ -13138,7 +13159,11 @@ function savedCustomLabels() {
       if (marker.type==="custom") labels.set(marker.label.toLowerCase(),marker.label);
     }
   }
-  return Array.from(labels.values());
+  const memory=incidentMemory();
+  for(const label of [...(Array.isArray(memory.labels)?memory.labels:[]),...INCIDENT_EXAMPLES]){
+    if(typeof label==="string"&&!labels.has(label.toLowerCase()))labels.set(label.toLowerCase(),label);
+  }
+  return Array.from(labels.values()).slice(0,100);
 }
 
 function refreshCustomChoices() {
@@ -13176,7 +13201,8 @@ function fillEventEditor() {
   const selected=getConfirmedManualMarkersForEntry(entry);
   const box=document.getElementById("eventChoices");
   box.replaceChildren();
-  for (const [type,label] of [...Object.entries(MANUAL_MARKER_TYPES),...savedCustomLabels().map(v=>["custom",v])]) {
+  const customChoices=[...new Set([...selected.filter(m=>m.type==="custom").map(m=>m.label),...savedCustomLabels().slice(0,10)])];
+  for (const [type,label] of [...Object.entries(MANUAL_MARKER_TYPES),...customChoices.map(v=>["custom",v])]) {
     const check=document.createElement("input");
     check.type="checkbox";
     check.value=type;
@@ -13186,8 +13212,11 @@ function fillEventEditor() {
     wrap.append(check,(type==="custom"?"Custom · ":"")+label);
     box.appendChild(wrap);
   }
+  refreshCustomChoices();
   document.getElementById("eventCustom").value="";
-  document.getElementById("eventNote").value=entry?.note || "";
+  const noteInput=document.getElementById("eventNote");noteInput.value=entry?.note || "";
+  const pickerHost=document.getElementById("eventNoteSuggestions");
+  if(pickerHost){pickerHost.replaceChildren();addObservationNotePicker(pickerHost,noteInput);}
   document.getElementById("eventSave").disabled=!entry;
 }
 
@@ -13512,6 +13541,7 @@ function updateSheepEntryMarkerNoteById(sheepId, manualMarkers, noteText) {
     });
   });
 
+  if(updated)rememberIncidentSuggestions(sanitizedManualMarkers,noteText);
   for (const run of snapshots) {
     if (!run.sheep?.some(row=>row.id===sheepId)) continue;
     const stats=buildResolvedMarkerStats(run.sheep);

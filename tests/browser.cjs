@@ -62,7 +62,16 @@ async function main(){
     assert.equal(await win.evaluate(e=>e.style.getPropertyValue("--review-zoom")),"1");
     assert.equal(await panel.getAttribute("data-span"),"3");
     assert.equal(await page.evaluate(()=>reviewPanelConfig("Performance / Run Summary").span),3);
+    const pen=win.locator('[data-panel-title="Pen Refill Planner"]');
+    const help=win.locator('[data-panel-title="Trend Flags"] .review-panel-help summary');
+    const bounds=await pen.boundingBox();await help.click();
+    assert.equal(Math.round((await pen.boundingBox()).width),Math.round(bounds.width));
+    await help.click();
+    assert.ok(await pen.evaluate(e=>e.scrollWidth<=e.clientWidth+2));
     const quarters=win.locator('[data-panel-title="15-minute results"]');
+    await quarters.getByRole("combobox",{name:"15-minute chart view"}).selectOption("difference");
+    assert.ok(await quarters.locator(".review-diff-row").count());
+    await quarters.getByRole("combobox",{name:"15-minute chart view"}).selectOption("count");
     await quarters.locator(".review-detail summary").first().click();
     assert.ok(await quarters.locator("table").first().isVisible());
     await quarters.locator(".review-run-section-collapse").click();
