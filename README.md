@@ -131,3 +131,10 @@ For livestream practice keep the tracker window selected. In Simulation Mode pre
 ### Automated checks
 
 Run `node tests/trial.cjs` and `node tests/offline.cjs` with Node 22 or newer from the project folder. These simulate the page controls, clock, motor readings and cache. They use the bundled PDF libraries. No packages or physical devices are needed. Hardware, browser layout and Windows launch tests remain separate.
+
+### Run start, official pause and completed-run review (29 Dec 2026)
+
+- **Automatically start next run at the bell** is on by default. Turn it off if you need manual control. At zero the break waits; Start Next Run uses the scheduled start even if clicked late. In simulation, Start Next Run early advances to the scheduled time. In real mode an early start requires confirmation that the referee changed the schedule.
+- **Pause** freezes the official clock, run and break immediately. It does not operate the Shelly or alter the official referee clock. Motor readings cannot count while paused. If a sheep is unfinished, use **Resume same sheep** or **Discard unfinished sheep / resume**. Resume same sheep requires an OFF reading followed by the actual ON; a known measured segment is retained and the stoppage excluded. An uncertain segment is not included in timed sheep statistics. Use referee counts separately and signed clock adjustments for any authorised allowance. Export backups and keep Autosave enabled.
+- **Review Run** (latest completed) or **Run History** (any completed run) opens saved results independent of current live input. Choose review panels to hide/show sections without changing recorded data. Review includes quarter counts, timing and pace, target, marker combinations, pen fill history, refereeing and expandable sheep log. Visibility is stored in this browser. Late corrections are available on reopening the review.
+- Separate crew display and pen refill planner improvements remain future work. Continue using Windows Duplicate for the trial. Complete the physical rehearsal before relying on the new controls.

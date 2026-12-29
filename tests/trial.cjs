@@ -197,6 +197,80 @@ async function test(){
   fresh()('begin();cycle();correctClock(7166);assert.ok(appState.breakActive);correctClock(1800);assert.equal(getCurrentDayClockSeconds(),34200)');
   fresh()('begin();advance(7200+1800+12);assert.equal(getEffectiveElapsedSeconds(),12)');
   console.log("Both schedules, cutoff, late finishes, break warnings, history and delayed restart passed");
+  await fresh()(`(async()=>{
+    begin();cycle();appState.autoStartRuns=false;advance(7200-34);
+    assert.ok(appState.breakActive);advance(1812);
+    assert.ok(!appState.runActive);assert.equal(getCurrentDayClockSeconds(),34212);
+    assert.equal(getBreakDisplayDetails().warningText,"Waiting for manual start");
+    await requestStartRun();assert.equal(appState.currentRunIndex,1);
+    assert.equal(getEffectiveElapsedSeconds(),12);assert.equal(getCurrentDayClockSeconds(),34212);
+    await requestStartRun();assert.equal(appState.currentRunIndex,1);
+    cycle();assert.equal(appState.completedRuns[0].sheep.length,1);
+    advance(7200-getEffectiveElapsedSeconds());assert.ok(appState.breakActive);
+    const before=getCurrentDayClockSeconds();setPaused(true);advance(400);
+    assert.equal(getCurrentDayClockSeconds(),before);setPaused(false);
+    await requestStartRun();assert.equal(getCurrentDayClockSeconds(),45000);
+    assert.equal(getEffectiveElapsedSeconds(),0);
+  })()`);
+  await fresh()(`(async()=>{
+    begin();appState.simulationMode=false;advance(7200);
+    confirmModal=async()=>false;await requestStartRun();assert.ok(appState.breakActive);
+    confirmModal=async()=>true;advance(30);await requestStartRun();
+    assert.equal(getCurrentDayClockSeconds(),32430);assert.equal(appState.currentRunIndex,1);
+    assert.ok(appState.timingNotes.some(n=>n.message.includes("early run start")));
+  })()`);
+  const recoveryStorage=new Map();
+  const recoveryStart=fresh(recoveryStorage);
+  await recoveryStart(`(async()=>{
+    begin();appState.simulationMode=false;
+    let motor=false;fetchShellyState=async()=>({ok:true,parsedState:motor,responseTimeMs:12});
+    await pollShelly();for(let n=0;n<19;n++){advance(.2);await pollShelly()}
+    advance(.2);motor=true;await pollShelly();
+    for(let n=0;n<50;n++){advance(.2);await pollShelly()}setPaused(true);
+    assert.equal(appState.interruptedSheep.shearMs,10000);
+    assert.equal(appState.interruptedSheep.catchMs,4000);
+    assert.equal(getCurrentDayClockSeconds(),25214);
+    const save=JSON.parse(localStorage.getItem(getAutosaveStorageKey()));
+    assert.ok(save.state.paused);assert.equal(save.state.interruptedSheep.shearMs,10000);
+    advance(50);motor=false;await pollShelly();assert.equal(appState.sheep.length,0);
+    assert.equal(getCurrentDayClockSeconds(),25214);
+  })()`);
+  await fresh(recoveryStorage)(`(async()=>{
+    loadLastSave();assert.ok(appState.paused);assert.equal(appState.interruptedSheep.shearMs,10000);
+    setPaused(false);assert.ok(appState.paused);
+    setPaused(false,"same");assert.ok(appState.recoveryPending);
+    let motor=true;fetchShellyState=async()=>({ok:true,parsedState:motor,responseTimeMs:12});
+    await pollShelly();assert.equal(appState.sheep.length,0);
+    motor=false;await pollShelly();for(let n=0;n<9;n++){advance(.2);await pollShelly()}
+    advance(.2);motor=true;await pollShelly();
+    assert.ok(appState.currentCycle.motorOn);
+    for(let n=0;n<99;n++){advance(.2);await pollShelly()}
+    advance(.2);motor=false;await pollShelly();
+    assert.equal(appState.sheep.length,1);
+    assert.equal(appState.sheep[0].shearDuration,30);
+    assert.equal(appState.sheep[0].catchDuration,4);
+    assert.equal(appState.sheep[0].startDayClockSeconds,25204);
+    assert.equal(appState.sheep[0].endDayClockSeconds,25236);
+    assert.ok(appState.sheep[0].note.includes("Interrupted sheep"));
+    advance(1);motor=true;await pollShelly();for(let n=0;n<25;n++){advance(.2);await pollShelly()}setPaused(true);
+    setPaused(false,"discard");assert.equal(appState.sheep.length,1);
+    motor=false;await pollShelly();for(let n=0;n<19;n++){advance(.2);await pollShelly()}
+    advance(.2);motor=true;await pollShelly();for(let n=0;n<149;n++){advance(.2);await pollShelly()}
+    advance(.2);motor=false;await pollShelly();assert.equal(appState.sheep.length,2);
+  })()`);
+  fresh()(`
+    begin();cycle();advance(7200-34);const snap=appState.completedRuns[0];
+    const saved=JSON.stringify(snap);const rows=reviewQuarterRows(snap);
+    assert.equal(rows.length,8);assert.equal(rows[0][1],1);
+    assert.equal(rows.reduce((n,r)=>n+r[1],0),1);
+    renderCompletedRunReport(document.createElement("div"),snap);
+    assert.equal(JSON.stringify(appState.completedRuns[0]),saved);
+    localStorage.setItem(REVIEW_PANELS_KEY,JSON.stringify({"Sheep Log":false}));
+    assert.equal(readReviewPanelPreferences()["Sheep Log"],false);
+    advance(1800);cycle();assert.equal(JSON.stringify(appState.completedRuns[0]),saved);
+  `);
+  console.log("Manual starts, frozen break, pause checkpoint, resumed/discarded sheep and independent review passed");
+
   const saved=new Map();
   run=fresh(saved);
   await run(`(async()=>{

@@ -37,7 +37,7 @@ const APP_ZOOM_STORAGE_KEY = "sheariq.appZoomPercent";
 const APP_ZOOM_MIN_PERCENT = 50;
 const APP_ZOOM_MAX_PERCENT = 125;
 const APP_ZOOM_DEFAULT_PERCENT = 100;
-const SW_CACHE_NAME = "sheariq-shear-tracker-v19";
+const SW_CACHE_NAME = "sheariq-shear-tracker-v20";
 const SHEEP_NOTE_MAX_LENGTH = 200;
 const DEFAULT_AUTOSAVE_INTERVAL_SECONDS = 60;
 const SESSION_TRANSFER_APP = "SHEARiQ Shear Tracker";
@@ -2290,7 +2290,7 @@ function createCurrentPenCountCorrectionEventDraft(options = {}) {
     source: PEN_FILL_EVENT_SOURCE.MANUAL_CURRENT_PEN_COUNT_CORRECTION,
     note: options.note || "Manual current pen count correction",
     effectiveElapsedSeconds: Number.isFinite(effectiveElapsedSeconds) ? effectiveElapsedSeconds : null,
-    eventDayClockSeconds:getDayClockSecondsFromEffectiveElapsed(effectiveElapsedSeconds),
+    eventDayClockSeconds: options.sheepId ? (appState.sheep.find(e=>e.id===options.sheepId)?.endDayClockSeconds ?? getDayClockSecondsFromEffectiveElapsed(effectiveElapsedSeconds)) : getCurrentDayClockSeconds(),
     wallClockTime,
     mode: appState.simulationMode ? "simulation" : "real",
     simulationRunLengthMode: appState.simulationMode ? appState.simulationRunLengthMode : "real",
@@ -2357,7 +2357,7 @@ function createPenFillEventDraft(options = {}) {
     sheepId,
     physicalSheepTakenFromPen,
     effectiveElapsedSeconds: Number.isFinite(effectiveElapsedSeconds) ? effectiveElapsedSeconds : null,
-    eventDayClockSeconds:getDayClockSecondsFromEffectiveElapsed(effectiveElapsedSeconds),
+    eventDayClockSeconds: options.sheepId ? (appState.sheep.find(e=>e.id===options.sheepId)?.endDayClockSeconds ?? getDayClockSecondsFromEffectiveElapsed(effectiveElapsedSeconds)) : getCurrentDayClockSeconds(),
     wallClockTime,
     fullFillAmount: Number(rule.defaultRefillAmount),
     recommendedFillAmount: Number.isFinite(Number(options.recommendedFillAmount))
@@ -4591,6 +4591,9 @@ const appState = {
   autoAdjustedPollInterval: false,
   liveTimerId: null,
   statsTimerId: null,
+  autoStartRuns: true,
+  interruptedSheep: null,
+  recoveryPending: false,
   paused: false,
   pauseStartedAtMs: null,
   retryCatchOnResume: false,
@@ -6414,7 +6417,23 @@ function showTimingNote(message, offerRestore = false) {
   document.getElementById("dismissNotice").hidden = storageError;
 }
 
+function captureInterruptedSheep(at, uncertain = false) {
+  const cycle = appState.currentCycle;
+  if (!cycle.motorOn || !Number.isFinite(cycle.shearStart)) return;
+  const shearMs = Math.max(0, at - cycle.shearStart);
+  appState.interruptedSheep = {
+    shearMs, catchMs: Math.max(0, cycle.shearStart - (cycle.catchStart ?? cycle.shearStart)),
+    officialOn: cycle.officialOn ?? getDayClockSecondsForTimestamp(cycle.shearStart),
+    uncertain
+  };
+}
+
 function interruptObservation(reason) {
+  if (!appState.simulationMode && appState.currentCycle.motorOn) {
+    captureInterruptedSheep(lastSample === null ? appState.currentCycle.shearStart : recordOrigin + lastSample, true);
+  }
+  appState.recoveryPending = false;
+  appState.uncertainRecoveryActive = false;
   pollGeneration++;
   lastSample = null;
   if (!appState.runActive) return;
@@ -6426,7 +6445,10 @@ function interruptObservation(reason) {
   appState.lastMotorState = null;
   appState.currentMotorDisplay = "Unknown";
   Object.assign(appState.currentCycle, { motorOn:false, shearStart:null, catchStart:null });
-  if (appState.pendingBreakAfterCurrentSheep) {
+  if (appState.pendingBreakAfterCurrentSheep && !appState.paused && appState.interruptedSheep) {
+    showTimingNote("Final sheep signal uncertain • Pause and choose recovery or confirm discard");
+    autosaveState();
+  } else if (appState.pendingBreakAfterCurrentSheep && !appState.paused) {
     finishRunAndEnterBreak(appState.pendingBreakSource, appState.pendingBreakStartedAtMs);
   } else if (firstGap) autosaveState();
 }
@@ -6445,17 +6467,22 @@ function checkContinuity() {
 function correctClock(seconds) {
   if (!Number.isSafeInteger(seconds) || !seconds || Math.abs(seconds)>86400 ||
       appState.dayComplete || !(appState.runActive || appState.breakActive)) return;
-  if (appState.pendingBreakAfterCurrentSheep) return showTimingNote("Clock unchanged • Waiting for final OFF");
+  if (appState.pendingBreakAfterCurrentSheep && !appState.paused) return showTimingNote("Clock unchanged • Waiting for final OFF");
   const ms = seconds * 1000;
   if (appState.runActive && getEffectiveElapsedSeconds() + seconds < 0) return showTimingNote("Clock unchanged • Before run start");
-  if (appState.breakActive && recordNow() + ms < appState.breakStartedAtMs) return showTimingNote("Clock unchanged • Before break start");
+  if (appState.breakActive && getLiveDisplayNowMs() + ms < appState.breakStartedAtMs) return showTimingNote("Clock unchanged • Before break start");
   timingNote("Clock adjustment " + (seconds > 0 ? "+" : "") + seconds + " s");
   // Shift schedule anchors together. Never move observed motor edges.
-  for (const key of ["runStartTime","dayClockStartRealMs","runEndTimeMs","officialRunEndTimeMs","breakStartedAtMs"]) {
+  for (const key of ["runStartTime","dayClockStartRealMs","runEndTimeMs","officialRunEndTimeMs","breakStartedAtMs","pendingBreakStartedAtMs"]) {
     if (Number.isFinite(appState[key])) appState[key] -= ms;
   }
   if (appState.paused) appState.dayClockPausedSecondsFromMidnight += seconds;
   if (appState.runActive) appState.effectiveElapsedBeforePauseMs += ms;
+  if (appState.paused && appState.pendingBreakSource === "record-day-break" && !getScheduledRunEndStatus().ended) {
+    appState.pendingBreakAfterCurrentSheep = false;
+    appState.pendingBreakStartedAtMs = null;
+    appState.pendingBreakSource = null;
+  }
   appState.targetPacePredictionSnapshot = null;
   updateDayClockDisplay();
   updateLivePanel();
@@ -7054,7 +7081,9 @@ function getBreakDisplayDetails(now = recordNow()) {
   const remaining = remainingSeconds !== null && !isEndOfDay ? formatCountdown(remainingSeconds) : "—";
   let warningText = "";
   if (remainingSeconds !== null && !isEndOfDay) {
-    if (remainingSeconds <= 10) {
+    if (!appState.autoStartRuns && remainingSeconds === 0) {
+      warningText = "Waiting for manual start";
+    } else if (remainingSeconds <= 10) {
       warningText = "Get ready";
     } else if (remainingSeconds <= 60) {
       warningText = "1 minute left";
@@ -7151,7 +7180,9 @@ function updateStartRunButtonUI() {
     elements.startRunBtn.disabled = true;
     return;
   }
-  elements.startRunBtn.disabled = appState.runActive || (appState.breakActive && isAutoScheduleType());
+  elements.startRunBtn.disabled = appState.runActive || appState.paused;
+  const auto = document.getElementById("autoStartRuns");
+  if (auto) auto.checked = appState.autoStartRuns;
   elements.startRunBtn.textContent = isPreparedForNextRunBreak() || appState.breakActive
     ? "Start Next Run"
     : "Start Run";
@@ -7200,6 +7231,9 @@ function updateDayClockDisplay() {
 function resetRunState() {
   pollGeneration++;
   appState.timingNotes = [];
+  appState.interruptedSheep = null;
+  appState.recoveryPending = false;
+  appState.uncertainRecoveryActive = false;
   appState.reopenedFinal=false;
   appState.signalGap = false;
   showTimingNote("");
@@ -7419,8 +7453,34 @@ async function handleFinishRunBreakClick() {
   finishRunAndEnterBreak(breakSource, breakStartedAtMs);
 }
 
-function startRun(startedAtMs = recordNow()) {
-  if (appState.runActive || appState.dayComplete) return;
+async function requestStartRun() {
+  if (appState.runActive || appState.dayComplete || appState.paused) return false;
+  if (!appState.breakActive || !isAutoScheduleType()) { startRun(); return true; }
+  const next = getOfficialNextRunStartTimeMsForCurrentBreak();
+  const run = appState.currentRunIndex;
+  if (!Number.isFinite(next)) return false;
+  if (isBreakComplete()) { startRun(next); return true; }
+  if (appState.simulationMode) return skipBreakForTesting();
+  const confirmed = await confirmModal({
+    title: "Start before the scheduled bell?",
+    message: "Only use this if the referee has changed the schedule. Starting now keeps the official clock running but moves this and subsequent run boundaries earlier.",
+    confirmText: "Start now", cancelText: "Keep break"
+  });
+  if (!confirmed || appState.runActive || appState.paused || !appState.breakActive ||
+      appState.currentRunIndex !== run) return false;
+  if (isBreakComplete()) { startRun(next); return true; }
+  timingNote("Referee-authorised early run start • schedule shifted");
+  startRun(recordNow(), { early: true });
+  return true;
+}
+
+function startRun(startedAtMs = recordNow(), options = {}) {
+  if (appState.runActive || appState.dayComplete || appState.paused) return;
+  if (appState.breakActive && isAutoScheduleType() && !options.early && !options.practice) {
+    const next = getOfficialNextRunStartTimeMsForCurrentBreak();
+    if (!Number.isFinite(next) || !isBreakComplete()) return;
+    startedAtMs = next;
+  }
   if (!appState.breakActive && isAutoScheduleType() && appState.completedRuns.length &&
       appState.currentRunIndex===getScheduleForCurrentType().length-1) {
     return showTimingNote("Last run already saved • Use Start New Day for another attempt");
@@ -7451,7 +7511,10 @@ function startRun(startedAtMs = recordNow()) {
   lastSample = null;
   lastTick = performance.now();
   lastWall = Date.now();
-  appState.signalGap = false;
+  appState.signalGap = !appState.simulationMode && recordNow() - resolvedStartedAtMs > 1500;
+  appState.interruptedSheep = null;
+  appState.recoveryPending = false;
+  appState.uncertainRecoveryActive = false;
   appState.observedHigh = false;
   appState.awaitingCatchBaseline = false;
   appState.runStartTime = resolvedStartedAtMs;
@@ -7592,12 +7655,16 @@ function finishRunAndEnterBreak(source = "record-day-break", breakStartedAtMs = 
     appState.effectiveElapsedBeforePauseMs = getCurrentRunDurationSeconds() * 1000 + getDiscardedResetElapsedMs();
   }
   calculateAverages();
+  updateStatsPanel();
   generateRunReview();
   appState.latestCompletedRunSnapshot = buildCompletedRunSnapshot();
   appendCompletedRunSnapshot(appState.latestCompletedRunSnapshot);
   updateCompletedRunViewerButtonStates();
 
   appState.runActive = false;
+  appState.interruptedSheep = null;
+  appState.recoveryPending = false;
+  appState.uncertainRecoveryActive = false;
   if (appState.paused) {
     resumeDayClock();
   }
@@ -7771,7 +7838,7 @@ function isBreakComplete(now = recordNow()) {
 function maybeAutoStartNextRunAfterBreak(now = recordNow()) {
   if (!isAutoScheduleType()) return false;
   if (!isPreparedForNextRunBreak()) return false;
-  if (appState.runActive) return false;
+  if (appState.runActive || appState.paused) return false;
   if (appState.pendingBreakAfterCurrentSheep) return false;
   if (appState.dayComplete) return false;
 
@@ -7781,6 +7848,7 @@ function maybeAutoStartNextRunAfterBreak(now = recordNow()) {
     appState.dayComplete = true;
     if (elements.runStatus) elements.runStatus.textContent = "End of Day";
     updateStartRunButtonUI();
+    updatePauseButtonUI();
     updateRunBadge();
     updateBreakTimingDisplay();
     updateBreakOverlayDisplay();
@@ -7791,7 +7859,7 @@ function maybeAutoStartNextRunAfterBreak(now = recordNow()) {
     return false;
   }
 
-  if (!isBreakComplete(now)) return false;
+  if (!appState.autoStartRuns || !isBreakComplete(now)) return false;
 
   const breakInfo = getBreakInfoForCompletedRun(appState.currentRunIndex);
   const nextRunStartTimeMs = Number.isFinite(appState.breakStartedAtMs) && Number.isFinite(breakInfo?.durationSeconds)
@@ -7812,7 +7880,7 @@ function getOfficialNextRunStartTimeMsForCurrentBreak() {
 }
 
 function canSkipBreakForTesting() {
-  if (!appState.simulationMode) return false;
+  if (!appState.simulationMode || appState.paused) return false;
   if (!isPreparedForNextRunBreak()) return false;
   if (appState.breakActive !== true) return false;
   if (appState.runActive) return false;
@@ -7853,7 +7921,7 @@ function skipBreakForTesting() {
     );
   }
 
-  startRun(testingRunStartRealMs);
+  startRun(testingRunStartRealMs, { practice: true });
   updateSkipBreakForTestingButtonUI();
   if (typeof autosaveState === "function") {
     autosaveState();
@@ -8518,14 +8586,14 @@ async function resetCurrentSheepTiming() {
 
 
 function maybeHandleRunEndExpired() {
-  if (!appState.runActive) return false;
+  if (!appState.runActive || appState.paused || appState.recoveryPending) return false;
   const runEndStatus = getScheduledRunEndStatus();
   if (!Number.isFinite(runEndStatus.scheduledRunEndTimeMs)) return false;
   if (appState.breakActive || appState.preparedForNextRunBreak) return false;
   if (appState.pendingBreakAfterCurrentSheep) return false;
   if (!runEndStatus.ended) return false;
 
-  if (appState.currentCycle.motorOn) {
+  if (appState.currentCycle.motorOn || appState.uncertainRecoveryActive || appState.interruptedSheep) {
     appState.pendingBreakAfterCurrentSheep = true;
     appState.pendingBreakStartedAtMs = runEndStatus.scheduledRunEndTimeMs;
     appState.pendingBreakSource = "record-day-break";
@@ -8541,6 +8609,37 @@ function applyMotorOnTransition(source = "unknown") {
   if (!appState.runActive || isCountingPaused() || appState.currentCycle.motorOn) return;
 
   const now = recordNow();
+  if (appState.recoveryPending && appState.interruptedSheep) {
+    const saved = appState.interruptedSheep;
+    appState.recoveryPending = false;
+    appState.interruptedSheep = null;
+    appState.awaitingCatchBaseline = false;
+    if (saved.uncertain) {
+      // Count no invented duration. Observe this resumed sheep only to establish
+      // a clean next catch; its official tally can still be entered separately.
+      appState.awaitingCatchBaseline = true;
+      appState.uncertainRecoveryActive = true;
+      if (getScheduledRunEndStatus().ended && !appState.pendingBreakAfterCurrentSheep) {
+        appState.pendingBreakAfterCurrentSheep = true;
+        appState.pendingBreakStartedAtMs = getOfficialScheduledRunEndTimeMs();
+        appState.pendingBreakSource = "record-day-break";
+      }
+      appState.baselineOn = now;
+      timingNote("Resumed interrupted sheep • uncertain prior timing; excluded from timed count");
+      autosaveState();
+      return;
+    }
+    Object.assign(appState.currentCycle, {
+      motorOn: true, shearStart: now - saved.shearMs,
+      catchStart: now - saved.shearMs - saved.catchMs, officialOn: saved.officialOn,
+      interrupted: true
+    });
+    appState.currentMotorDisplay = "ON";
+    updateLivePanel();
+    autosaveState();
+    return;
+  }
+  appState.interruptedSheep = null;
   const runEndStatus = getScheduledRunEndStatus();
   if (runEndStatus.ended) {
     maybeHandleRunEndExpired(now);
@@ -8548,6 +8647,7 @@ function applyMotorOnTransition(source = "unknown") {
   }
 
   appState.currentCycle.motorOn = true;
+  appState.currentCycle.interrupted = false;
   appState.currentCycle.shearStart = now;
   appState.currentCycle.officialOn = getDayClockSecondsForTimestamp(now);
   appState.currentMotorDisplay = "ON";
@@ -8614,7 +8714,8 @@ function applyMotorOffTransition(source = "unknown") {
     shearDuration,
     catchDuration,
     fullCycle,
-    effectiveElapsedSeconds
+    effectiveElapsedSeconds,
+    ...(appState.currentCycle.interrupted ? { note: "Interrupted sheep • confirmed resumed; stoppage excluded" } : {})
   };
   appState.sheep.push(runEntry);
   appState.daySheep.push({
@@ -9471,6 +9572,7 @@ function buildCompletedRunSnapshot() {
     targetSheep: Number(elements.targetSheepInput?.value ?? appState.target?.sheep ?? 0) || 0,
     runLengthSeconds: getCurrentRunDurationSeconds(),
     trendBucketMinutes: Number(appState.trendBucketMinutes) || 15,
+    timingNotes: cloneSnapshotValue((appState.timingNotes || []).filter(note => note.run === appState.currentRunIndex + 1), []),
     currentStats: cloneSnapshotValue(appState.currentStats, {}),
     target: cloneSnapshotValue(appState.target, {}),
     targetPacePredictionSnapshot: cloneSnapshotValue(appState.targetPacePredictionSnapshot, null),
@@ -9664,6 +9766,7 @@ function getReviewRunNumberLabel(snapshot) {
   return "Run —";
 }
 
+let reviewSectionId = 0;
 function getReviewRunSectionBodyId(index) {
   return `reviewRunSectionBody-${index}`;
 }
@@ -9682,7 +9785,7 @@ function appendReviewRunSection(parent, title, options = {}) {
   const section = document.createElement("section");
   section.className = "review-run-section";
   const sectionIndex = parent.querySelectorAll(":scope > .review-run-section").length;
-  const bodyId = getReviewRunSectionBodyId(sectionIndex);
+  const bodyId = getReviewRunSectionBodyId(sectionIndex) + "-" + (++reviewSectionId);
 
   const header = document.createElement("div");
   header.className = "review-run-section-header";
@@ -10527,6 +10630,74 @@ function formatReviewRunTextForModal(text, snapshot) {
     .replace(/^Worst:/gm, `Worst ${bucketLabel} period:`);
 }
 
+const REVIEW_PANELS_KEY = "sheariq.completedReviewPanels.v1";
+function readReviewPanelPreferences() {
+  try { return JSON.parse(localStorage.getItem(REVIEW_PANELS_KEY) || "{}") || {}; }
+  catch { return {}; }
+}
+function reviewQuarterRows(snapshot) {
+  const length = Math.max(0, Number(snapshot.effectiveElapsedSeconds) || 0);
+  const rows = [];
+  const sheep = snapshot.sheep || [];
+  const required = getReviewRunRequiredCycle(snapshot);
+  for (let start = 0; start < length; start += 900) {
+    const end = Math.min(start + 900, length);
+    const last = end === length;
+    const entries = sheep.filter(e => Number(e.effectiveElapsedSeconds) > start &&
+      (Number(e.effectiveElapsedSeconds) <= end || last));
+    const average = key => entries.length ? formatSeconds(entries.reduce((n,e) => n + Number(e[key] || 0), 0) / entries.length) : "—";
+    rows.push([formatCountdown(start) + "–" + formatCountdown(end), entries.length,
+      required > 0 ? (end-start)/required : null, average("catchDuration"), average("shearDuration"), average("fullCycle")]);
+  }
+  return rows;
+}
+function appendReviewBars(parent, rows, unit) {
+  const numeric = rows.filter(r => Number.isFinite(r[1]) && r[1] >= 0);
+  if (!numeric.length) return;
+  const max = Math.max(1, ...numeric.map(r => r[1]));
+  const graph = document.createElement("div");
+  graph.className = "completed-review-bars";
+  graph.setAttribute("role", "group");
+  graph.setAttribute("aria-label", unit);
+  for (const [label,value] of numeric) {
+    const row = document.createElement("div");
+    row.className = "completed-review-bar-row";
+    const name = document.createElement("span"); name.textContent = label;
+    const track = document.createElement("div"); track.className = "completed-review-bar-track";
+    const fill = document.createElement("div"); fill.className = "completed-review-bar-fill";
+    fill.style.width = (100 * value / max) + "%"; track.appendChild(fill);
+    const amount = document.createElement("span"); amount.textContent = Number(value.toFixed(2)) + " " + unit;
+    row.append(name, track, amount); graph.appendChild(row);
+  }
+  parent.appendChild(graph);
+}
+function installReviewPanelControls(container, grid) {
+  const prefs = readReviewPanelPreferences();
+  const details = document.createElement("details");
+  details.className = "completed-review-options";
+  const summary = document.createElement("summary");
+  summary.textContent = "Choose review panels";
+  details.appendChild(summary);
+  const controls = document.createElement("div");
+  controls.className = "completed-review-options-list";
+  for (const section of grid.querySelectorAll(":scope > .review-run-section")) {
+    const title = section.querySelector("h4")?.textContent;
+    if (!title) continue;
+    const label = document.createElement("label");
+    const check = document.createElement("input"); check.type = "checkbox";
+    check.checked = prefs[title] !== false;
+    section.hidden = !check.checked;
+    check.addEventListener("change", () => {
+      section.hidden = !check.checked;
+      const updated = readReviewPanelPreferences();
+      updated[title] = check.checked;
+      try { localStorage.setItem(REVIEW_PANELS_KEY, JSON.stringify(updated)); } catch {}
+    });
+    label.append(check, document.createTextNode(title));
+    controls.appendChild(label);
+  }
+  details.appendChild(controls); container.appendChild(details);
+}
 function renderCompletedRunReport(container, snapshot, options = {}) {
   if (!container) return;
   container.innerHTML = "";
@@ -10557,43 +10728,64 @@ function renderCompletedRunReport(container, snapshot, options = {}) {
   intro.textContent = options.introText || `Timing at run finish. Referee results and event notes include saved corrections.`;
   container.appendChild(intro);
 
-  const runInfo = appendReviewRunSection(container, "Run Info");
+  const grid = document.createElement("div");
+  grid.className = "completed-review-grid";
+  const runInfo = appendReviewRunSection(grid, "Run Info");
   appendReviewRunKeyValueTable(runInfo, buildCompletedRunKeyValueRows([
-    ["Event", snapshot.farm || "—"],
-    ["Session date", formattedSessionDate],
-    ["Record type", snapshot.recordTypeLabel || snapshot.recordType || "—"],
-    ["Time system", snapshot.runTypeLabel || snapshot.runType || "—"],
-    ["Run", runLabel],
     ["Run start", formatReviewRunSnapshotDayClock(snapshot, "runStartDayClockDisplay", "runStartDayClockSeconds", "runStartTime")],
     ["Official scheduled run end", formatReviewRunSnapshotDayClock(snapshot, "officialScheduledRunEndDayClockDisplay", "officialScheduledRunEndDayClockSeconds", "officialScheduledRunEndTime")],
     ["Actual last sheep end", formatReviewRunSnapshotDayClock(snapshot, "actualLastSheepEndDayClockDisplay", "actualLastSheepEndDayClockSeconds", "actualLastSheepEndTime")],
     ["Elapsed at capture", Number.isFinite(Number(snapshot.effectiveElapsedSeconds)) ? formatCountdown(snapshot.effectiveElapsedSeconds) : "—"],
-    ["Target sheep", snapshot.targetSheep ?? "—"],
+    ["Timed sheep", snapshot.sheep?.length ?? 0],
+    ["Day target", snapshot.targetSheep || "—"],
     ["Run length", Number.isFinite(Number(snapshot.runLengthSeconds)) ? formatCountdown(snapshot.runLengthSeconds) : "—"],
     ["Accepted this run", snapshot.tally?.reported ? snapshot.tally.accepted : "—"],
     ["Rejected this run", snapshot.tally?.reported ? snapshot.tally.rejected : "—"],
   ]));
 
-  const performance = appendReviewRunSection(container, "Performance / Run Summary");
-  appendReviewRunKeyValueTable(performance, buildReviewRunPerformanceRows(snapshot));
-  appendReviewRunPortionSelectors(performance, snapshot);
-  appendReviewRunKeyValueTable(performance, buildReviewRunPeriodRows(snapshot));
+  const performance = appendReviewRunSection(grid, "Performance / Run Summary");
+  const stats = snapshot.currentStats || {};
+  appendReviewRunKeyValueTable(performance, buildCompletedRunKeyValueRows([
+    ["Timed sheep", snapshot.sheep?.length || 0],
+    ["Average catch", snapshot.sheep?.length ? formatSeconds(stats.avgCatch) : "—"],
+    ["Average shear", snapshot.sheep?.length ? formatSeconds(stats.avgShear) : "—"],
+    ["Average cycle", snapshot.sheep?.length ? formatSeconds(stats.avgCycle) : "—"],
+    ["Sheep/hour", snapshot.sheep?.length ? Number(stats.sheepPerHour || 0).toFixed(2) : "—"]
+  ]));
+  const detail = appendReviewRunSection(grid, "Detailed performance", {collapsedByDefault:true});
+  appendReviewRunKeyValueTable(detail, buildReviewRunPerformanceRows(snapshot).filter(([label]) => !String(label).startsWith("Total sheep shorn")));
+  appendReviewRunPortionSelectors(detail, snapshot);
+  appendReviewRunKeyValueTable(detail, buildReviewRunPeriodRows(snapshot));
   if (snapshot.runReviewText) {
-    const fullTextSummary = appendReviewRunSection(container, "Full text summary", { collapsedByDefault: true });
+    const fullTextSummary = appendReviewRunSection(grid, "Full text summary", { collapsedByDefault: true });
     const reviewText = document.createElement("pre");
     reviewText.className = "review-run-text";
     reviewText.textContent = formatReviewRunTextForModal(snapshot.runReviewText, snapshot);
     fullTextSummary.appendChild(reviewText);
   }
 
-  const targetPace = appendReviewRunSection(container, "Target / Pace at capture");
-  appendReviewRunKeyValueTable(targetPace, filterRemovedDynamicTargetPaceRows(snapshot.display?.targetPaceRows || []));
+  const targetPace = appendReviewRunSection(grid, "Target / Pace at capture");
+  appendReviewRunKeyValueTable(targetPace, filterRemovedDynamicTargetPaceRows(snapshot.display?.targetPaceRows || [])
+    .filter(([label]) => /^Required/.test(label)));
+  const required = getReviewRunRequiredCycle(snapshot);
+  const runTarget = Number(snapshot.runLengthSeconds) / required;
+  if (Number.isFinite(runTarget) && runTarget > 0) appendReviewRunKeyValueTable(targetPace, [
+    ["Timed vs required run total", (snapshot.sheep?.length || 0) + " / " + runTarget.toFixed(1)],
+    ["Timed pace difference", ((snapshot.sheep?.length || 0) - runTarget).toFixed(1) + " sheep"]
+  ]);
 
-  const timing = appendReviewRunSection(container, "Timing / Alerts");
-  appendReviewRunKeyValueTable(timing, snapshot.display?.timingRows || []);
+  const timing = appendReviewRunSection(grid, "15-minute results");
+  const quarters = reviewQuarterRows(snapshot);
+  appendReviewRunDataTable(timing, ["Run time", "Timed", "Required", "Catch", "Shear", "Cycle"],
+    quarters.map(row => row.map((v,i) => i === 2 ? (Number.isFinite(v) ? v.toFixed(1) : "—") : v)), "No completed timing intervals.");
+  appendReviewBars(timing, quarters.map(r=>[r[0],r[1]]), "sheep");
 
-  const penPlanner = appendReviewRunSection(container, "Pen Refill Planner");
-  appendReviewRunKeyValueTable(penPlanner, snapshot.display?.penRefillPlannerRows || []);
+  const penPlanner = appendReviewRunSection(grid, "Pen Refill Planner");
+  appendReviewRunKeyValueTable(penPlanner, (snapshot.display?.penRefillPlannerRows || [])
+    .filter(([label]) => ["Pen count", "Last refill amount", "Average refill interval", "Last 3 refill intervals"].includes(label)));
+  appendReviewBars(penPlanner, (snapshot.penFillEvents || []).map((event,i) => [
+    "Refill " + (i+1), getFiniteClockNumber(event.actualFillAmount ?? event.fillAmount ?? event.refillAmount)
+  ]), "sheep");
   appendReviewRunDataTable(
     penPlanner,
     ["Sheep", "Amount", "Source", "Time", "Note"],
@@ -10607,25 +10799,46 @@ function renderCompletedRunReport(container, snapshot, options = {}) {
     "No pen refill events captured for this run."
   );
 
-  const flags = appendReviewRunSection(container, "Trend Flags");
+  const markers = appendReviewRunSection(grid, "Markers / activities");
+  const markerGroups = new Map();
+  for (const entry of snapshot.sheep || []) {
+    const label = getManualMarkersDisplayLabel(getConfirmedManualMarkersForEntry(entry));
+    if (!label) continue;
+    const group = markerGroups.get(label) || {count:0, seconds:0};
+    group.count++;
+    group.seconds += Number(entry.catchDuration) || 0;
+    markerGroups.set(label, group);
+  }
+  appendReviewRunDataTable(markers, ["Confirmed combination", "Count", "Avg full catch"],
+    Array.from(markerGroups, ([label,g])=>[label,g.count,formatSeconds(g.seconds/g.count)]), "No confirmed markers.");
+  const flags = appendReviewRunSection(grid, "Trend Flags", {collapsedByDefault:true});
   appendReviewRunDataTable(flags, ["Flag"], snapshot.display?.trendFlagRows || [], "No trend flags captured.");
 
-  const reviews = appendReviewRunSection(container, "15-Minute Reviews");
+  const reviews = appendReviewRunSection(grid, "Detailed interval reviews", {collapsedByDefault:true});
   appendReviewRunDataTable(reviews, ["Range", "Sheep", "Avg cycle", "Delta", "Status"], buildReviewRunReviewRows(snapshot), "No 15-minute reviews captured.");
 
-  const buckets = appendReviewRunSection(container, "Trend Graph Bucket Data");
+  const buckets = appendReviewRunSection(grid, "Run pace graph");
+  appendReviewBars(buckets, (snapshot.trendBuckets || []).map(b=>[
+    formatCountdown(Number(b.startElapsed)||0), getFiniteClockNumber(b.avgCycle)
+  ]), "s / sheep");
   appendReviewRunDataTable(buckets, ["Bucket", "Start", "Sheep", "Avg cycle", "Avg catch"], buildReviewRunTrendBucketRows(snapshot), "No trend bucket data captured.");
 
-  const sheepLog = appendReviewRunSection(container, "Sheep Log");
+  const sheepLog = appendReviewRunSection(grid, "Sheep Log", {collapsedByDefault:true});
   appendReviewRunDataTable(sheepLog, ["Sheep", "Start", "End", "Catch", "Shear", "Total", "Markers", "Notes"], buildReviewRunSheepLogRows(snapshot), "No sheep captured for this run.");
 
   const qualityRows = snapshot.display?.qualityRows || [];
-  if (qualityRows.length) {
-    const quality = appendReviewRunSection(container, snapshot.tally ? "Refereeing" : "Legacy quality · derived counts only");
+  {
+    const quality = appendReviewRunSection(grid, snapshot.tally ? "Refereeing" : "Legacy quality · derived counts only");
     appendReviewRunDataTable(quality, ["Period", "Rating", "Official", snapshot.tally ? "Rejected" : "Physical", "Warning", "Notes"], qualityRows);
   }
 
-  updateReviewRunSectionMoveButtons(container);
+  const audit = appendReviewRunSection(grid, "Timing audit", {collapsedByDefault:true});
+  appendReviewRunDataTable(audit, ["Official clock", "Event"], (snapshot.timingNotes || []).map(n=>[
+    Number.isFinite(n.clock) ? formatSecondsFromMidnightClock(n.clock) : "—", n.message
+  ]), "No saved timing notes for this run.");
+  installReviewPanelControls(container, grid);
+  container.appendChild(grid);
+  updateReviewRunSectionMoveButtons(grid);
 }
 
 
@@ -15686,6 +15899,10 @@ async function pollShelly() {
       return;
     }
     lastSample = sample;
+    if (appState.pendingBreakAfterCurrentSheep && appState.interruptedSheep && !appState.recoveryPending) {
+      updateConnectionStatus(result);
+      return;
+    }
     appState.lastResponseTimeMs = result.responseTimeMs;
     appState.connectionDebug = result.debugText;
     updatePollLatency(result.responseTimeMs);
@@ -15693,6 +15910,11 @@ async function pollShelly() {
     const nextState = result.parsedState;
     // A high first sample is not an ON edge. Wait for a known OFF baseline.
     if (appState.lastMotorState === null && nextState) {
+      if (appState.recoveryPending) {
+        appState.observedHigh = true;
+        updateConnectionStatus({...result, debugText:"Waiting for OFF before resumed sheep"});
+        return;
+      }
       interruptObservation("Motor already on");
       appState.observedHigh = true;
       updateConnectionStatus({...result, debugText:MOTOR_ALREADY_ON_WARNING});
@@ -15713,8 +15935,9 @@ async function pollShelly() {
 
     if (appState.lastMotorState === null) {
       appState.lastMotorState = nextState;
-    } else if (appState.awaitingCatchBaseline && appState.lastMotorState && !nextState) {
+    } else if (appState.awaitingCatchBaseline && !appState.recoveryPending && appState.lastMotorState && !nextState) {
       appState.awaitingCatchBaseline = false;
+      appState.uncertainRecoveryActive = false;
       appState.lastMotorState = false;
       appState.currentCycle.motorOn = false;
       appState.currentCycle.shearStart = null;
@@ -15824,8 +16047,15 @@ function stopLiveAndStatsLoops() {
 function updatePauseButtonUI() {
   if (!elements.pauseRunBtn) return;
 
-  elements.pauseRunBtn.disabled = !appState.runActive;
-  elements.pauseRunBtn.textContent = appState.paused ? "Unpause" : "Pause";
+  elements.pauseRunBtn.disabled = !(appState.runActive || (appState.breakActive && !appState.dayComplete));
+  elements.pauseRunBtn.textContent = appState.paused ? "Resume" : "Pause";
+  const choices = document.getElementById("interruptedSheepActions");
+  if (choices) choices.hidden = !(appState.paused && appState.interruptedSheep);
+  const label = document.getElementById("interruptedSheepStatus");
+  if (label && appState.interruptedSheep) label.textContent = appState.interruptedSheep.uncertain
+    ? "Timing uncertain. Same sheep can finish, but its incomplete timing will not be counted."
+    : "Unfinished sheep saved. Choose how the referee restarts the run.";
+  updateStartRunButtonUI();
 }
 
 function pauseDayClock() {
@@ -15850,11 +16080,11 @@ function resumeDayClock() {
   updateDayClockDisplay();
 }
 
-function setPaused(paused) {
+function setPaused(paused, recovery = null) {
   const nextPaused = Boolean(paused);
   if (appState.paused === nextPaused) return;
-  if (nextPaused && appState.pendingBreakAfterCurrentSheep) {
-    showTimingNote("Waiting for the last sheep to finish");
+  if (!nextPaused && appState.interruptedSheep && !appState.simulationMode && !recovery && appState.runActive) {
+    showTimingNote("Choose Resume same sheep or Discard unfinished sheep");
     return;
   }
   lastTick = performance.now();
@@ -15864,8 +16094,25 @@ function setPaused(paused) {
 
   if (appState.paused) {
     pauseDayClock();
-    if (!appState.simulationMode) interruptObservation("Live monitoring paused");
     appState.pauseStartedAtMs = recordNow();
+    if (!appState.simulationMode && appState.runActive) {
+      if (appState.uncertainRecoveryActive) {
+        appState.interruptedSheep = {shearMs:0, catchMs:0, officialOn:null, uncertain:true};
+        appState.uncertainRecoveryActive = false;
+      }
+      const staleSample = lastSample === null || performance.now() - lastSample > Math.max(1500, 3 * appState.connection.pollInterval);
+      captureInterruptedSheep(staleSample && lastSample !== null ? recordOrigin + lastSample : appState.pauseStartedAtMs, staleSample);
+      pollGeneration++;
+      lastSample = null;
+      appState.lastMotorState = null;
+      appState.currentMotorDisplay = "Unknown";
+      appState.observedHigh = false;
+      appState.signalGap = false;
+      appState.awaitingCatchBaseline = false;
+      appState.recoveryPending = false;
+      Object.assign(appState.currentCycle, { motorOn: false, shearStart: null, catchStart: null });
+      timingNote("Official pause • motor changes ignored" + (appState.interruptedSheep ? " • unfinished sheep saved" : ""));
+    }
     if (appState.effectiveResumeRealMs !== null) {
       appState.effectiveElapsedBeforePauseMs += Math.max(recordNow() - appState.effectiveResumeRealMs, 0);
       appState.effectiveResumeRealMs = null;
@@ -15877,6 +16124,7 @@ function setPaused(paused) {
     }
     updatePauseButtonUI();
     updatePenFillConfirmationControls();
+    autosaveState();
     return;
   }
 
@@ -15898,10 +16146,27 @@ function setPaused(paused) {
       appState.officialRunEndTimeMs += pauseDurationMs;
     }
     if (Number.isFinite(appState.pendingBreakStartedAtMs)) appState.pendingBreakStartedAtMs += pauseDurationMs;
+    if (Number.isFinite(appState.breakStartedAtMs)) appState.breakStartedAtMs += pauseDurationMs;
     appState.pauseStartedAtMs = null;
   }
 
   resumeDayClock();
+  if (!appState.simulationMode && appState.runActive) {
+    if (appState.interruptedSheep && recovery === "same") {
+      appState.recoveryPending = true;
+      appState.awaitingCatchBaseline = false;
+      timingNote("Resume same sheep • waiting for clean ON");
+    } else {
+      if (appState.interruptedSheep) timingNote("Unfinished sheep discarded by operator • no sheep counted");
+      appState.interruptedSheep = null;
+      appState.recoveryPending = false;
+      appState.currentCycle.catchStart = recordNow();
+      if (appState.pendingBreakAfterCurrentSheep) {
+        finishRunAndEnterBreak(appState.pendingBreakSource, appState.pendingBreakStartedAtMs);
+        return;
+      }
+    }
+  }
 
   const shouldRetryCatchOnResume = Boolean(
     appState.retryCatchOnResume
@@ -15937,22 +16202,12 @@ function setPaused(paused) {
 
   updatePauseButtonUI();
   updatePenFillConfirmationControls();
+  autosaveState();
 }
 
 async function togglePauseRun() {
-  if (!appState.runActive) return;
-  if (!appState.paused && !appState.simulationMode) {
-    const confirmed = await confirmModal({
-      title: "Pause real-mode run?",
-      message: "Pause the active real-mode run? Shelly/Evo cord motor changes will not be counted while paused.",
-      confirmText: "Pause Run",
-      cancelText: "Keep running"
-    });
-    if (!confirmed) {
-      clearPanelInteractionHighlights();
-      return;
-    }
-  }
+  if (!(appState.runActive || (appState.breakActive && !appState.dayComplete))) return;
+  if (appState.paused && appState.interruptedSheep) return showTimingNote("Choose how to recover the unfinished sheep.");
   setPaused(!appState.paused);
   autosaveState();
 }
@@ -16956,6 +17211,10 @@ function getAutosavePayload() {
       targetPacePredictionSnapshot: appState.targetPacePredictionSnapshot,
       farm: appState.farm,
       recordType: appState.recordType,
+      autoStartRuns: appState.autoStartRuns,
+      interruptedSheep: appState.interruptedSheep,
+      recoveryPending: appState.recoveryPending,
+      uncertainRecoveryActive: Boolean(appState.uncertainRecoveryActive),
       paused: appState.paused,
       pauseStartedAtMs: appState.pauseStartedAtMs,
       retryCatchOnResume: appState.retryCatchOnResume,
@@ -18180,6 +18439,12 @@ function restoreSessionPayload(raw, options = {}) {
   appState.sessionDate = sanitizeSessionDate(raw.sessionDate) || appState.sessionDate;
   try { localStorage.setItem(SESSION_DATE_STORAGE_KEY,appState.sessionDate); }
   catch { showTimingNote("Could not save session date"); }
+  appState.autoStartRuns = raw.state.autoStartRuns !== false;
+  appState.interruptedSheep = raw.state.interruptedSheep && Number.isFinite(raw.state.interruptedSheep.shearMs)
+    ? raw.state.interruptedSheep : null;
+  appState.recoveryPending = false;
+  appState.uncertainRecoveryActive = false;
+  if (raw.state.uncertainRecoveryActive) appState.interruptedSheep = {shearMs:0, catchMs:0, officialOn:null, uncertain:true};
   appState.finalClock = raw.state.finalClock ?? null;
   appState.timingNotes = Array.isArray(raw.state.timingNotes) ? raw.state.timingNotes : [];
   appState.completedRuns = raw.state.completedRuns || [];
@@ -18246,7 +18511,7 @@ function restoreSessionPayload(raw, options = {}) {
   sortQualityRatings();
   migrateLegacyRejectedSheepStatusesToAdjustment();
   appState.recordType = appState.recordType === "strongWoolLambs" || appState.recordType === "strongWoolEwes" ? appState.recordType : "none";
-  if (forcePaused && appState.runActive) {
+  if (appState.runActive && (forcePaused || (!appState.simulationMode && (raw.state.recoveryPending || raw.state.uncertainRecoveryActive || raw.state.currentCycle?.motorOn)))) {
     // Already-paused checkpoints retain the original pause boundary.
     const pauseStamp = appState.paused && Number.isFinite(appState.pauseStartedAtMs)
       ? appState.pauseStartedAtMs : restoreTimeMs;
@@ -18261,7 +18526,13 @@ function restoreSessionPayload(raw, options = {}) {
     }
   }
   if ((appState.runActive || appState.breakActive) && !appState.dayComplete) {
-    if (appState.runActive && !appState.simulationMode) {
+    if (appState.runActive && !appState.simulationMode && appState.paused) {
+      // A saved deliberate pause is already a safe checkpoint. A manually
+      // opened active save has an unobserved interval and cannot claim timing.
+      if (appState.currentCycle.motorOn) captureInterruptedSheep(savedAtMs, true);
+      Object.assign(appState.currentCycle, {motorOn:false, shearStart:null, catchStart:null});
+      appState.lastMotorState = null;
+    } else if (appState.runActive && !appState.simulationMode) {
       // Avoid writing a partially restored payload before UI and layout
       // settings have been restored as well.
       appState.signalGap=true;
@@ -19529,7 +19800,18 @@ async function handleSheepLogMarkerNoteAction(actionTarget) {
 
 function bindEvents() {
   ensureConfirmModal();
-  if (elements.startRunBtn) elements.startRunBtn.addEventListener("click", startRun);
+  if (elements.startRunBtn) elements.startRunBtn.addEventListener("click", requestStartRun);
+  document.getElementById("autoStartRuns")?.addEventListener("change", event => {
+    appState.autoStartRuns = event.target.checked;
+    autosaveState();
+    updateLivePanel();
+  });
+  document.getElementById("resumeSameSheep")?.addEventListener("click", () => {
+    if (appState.paused && appState.interruptedSheep) setPaused(false, "same");
+  });
+  document.getElementById("discardInterruptedSheep")?.addEventListener("click", () => {
+    if (appState.paused && appState.interruptedSheep) setPaused(false, "discard");
+  });
   if (elements.stopRunBtn) elements.stopRunBtn.addEventListener("click", confirmStopRun);
   if (elements.finishRunBreakBtn) elements.finishRunBreakBtn.addEventListener("click", handleFinishRunBreakClick);
   if (elements.appZoomMinusBtn) elements.appZoomMinusBtn.addEventListener("click", () => setAppZoomPercent(appState.appZoomPercent - 1));

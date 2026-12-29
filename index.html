@@ -207,6 +207,14 @@
                   <button id="pauseRunBtn" class="btn-pause" type="button" disabled>Pause</button>
                   <button id="finishRunBreakBtn" class="btn-run-transition" type="button" disabled>Finish Run / Break</button>
                 </div>
+                <label class="run-start-option"><input id="autoStartRuns" type="checkbox" checked> Automatically start next run at the bell</label>
+                <div id="interruptedSheepActions" hidden>
+                  <p id="interruptedSheepStatus"></p>
+                  <div class="button-row">
+                    <button id="resumeSameSheep" type="button" class="btn-start">Resume same sheep</button>
+                    <button id="discardInterruptedSheep" type="button" class="btn-correction">Discard unfinished sheep / resume</button>
+                  </div>
+                </div>
               </div>
               <div class="run-control-group run-control-group-simulation">
                 <div class="run-control-group-title">Simulation Motor</div>
