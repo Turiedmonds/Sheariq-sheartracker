@@ -48,7 +48,16 @@ async function main(){
     await page.locator("#reviewRunRestore").click();await win.waitFor({state:"visible"});
     await max.click();
     const panel=win.locator('[data-panel-title="Performance / Run Summary"]');
+    await panel.locator(".review-panel-help summary").click();
+    assert.ok(await panel.locator(".review-panel-help p").isVisible());
+    await panel.locator(".review-panel-help summary").click();
+    await panel.locator(".review-panel-menu:not(.review-panel-help) summary").click();
     await panel.locator('select').first().selectOption("3");
+    await panel.locator(".review-panel-menu:not(.review-panel-help) summary").click();
+    await win.getByRole("button",{name:"Zoom out review"}).click();
+    assert.equal(await win.evaluate(e=>e.style.getPropertyValue("--review-zoom")),"0.95");
+    await win.getByRole("button",{name:"Reset review zoom"}).click();
+    assert.equal(await win.evaluate(e=>e.style.getPropertyValue("--review-zoom")),"1");
     assert.equal(await panel.getAttribute("data-span"),"3");
     assert.equal(await page.evaluate(()=>reviewPanelConfig("Performance / Run Summary").span),3);
     const before=await page.evaluate(()=>JSON.stringify(appState.completedRuns[0]));

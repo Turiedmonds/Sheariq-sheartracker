@@ -287,8 +287,29 @@ async function test(){
     const model=reviewRunModel(snapshot);
     assert.equal(model.duration,1800);assert.equal(model.intervals.length,2);
     assert.deepEqual(Array.from(model.intervals,q=>q.count),[2,2]);
+    assert.ok(Math.abs(model.intervals[0].progress-2)<1e-9);
+    assert.ok(Math.abs(model.intervals[1].progress-(1+30/39))<1e-9);
+    const crossing=[{effectiveElapsedSeconds:920,shearDuration:40}];
+    assert.equal(reviewQuarterProgress(crossing,0,900),.5);
+    assert.equal(reviewQuarterProgress(crossing,900,1800),.5);
+    assert.equal(reviewQuarterProgress([{...crossing[0],note:"Interrupted sheep"}],0,900),null);
+    assert.equal(reviewQuarterProgress([{effectiveElapsedSeconds:null,shearDuration:40}],0,900),null);
+    assert.equal(clampReviewZoom(77),75);assert.equal(clampReviewZoom(1000),150);
+    assert.equal(formatReviewRunSnapshotEntryClock({}, {endDayClockSeconds:18009},"end"),"5:00:09 AM");
+    const marked={sheep:[
+      {number:1,catchDuration:8,startDayClockSeconds:18008,endDayClockSeconds:18040,manualMarkers:[{type:"drink"}]},
+      {number:2,catchDuration:12,startDayClockSeconds:18052,endDayClockSeconds:18082,manualMarkers:[{type:"drink"},{type:"cutter"}]},
+      {number:3,catchDuration:5,note:"Awkward catch"}]};
+    const activity=reviewActivityModel(marked);
+    assert.equal(activity.routine[0].entries.length,2);
+    assert.equal(activity.routine[0].average,8);
+    assert.equal(activity.routine[1].average,null);
+    assert.equal(activity.shared[0].average,12);
+    assert.equal(activity.other[0].label,"Note");
+    assert.equal(activity.routine[0].entries[1].start,"5:00:52 AM");
+    assert.equal(activity.routine[0].entries[1].average,10);
     assert.equal(model.target,6);assert.equal(model.intervals[0].target,3);
-    assert.equal(model.metrics[0].label,"Average catch");
+    assert.equal(model.metrics[0].label,"Average Catch Time");
     assert.equal(model.metrics[0].tone,"good");assert.equal(model.metrics[0].first,6.5);
     assert.equal(model.fills.length,1);assert.equal(model.totalAdded,8);
     assert.equal(model.paired,1);assert.equal(model.averageBefore,6.5);assert.equal(model.averageAfter,4.5);
@@ -467,9 +488,12 @@ async function test(){
   const custom=run(`
     const exportSnap=getCompletedRunsForHistory()[0];
     const beforeExport=JSON.stringify(appState.completedRuns);
-    const result=buildReviewExport("run",["overview","quarters","pen","log"],exportSnap);
+    const result=buildReviewExport("run",["overview","quarters","pace","pen","penDetail","markers","markerDetail","log"],exportSnap);
     assert.ok(result.sections.some(s=>s.title.includes("Individual sheep log")));
-    assert.ok(result.sections.some(s=>s.charts?.length));
+    assert.ok(result.sections.some(s=>s.charts?.some(c=>c.kind==="line")));
+    assert.ok(result.sections.some(s=>s.charts?.some(c=>c.kind==="targetBars")));
+    assert.ok(result.sections.some(s=>s.columns.includes("Progress")));
+    assert.ok(result.sections.some(s=>s.body.some(row=>row[0]==="Total Sheep Shorn")));
     assert.ok(!result.sections.some(s=>s.title.includes("Refereeing")));
     assert.equal(JSON.stringify(appState.completedRuns),beforeExport);
     result

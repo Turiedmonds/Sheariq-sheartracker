@@ -42,7 +42,7 @@ function runPeriod(run, start=0, end=run.duration) {
   const period={run,start,end,full,rows,ratings,tally,markers,
     quality:averageQuality(ratings),warnings:ratings.filter(row=>row.officialWarning).length,
     rate:rows.length*3600/(end-start),metrics:[],missing:run.sheep.filter(r=>!Number.isFinite(r.effectiveElapsedSeconds)).length};
-  for (const [key,label] of [["catchDuration","Catch"],["shearDuration","Shear"],["fullCycle","Cycle"]]) {
+  for (const [key,label] of [["catchDuration","Catch"],["shearDuration","Shear"],["fullCycle","Total Time"]]) {
     period.metrics.push({label,mean:meanTiming(rows,key),change:paceChange(rows,key)});
   }
   return period;
@@ -58,11 +58,11 @@ function comparePeriods(runs,mode="matched",ranges=[]) {
   });
 }
 
-function reportNumber(value,digits=2) {
+function reportNumber(value,digits=3) {
   return Number.isFinite(value) ? value.toFixed(digits) : "N/A";
 }
 
-function signedNumber(value, digits=2) {
+function signedNumber(value, digits=3) {
   return Number.isFinite(value) ? (value>0?"+":"")+value.toFixed(digits) : "N/A";
 }
 
@@ -86,11 +86,11 @@ function periodTable(periods) {
   const columns=["Measure",...periods.map(p=>"Run "+(p.run.index+1)+(p.run.live?" · live":""))];
   if (periods.length===2) columns.push("Second minus first");
   line("Elapsed window",p=>formatCountdown(p.start)+" to "+formatCountdown(p.end));
-  line("Timed sheep",p=>p.missing && !p.full ? null : p.rows.length,0);
-  line("Physical pace / hour",p=>p.missing && !p.full ? null : p.rate,1);
+  line("Total Sheep Shorn",p=>p.missing && !p.full ? null : p.rows.length,0);
+  line("Average Sheep / Hour",p=>p.missing && !p.full ? null : p.rate,2);
   for (let i=0;i<3;i++) {
     const label=periods[0].metrics[i].label;
-    line(label+" mean (s)",p=>p.metrics[i].mean,2);
+    line(label+" mean (s)",p=>p.metrics[i].mean,3);
     line(label+" change",p=>trendDescription(p.metrics[i].change));
   }
   line("Markers and catch times",p=>eventLines(p.markers).join("\n"));
@@ -199,7 +199,7 @@ function recordDayReport() {
     ["Pace outlook",outlookText() || "Unavailable"],
     ["Runs / working time",runs.length+" of "+getScheduleSeconds().length+" / "+formatCountdown(duration)],
     ["Physical sheep per hour",duration ? reportNumber(rows.length*3600/duration) : "Unavailable"],
-    ["Mean catch / shear / cycle (s)",timing(rows)],
+    ["Average catch / shear / total time (s)",timing(rows)],
     ["Mean rating / warnings",reportNumber(quality)+" / "+(ratings.length ? warnings.length : "N/A")],
     ["Timing notices",(appState.timingNotes||[]).length+" - see timing log"],
     ["Reading the figures","Official totals include only the results entered. Lower quality is better. Means use numeric ratings only, unweighted. N/A means unavailable."],
@@ -224,8 +224,8 @@ function recordDayReport() {
       ["Physical / per hour",tally.physical+" / "+(run.duration ? reportNumber(tally.physical*3600/run.duration) : "N/A")],
       ["Accepted / rejected",batch.length ? tally.accepted+" / "+tally.rejected : "N/A"],
       ["Mean rating / warnings",reportNumber(averageQuality(batch))+" / "+(batch.length ? batch.filter(r=>r.officialWarning).length : "N/A")],
-      ["Mean catch / shear / cycle (s)",timing(run.sheep)],
-      ...["catchDuration","shearDuration","fullCycle"].map((key,i)=>[["Catch change","Shear change","Cycle change"][i],trendDescription(paceChange(run.sheep,key))]),
+      ["Average catch / shear / total time (s)",timing(run.sheep)],
+      ...["catchDuration","shearDuration","fullCycle"].map((key,i)=>[["Catch change","Shear change","Total time change"][i],trendDescription(paceChange(run.sheep,key))]),
       ["Pen fill entries",run.fills.length],
       ["Markers",eventLines(activity).join("\n")]
     ],true);

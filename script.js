@@ -37,7 +37,7 @@ const APP_ZOOM_STORAGE_KEY = "sheariq.appZoomPercent";
 const APP_ZOOM_MIN_PERCENT = 50;
 const APP_ZOOM_MAX_PERCENT = 125;
 const APP_ZOOM_DEFAULT_PERCENT = 100;
-const SW_CACHE_NAME = "sheariq-shear-tracker-v21";
+const SW_CACHE_NAME = "sheariq-shear-tracker-v22";
 const SHEEP_NOTE_MAX_LENGTH = 200;
 const DEFAULT_AUTOSAVE_INTERVAL_SECONDS = 60;
 const SESSION_TRANSFER_APP = "SHEARiQ Shear Tracker";
@@ -9744,10 +9744,9 @@ function formatReviewRunDayClockSeconds(secondsFromMidnight) {
 
 function formatReviewRunSnapshotDayClock(snapshot, displayKey, secondsKey, timestampKey) {
   const storedDisplay = snapshot?.[displayKey];
-  if (typeof storedDisplay === "string" && storedDisplay.trim() !== "") return storedDisplay;
-
   const storedSeconds = getFiniteClockNumber(snapshot?.[secondsKey]);
   if (Number.isFinite(storedSeconds)) return formatReviewRunDayClockSeconds(storedSeconds);
+  if (typeof storedDisplay === "string" && storedDisplay.trim() !== "") return storedDisplay;
 
   const fallbackSeconds = getReviewRunDayClockSecondsFromTimestamp(
     snapshot?.[timestampKey],
@@ -9794,7 +9793,7 @@ function appendReviewRunSection(parent, title, options = {}) {
   header.className = "review-run-section-header";
 
   const heading = document.createElement("h4");
-  heading.textContent = title;
+  heading.textContent = options.label || title;
 
   const actions = document.createElement("div");
   actions.className = "review-run-section-actions";
@@ -9802,24 +9801,27 @@ function appendReviewRunSection(parent, title, options = {}) {
   const moveUp = document.createElement("button");
   moveUp.className = "review-run-section-control review-run-section-move-up";
   moveUp.type = "button";
-  moveUp.textContent = "Move Up";
+  moveUp.textContent = "↑";moveUp.title="Move up";
   moveUp.setAttribute("aria-label", `Move ${title} section up`);
 
   const moveDown = document.createElement("button");
   moveDown.className = "review-run-section-control review-run-section-move-down";
   moveDown.type = "button";
-  moveDown.textContent = "Move Down";
+  moveDown.textContent = "↓";moveDown.title="Move down";
   moveDown.setAttribute("aria-label", `Move ${title} section down`);
 
   const collapse = document.createElement("button");
   collapse.className = "review-run-section-control review-run-section-collapse";
   collapse.type = "button";
-  collapse.textContent = "Collapse";
+  collapse.textContent = "−";collapse.title="Collapse";
   collapse.setAttribute("aria-expanded", "true");
   collapse.setAttribute("aria-controls", bodyId);
   collapse.setAttribute("aria-label", `Collapse ${title} section`);
 
-  actions.append(moveUp, moveDown, collapse);
+  const help=reviewElement("details","review-panel-menu review-panel-help");
+  const helpToggle=reviewElement("summary","","?");helpToggle.title="Help";helpToggle.setAttribute("aria-label",(options.label||title)+" help");
+  help.append(helpToggle,reviewElement("p","",options.help||"Saved results for this run. Missing values are unavailable in this save."));
+  actions.append(help,moveUp,moveDown,collapse);
   const initiallyCollapsed=installReviewPanelSizing(section,actions,title,options);
   header.append(heading, actions);
 
@@ -9829,7 +9831,7 @@ function appendReviewRunSection(parent, title, options = {}) {
 
   collapse.addEventListener("click", () => {
     const isCollapsed = section.classList.toggle("is-collapsed");
-    collapse.textContent = isCollapsed ? "Expand" : "Collapse";
+    collapse.textContent = isCollapsed ? "+" : "−";collapse.title=isCollapsed?"Expand":"Collapse";
     collapse.setAttribute("aria-expanded", String(!isCollapsed));
     collapse.setAttribute("aria-label", `${isCollapsed ? "Expand" : "Collapse"} ${title} section`);
     saveReviewPanelConfig(title,{collapsed:isCollapsed});
@@ -9858,7 +9860,7 @@ function appendReviewRunSection(parent, title, options = {}) {
 
   if (initiallyCollapsed) {
     section.classList.add("is-collapsed");
-    collapse.textContent = "Expand";
+    collapse.textContent = "+";collapse.title="Expand";
     collapse.setAttribute("aria-expanded", "false");
     collapse.setAttribute("aria-label", `Expand ${title} section`);
   }
@@ -10520,9 +10522,9 @@ function formatReviewRunSnapshotEntryClock(snapshot, entry, field) {
   const secondsKey = field === "start" ? "startDayClockSeconds" : "endDayClockSeconds";
   const timestampKey = field === "start" ? "startTime" : "endTime";
   const storedSeconds = getFiniteClockNumber(entry?.[secondsKey]);
-  if (Number.isFinite(storedSeconds)) return formatReviewRunDayClockSecondsShort(storedSeconds);
+  if (Number.isFinite(storedSeconds)) return formatReviewRunDayClockSeconds(storedSeconds);
   const fallbackSeconds = getReviewRunDayClockSecondsFromTimestamp(entry?.[timestampKey], snapshot?.runStartTime, snapshot?.runStartDayClockSeconds);
-  if (Number.isFinite(fallbackSeconds)) return formatReviewRunDayClockSecondsShort(fallbackSeconds);
+  if (Number.isFinite(fallbackSeconds)) return formatReviewRunDayClockSeconds(fallbackSeconds);
   return "N/A";
 }
 
@@ -10561,22 +10563,22 @@ function formatReviewRunSnapshotEventClock(snapshot, event) {
   ];
   for (const key of storedDayClockKeys) {
     const storedSeconds = getFiniteClockNumber(event?.[key]);
-    if (Number.isFinite(storedSeconds)) return formatReviewRunDayClockSecondsShort(storedSeconds);
+    if (Number.isFinite(storedSeconds)) return formatReviewRunDayClockSeconds(storedSeconds);
   }
 
   const matchingSheep = findReviewRunRefillEventSheep(snapshot, event);
   const sheepEndDayClockSeconds = getFiniteClockNumber(matchingSheep?.endDayClockSeconds);
-  if (Number.isFinite(sheepEndDayClockSeconds)) return formatReviewRunDayClockSecondsShort(sheepEndDayClockSeconds);
+  if (Number.isFinite(sheepEndDayClockSeconds)) return formatReviewRunDayClockSeconds(sheepEndDayClockSeconds);
 
   const runStartDayClockSeconds = getFiniteClockNumber(snapshot?.runStartDayClockSeconds);
   const eventEffectiveElapsedSeconds = getFiniteClockNumber(event?.effectiveElapsedSeconds);
   if (Number.isFinite(runStartDayClockSeconds) && Number.isFinite(eventEffectiveElapsedSeconds)) {
-    return formatReviewRunDayClockSecondsShort(runStartDayClockSeconds + eventEffectiveElapsedSeconds);
+    return formatReviewRunDayClockSeconds(runStartDayClockSeconds + eventEffectiveElapsedSeconds);
   }
 
   const sheepEffectiveElapsedSeconds = getFiniteClockNumber(matchingSheep?.effectiveElapsedSeconds);
   if (Number.isFinite(runStartDayClockSeconds) && Number.isFinite(sheepEffectiveElapsedSeconds)) {
-    return formatReviewRunDayClockSecondsShort(runStartDayClockSeconds + sheepEffectiveElapsedSeconds);
+    return formatReviewRunDayClockSeconds(runStartDayClockSeconds + sheepEffectiveElapsedSeconds);
   }
 
   const eventTimestamp = event?.wallClockTime || event?.timestamp || event?.createdAt;
@@ -10585,7 +10587,7 @@ function formatReviewRunSnapshotEventClock(snapshot, event) {
     snapshot?.runStartTime,
     snapshot?.runStartDayClockSeconds
   );
-  if (Number.isFinite(fallbackSeconds)) return formatReviewRunDayClockSecondsShort(fallbackSeconds);
+  if (Number.isFinite(fallbackSeconds)) return formatReviewRunDayClockSeconds(fallbackSeconds);
 
   return "N/A";
 }
@@ -10596,9 +10598,9 @@ function buildReviewRunSheepLogRows(snapshot) {
   const avgCatch = Number(snapshot?.currentStats?.avgCatch);
   const avgShear = Number(snapshot?.currentStats?.avgShear);
   return sheep.map((entry) => {
-    const catchDuration = Number(entry?.catchDuration);
-    const shearDuration = Number(entry?.shearDuration);
-    const fullCycle = Number(entry?.fullCycle);
+    const catchDuration = getFiniteClockNumber(entry?.catchDuration);
+    const shearDuration = getFiniteClockNumber(entry?.shearDuration);
+    const fullCycle = getFiniteClockNumber(entry?.fullCycle);
     const manualMarkers = getConfirmedManualMarkersForEntry(entry);
     const markerLabel = getManualMarkersDisplayLabel(manualMarkers);
     const noteText = normalizeSheepNote(entry?.note);
@@ -10606,9 +10608,9 @@ function buildReviewRunSheepLogRows(snapshot) {
       entry?.number ?? "N/A",
       formatReviewRunSnapshotEntryClock(snapshot, entry, "start"),
       formatReviewRunSnapshotEntryClock(snapshot, entry, "end"),
-      buildReviewRunPaceCell(formatSeconds(catchDuration), catchDuration, avgCatch),
-      buildReviewRunPaceCell(formatSeconds(shearDuration), shearDuration, avgShear),
-      buildReviewRunPaceCell(formatSeconds(fullCycle), fullCycle, requiredCycle),
+      buildReviewRunPaceCell(reviewNumber(catchDuration), catchDuration, avgCatch),
+      buildReviewRunPaceCell(reviewNumber(shearDuration), shearDuration, avgShear),
+      buildReviewRunPaceCell(reviewNumber(fullCycle), fullCycle, requiredCycle),
       markerLabel || "N/A",
       noteText || "N/A"
     ];
@@ -10635,7 +10637,8 @@ function installReviewPanelControls(container, grid) {
   const controls = document.createElement("div");
   controls.className = "completed-review-options-list";
   for (const section of grid.querySelectorAll(":scope > .review-run-section")) {
-    const title = section.querySelector("h4")?.textContent;
+    const title = section.dataset.panelTitle;
+    const labelText=section.querySelector("h4")?.textContent||title;
     if (!title) continue;
     const label = document.createElement("label");
     const check = document.createElement("input"); check.type = "checkbox";
@@ -10647,7 +10650,7 @@ function installReviewPanelControls(container, grid) {
       updated[title] = check.checked;
       try { localStorage.setItem(REVIEW_PANELS_KEY, JSON.stringify(updated)); } catch {}
     });
-    label.append(check, document.createTextNode(title));
+    label.append(check, document.createTextNode(labelText));
     controls.appendChild(label);
   }
   const reset=reviewElement("button","review-panel-size","Reset layout");reset.type="button";
@@ -10689,92 +10692,42 @@ function renderCompletedRunReport(container, snapshot, options = {}) {
   const exportButton=reviewElement("button","review-primary","Export PDF");exportButton.type="button";
   exportButton.addEventListener("click",()=>openReviewExport("run",snapshot));
   toolbar.appendChild(exportButton);container.appendChild(toolbar);
-  const count=model.sheep.length, target=model.target;
-  const difference=Number.isFinite(target)?count-target:null;
-  appendReviewMetrics(container,[
-    {label:"Timed sheep",value:count,detail:Number.isFinite(target)?"Run target "+reviewNumber(target,1):"Run target not recorded"},
-    {label:"Timed vs target",value:difference===null?"N/A":(difference>0?"+":"")+reviewNumber(difference,1),tone:difference===null?"neutral":difference>=0?"good":"bad",detail:"Physical timing, not official tally"},
-    {label:"Average cycle",value:Number.isFinite(model.metrics[2].mean)?reviewNumber(model.metrics[2].mean)+" s":"N/A",detail:model.required>0?"Required "+reviewNumber(model.required)+" s":"No required pace"},
-    {label:"Accepted by referees",value:snapshot.tally?.reported?snapshot.tally.accepted:"Pending",detail:snapshot.tally?.reported?"Entered results":"No result entered"}
-  ]);
-
-  const intro = document.createElement("div");
-  intro.className = "review-run-intro status-box minimal-status";
-  intro.textContent = options.introText || `Timing at run finish. Referee results and event notes include saved corrections.`;
-  container.appendChild(intro);
-
+  appendReviewMetrics(container,reviewMetricCards(snapshot,model));
   const grid = document.createElement("div");
   grid.className = "completed-review-grid";
-  const performance=appendReviewRunSection(grid,"Performance / Run Summary",{span:2});
+  const performance=appendReviewRunSection(grid,"Performance / Run Summary",{span:2,label:"Performance Averages",help:"Compares the first and second halves using the recorded sheep times. Best and lowest quarter use measured fractional progress; this does not explain the cause of a change."});
   appendReviewComparison(performance,model);
-  const runInfo=appendReviewRunSection(grid,"Run Info");
-  appendReviewRunKeyValueTable(runInfo,[
-    ["Official start",formatReviewRunSnapshotDayClock(snapshot,"runStartDayClockDisplay","runStartDayClockSeconds","runStartTime")],
-    ["Scheduled end",formatReviewRunSnapshotDayClock(snapshot,"officialScheduledRunEndDayClockDisplay","officialScheduledRunEndDayClockSeconds","officialScheduledRunEndTime")],
-    ["Last sheep end",formatReviewRunSnapshotDayClock(snapshot,"actualLastSheepEndDayClockDisplay","actualLastSheepEndDayClockSeconds","actualLastSheepEndTime")],
-    ["Working time",formatCountdown(model.duration)],
-    ["Timed sheep / hour",model.duration>0?reviewNumber(model.sheep.length*3600/model.duration,1):"N/A"],
-    ["Day target",snapshot.targetSheep||"Not set"],
-    ["Official accepted",snapshot.tally?.reported?snapshot.tally.accepted:"Pending"],
-    ["Rejected",snapshot.tally?.reported?snapshot.tally.rejected:"Pending"]
-  ]);
-  const timing=appendReviewRunSection(grid,"15-minute results",{span:2});
+  const runInfo=appendReviewRunSection(grid,"Run Info",{label:"Run Timing",help:"Official record times. A sheep underway at the bell can finish afterward. Working time excludes that extra time."});
+  appendReviewRunKeyValueTable(runInfo,reviewRunTimingRows(snapshot,model));
+  const timing=appendReviewRunSection(grid,"15-minute results",{span:2,label:"15-Minute Results",help:"Completed is whole sheep finishing in the block (including the permitted late sheep in the last block). Progress apportions actual shearing time across each boundary, so a sheep is never credited twice. The last block progress stops at the bell. Interrupted or missing intervals cannot be reconstructed. Older saves may show N/A."});
   appendReviewChart(timing,model.quarterChart);
-  const intervalDetail=reviewElement("details","review-detail");
-  intervalDetail.appendChild(reviewElement("summary","","View interval table"));
-  appendReviewRunDataTable(intervalDetail,["Block","Elapsed","Timed","Required","Catch (s)","Shear (s)","Cycle (s)"],
-    model.intervals.map(q=>[q.label,q.range,q.count,reviewNumber(q.target,1),reviewNumber(q.catch),reviewNumber(q.shear),reviewNumber(q.cycle)]),"No timing intervals.");
-  timing.appendChild(intervalDetail);
-  if(model.missing)timing.appendChild(reviewElement("p","review-caption",model.missing+" sheep have no elapsed timestamp; interval totals are incomplete."));
-  const targetPace=appendReviewRunSection(grid,"Target / Pace at capture");
-  appendReviewRunKeyValueTable(targetPace,filterRemovedDynamicTargetPaceRows(snapshot.display?.targetPaceRows||[]).filter(([label])=>/^Required/.test(label)));
-  const penPlanner=appendReviewRunSection(grid,"Pen Refill Planner",{span:2});
+  appendReviewRunDataTable(timing,REVIEW_QUARTER_COLUMNS,reviewQuarterTable(model),"No timing intervals.");
+  if(model.intervals.some(q=>q.progress==null))timing.appendChild(reviewElement("p","review-caption","Fractional progress unavailable for this save."));
+  const archivedIntervals=appendReviewRunSection(grid,"Detailed interval reviews",{collapsedByDefault:true,label:"Recorded Interval Notes",help:"Saved interval observations from the live dashboard, if recorded. The 15-Minute Results panel contains the calculated results."});
+  // Only render archival observations, not a duplicate table of quarter counts.
+  appendReviewRunDataTable(archivedIntervals,["Range","Status"],(snapshot.display?.reviewRows||[]).map(row=>[row[0],row[4]]),"No saved interval notes.");
+  const targetPace=appendReviewRunSection(grid,"Target / Pace at capture",{label:"Target / Pace",help:"Required pace at run finish. Future projections are omitted."});
+  appendReviewRunKeyValueTable(targetPace,[["Required average total time per sheep",reviewNumber(model.required)+" s"],["Required 15-min average",reviewNumber(model.required>0?900/model.required:null)+" sheep"],["Run target",reviewTargetLabel(model.target)]]);
+  const penPlanner=appendReviewRunSection(grid,"Pen Refill Planner",{span:2,help:"Confirmed fills only for quantities. Before and after use two clean recorded catches on each side. Assumed fills and corrections appear separately in the log. Differences do not establish cause."});
   appendReviewPen(penPlanner,model);
   const penDetail=reviewElement("details","review-detail");penDetail.appendChild(reviewElement("summary","","View refill and correction log"));
-  appendReviewRunDataTable(penDetail,["Sheep","Amount","Source","Time","Note"],model.penEvents.map(event=>[
-    event.sheepNumber??event.physicalSheepTakenFromPen??"N/A",event.actualFillAmount??event.fillAmount??event.refillAmount??"Correction",
-    event.source||"N/A",formatReviewRunSnapshotEventClock(snapshot,event),event.note||event.reason||"N/A"]),"No pen refill events captured.");
-  penPlanner.appendChild(penDetail);
-  const detail=appendReviewRunSection(grid,"Detailed performance",{collapsedByDefault:true});
-  appendReviewRunKeyValueTable(detail,buildReviewRunPerformanceRows(snapshot).filter(([label])=>!String(label).startsWith("Total sheep shorn")));
+  appendReviewRunDataTable(penDetail,["Sheep #","Added","Official Time","Type","Note"],reviewRefillRows(snapshot,model),"No pen refill events captured.");penPlanner.appendChild(penDetail);
+  const detail=appendReviewRunSection(grid,"Detailed performance",{collapsedByDefault:true,help:"Select a period to see the individual sheep and saved timing details."});
   appendReviewRunPortionSelectors(detail,snapshot);
-  appendReviewRunKeyValueTable(detail,buildReviewRunPeriodRows(snapshot));
-  const markers = appendReviewRunSection(grid, "Markers / activities");
-  const markerGroups = new Map();
-  for (const entry of snapshot.sheep || []) {
-    const label = getManualMarkersDisplayLabel(getConfirmedManualMarkersForEntry(entry));
-    if (!label) continue;
-    const group = markerGroups.get(label) || {count:0, seconds:0};
-    group.count++;
-    group.seconds += Number(entry.catchDuration) || 0;
-    markerGroups.set(label, group);
-  }
-  appendReviewRunDataTable(markers, ["Confirmed combination", "Count", "Avg full catch"],
-    Array.from(markerGroups, ([label,g])=>[label,g.count,formatSeconds(g.seconds/g.count)]), "No confirmed markers.");
-  const flags = appendReviewRunSection(grid, "Trend Flags", {collapsedByDefault:true});
-  appendReviewRunDataTable(flags, ["Flag"], snapshot.display?.trendFlagRows || [], "No trend flags captured.");
-
-  const reviews = appendReviewRunSection(grid, "Detailed interval reviews", {collapsedByDefault:true});
-  appendReviewRunDataTable(reviews, ["Range", "Sheep", "Avg cycle", "Delta", "Status"], buildReviewRunReviewRows(snapshot), "No 15-minute reviews captured.");
-
-  const buckets=appendReviewRunSection(grid,"Run pace graph",{span:2});
+  const markers=appendReviewRunSection(grid,"Markers / activities",{span:2,label:"Drink, Cutter & Comb",help:"Select an activity to view associated sheep, official shear start and finish, recorded catch time and running average. Count includes each confirmed occurrence; averages use solo catches. Shared catch durations are shown once by combination. Notes are not confirmed markers."});
+  appendReviewActivityPanel(markers,model.activities);
+  const other=appendReviewRunSection(grid,"Other Events & Notes",{span:2,help:"Confirmed custom events, stitches and saved notes. The official associated sheep start and finish are shown, not an invented exact event time."});
+  appendReviewOtherEvents(other,model.activities);
+  const flags=appendReviewRunSection(grid,"Trend Flags",{collapsedByDefault:true,label:"Performance Alerts",help:"Performance alerts saved during the run. They are observations, not explanations of cause."});
+  appendReviewRunDataTable(flags,["Alert"],snapshot.display?.trendFlagRows||[],"No performance alerts.");
+  const buckets=appendReviewRunSection(grid,"Run pace graph",{span:3,label:"Run Pace Graph",help:"Each point is one sheep, using its total time. Green is on or faster than required; red is slower. Select time ranges, compare two periods or select a sheep. Missing times are omitted."});
   appendReviewChart(buckets,model.paceChart);
-  const paceDetail=reviewElement("details","review-detail");paceDetail.appendChild(reviewElement("summary","","View recorded trend buckets"));
-  appendReviewRunDataTable(paceDetail,["Bucket","Start","Sheep","Avg cycle","Avg catch"],buildReviewRunTrendBucketRows(snapshot),"No trend bucket data captured.");buckets.appendChild(paceDetail);
-
-  const sheepLog = appendReviewRunSection(grid, "Sheep Log", {collapsedByDefault:true,span:3});
-  appendReviewRunDataTable(sheepLog, ["Sheep", "Start", "End", "Catch", "Shear", "Total", "Markers", "Notes"], buildReviewRunSheepLogRows(snapshot), "No sheep captured for this run.");
-
-  const qualityRows = snapshot.display?.qualityRows || [];
-  {
-    const quality = appendReviewRunSection(grid, snapshot.tally ? "Refereeing" : "Legacy quality · derived counts only");
-    appendReviewRunDataTable(quality, ["Period", "Rating", "Official", snapshot.tally ? "Rejected" : "Physical", "Warning", "Notes"], qualityRows);
-  }
-
-  const audit = appendReviewRunSection(grid, "Timing audit", {collapsedByDefault:true});
-  appendReviewRunDataTable(audit, ["Official clock", "Event"], (snapshot.timingNotes || []).map(n=>[
-    Number.isFinite(n.clock) ? formatSecondsFromMidnightClock(n.clock) : "N/A", n.message
-  ]), "No saved timing notes for this run.");
+  const sheepLog=appendReviewRunSection(grid,"Sheep Log",{collapsedByDefault:true,span:3,help:"Official shear start and finish, catch and shear durations, total time and saved notes. Seconds are shown where available."});
+  appendReviewRunDataTable(sheepLog,["Sheep #","Start Time","End Time","Catch (s)","Shear (s)","Total (s)","Markers","Notes"],buildReviewRunSheepLogRows(snapshot),"No sheep captured for this run.");
+  const quality=appendReviewRunSection(grid,snapshot.tally?"Refereeing":"Legacy quality · derived counts only",{label:"Refereeing Results",help:"Official Count and Rejects appear only from confirmed entries. Older test sessions may have quality ratings without confirmed counts."});
+  appendReviewRunDataTable(quality,REVIEW_QUALITY_COLUMNS,reviewQualityRows(snapshot),"No refereeing results recorded.");
+  const audit=appendReviewRunSection(grid,"Timing audit",{collapsedByDefault:true,label:"Clock & Interruptions",help:"Recorded clock adjustments, official pauses and recovery events. Older saves may not have this history."});
+  appendReviewRunDataTable(audit,["Official Time","Event"],(snapshot.timingNotes||[]).map(n=>[formatReviewRunDayClockSeconds(n.clock),n.message]),"No saved clock or interruption notes.");
   applyReviewOrder(grid);
   installReviewPanelControls(container, grid);
   container.appendChild(grid);
@@ -11712,12 +11665,12 @@ function getRunPaceGraphCurrentElapsedSeconds() {
   return Math.max(...(Array.isArray(appState.sheep) ? appState.sheep.map((entry) => Number(entry?.effectiveElapsedSeconds) || 0) : []), 0);
 }
 
-function getRunPaceGraphPoints() {
-  if (!Array.isArray(appState.sheep)) return [];
-  return appState.sheep
+function getRunPaceGraphPoints(sheep = appState.sheep) {
+  if (!Array.isArray(sheep)) return [];
+  return sheep
     .map((entry, index) => {
-      const fullCycle = Number(entry?.fullCycle);
-      const elapsed = Number(entry?.effectiveElapsedSeconds);
+      const fullCycle = getFiniteClockNumber(entry?.fullCycle);
+      const elapsed = getFiniteClockNumber(entry?.effectiveElapsedSeconds);
       if (!Number.isFinite(fullCycle) || fullCycle < 0 || !Number.isFinite(elapsed) || elapsed < 0) return null;
       return {
         key: entry?.id || `sheep-${index}`,

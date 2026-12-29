@@ -5084,3 +5084,27 @@ td.pace-neutral {
 .review-workspace .review-run-section[data-height="compact"]:not(.is-collapsed) .review-run-section-body{max-height:245px;overflow:auto;scrollbar-width:thin}
 .review-workspace .review-run-section[data-height="compact"] .review-chart-bar-group,.review-workspace .review-run-section[data-height="compact"] .review-chart-scale{height:82px}
 .review-workspace .review-run-section[data-height="tall"] .review-chart-bar-group,.review-workspace .review-run-section[data-height="tall"] .review-chart-scale{height:190px}
+
+/* Review-only scale; the live dashboard stays at its own zoom. */
+.review-workspace .connection-help-modal-content{zoom:var(--review-zoom,1);container-type:inline-size}
+.review-zoom{display:inline-flex;gap:2px;white-space:nowrap;align-items:center}
+.review-zoom button{min-width:28px;padding:4px 7px!important}
+.review-workspace .review-run-section-header{gap:5px}
+.review-workspace .review-run-section-actions{display:flex;align-items:center;flex-wrap:nowrap;margin-left:auto}
+.review-workspace .review-run-section-control{min-width:25px;padding:4px 6px}
+.review-panel-menu{position:relative;display:inline-block;flex:none}
+.review-panel-menu summary{list-style:none;cursor:pointer;display:grid;place-items:center;border:1px solid #cbd5e1;border-radius:4px;min-width:25px;min-height:25px;color:#334155;background:white;font-weight:600}
+.review-panel-menu summary::-webkit-details-marker{display:none}
+.review-panel-menu[open]{display:flex;gap:4px;flex-wrap:wrap}
+.review-panel-menu[open] select{max-width:114px}
+.review-panel-help[open] p{max-width:280px;font-size:12px;line-height:1.4;padding:8px;background:#edf2f7;border-radius:5px;margin:0}
+.review-chart-bar-group{position:relative}
+.review-target-line{position:absolute;width:100%;left:0;border-top:2px dashed #b45309;pointer-events:none;z-index:1}
+.review-chart-legend span[data-color="good"]::before{background:#21865a}
+.review-chart-legend span[data-color="bad"]::before{background:#be4444}
+.review-pace-controls,.review-pace-range{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.review-pace-controls label,.review-pace-range label{display:flex;align-items:center;gap:4px;font-size:12px}
+.review-pace-range input{width:65px}
+.review-pace-range[hidden],.review-pace-range label[hidden]{display:none}
+.review-pace-canvas{width:100%;height:auto;max-height:340px;display:block;cursor:crosshair}
+.review-pace-summary,.review-pace-detail{font-size:12px;line-height:1.4;margin:6px 0;color:#334155}

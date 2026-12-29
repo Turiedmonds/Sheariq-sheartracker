@@ -23,24 +23,46 @@ function buildDayPdf(report) {
     line(report.heading,9,false,muted);
     const overview=report.sections.find(s=>s.title.includes("Performance overview")||s.title==="Record day");
     if(overview) {
-      const pick=label=>overview.body.find(r=>r[0]===label);
-      const highlights=[pick("Timed sheep")||pick("Sheep timed"),pick("Official accepted")||pick("Accepted by referees"),pick("Run target")||pick("Day target")].filter(Boolean);
+      const pick=(...labels)=>overview.body.find(r=>labels.includes(r[0]));
+      const highlights=[pick("Total Sheep Shorn","Timed sheep","Sheep timed"),pick("Run Target Status","Run target","Day target"),pick("Official Count","Official accepted","Accepted by referees"),pick("Rejects")].filter(Boolean);
       if(highlights.length) {
-        room(20);const width=(182-4*(highlights.length-1))/highlights.length;
+        room(24);const width=(182-4*(highlights.length-1))/highlights.length;
         highlights.forEach(([label,value],i)=>{
-          const x=14+i*(width+4);
-          pdf.setFillColor(240,244,248).roundedRect(x,y,width,18,2,2,"F");
-          pdf.setFont("helvetica","normal").setFontSize(8).setTextColor(...muted);pdf.text(text(label),x+3,y+5);
-          pdf.setFont("helvetica","bold").setFontSize(17).setTextColor(...ink);pdf.text(text(value),x+3,y+13);
-        });y+=24;
+          const x=14+i*(width+4),parts=text(value).split(" (");
+          pdf.setFillColor(240,244,248).roundedRect(x,y,width,22,2,2,"F");
+          pdf.setFont("helvetica","normal").setFontSize(7.5).setTextColor(...muted);pdf.text(text(label),x+3,y+5);
+          pdf.setFont("helvetica","bold").setFontSize(14).setTextColor(...(label==="Run Target Status"&&parts[0].startsWith("+")?colors.good:label==="Run Target Status"&&parts[0].startsWith("-")?colors.bad:ink));
+          pdf.text(pdf.splitTextToSize(parts[0],width-6),x+3,y+12);
+          if(parts[1]){pdf.setFont("helvetica","normal").setFontSize(7).setTextColor(...muted);pdf.text(pdf.splitTextToSize(parts[1].replace(/\)$/,""),width-6),x+3,y+18);}
+        });y+=28;
       }
     }
   }
+  function drawPace(chart){
+    if(!chart.rows.length){line("No recorded sheep pace.",9,false,muted);return;}
+    room(66);line(chart.title+" (seconds per sheep)",10,true);
+    const left=25,w=170,top=y+5,h=44,bottom=top+h;
+    const min=chart.domain.min,max=chart.domain.max;
+    const px=t=>left+t/chart.end*w,py=v=>bottom-(v-min)/(max-min)*h;
+    for(let i=0;i<=4;i++){const v=min+(max-min)*i/4,p=py(v);pdf.setDrawColor(220,227,234).setLineWidth(.2).line(left,p,left+w,p);pdf.setFontSize(7).setTextColor(...muted).text(v.toFixed(1),23,p+1,{align:"right"});}
+    for(let i=0;i<=4;i++){const t=chart.end*i/4;pdf.setTextColor(...muted).text(Math.floor(t/60)+":"+String(Math.floor(t%60)).padStart(2,"0"),px(t),bottom+4,{align:"center"});}
+    if(chart.required>0){pdf.setDrawColor(...colors.amber).setLineDashPattern([1.5,1],0).line(left,py(chart.required),left+w,py(chart.required)).setLineDashPattern([],0);}
+    chart.rows.forEach((r,i)=>{
+      const color=colors[r.tone]||blue;
+      if(i){const prev=chart.rows[i-1];pdf.setDrawColor(...color).setLineWidth(.18).line(px(prev.elapsed),py(prev.values[0]),px(r.elapsed),py(r.values[0]));}
+      pdf.setFillColor(r.markerColor||("#"+color.map(n=>n.toString(16).padStart(2,"0")).join(""))).circle(px(r.elapsed),py(r.values[0]),chart.rows.length>120?.48:.7,"F");
+    });
+    pdf.setFontSize(8).setTextColor(...colors.good).text("On / faster",left,bottom+9);
+    pdf.setTextColor(...colors.bad).text("Slower",left+29,bottom+9);
+    pdf.setTextColor(...colors.amber).text("Required",left+49,bottom+9);
+    y=bottom+15;
+  }
   function drawChart(chart) {
+    if(chart.kind==="line"){drawPace(chart);return;}
     const values=chart.rows.flatMap(row=>row.values).filter(Number.isFinite);
     if(!values.length){line(chart.title+": No measured data available.",9,false,muted);return;}
     const maximum=Math.max(1,...values);
-    const perPage=chart.series.length>1?9:14;
+    const perPage=chart.kind==="targetBars"?12:chart.series.length>1?10:20;
     for(let offset=0;offset<chart.rows.length;offset+=perPage) {
       const chunk=chart.rows.slice(offset,offset+perPage);
       room(64);
@@ -51,8 +73,9 @@ function buildDayPdf(report) {
       pdf.setFontSize(8);
       for(const series of chart.series) {
         pdf.setFillColor(...(colors[series.color]||blue)).rect(legendX,y-1,3,3,"F");
-        pdf.setTextColor(...muted).text(text(series.label),legendX+5,y+1);
-        legendX+=pdf.getTextWidth(text(series.label))+14;
+        const legendLabel=chart.kind==="targetBars"&&series.label==="Required"&&chunk.every(r=>r.values[1]===chunk[0].values[1])&&Number.isFinite(chunk[0].values[1])?"Required: "+chunk[0].values[1].toFixed(3):series.label;
+        pdf.setTextColor(...muted).text(text(legendLabel),legendX+5,y+1);
+        legendX+=pdf.getTextWidth(text(legendLabel))+14;
       }
       for(const fraction of [0,.5,1]){
         const pos=bottom-fraction*plotHeight;
@@ -61,15 +84,18 @@ function buildDayPdf(report) {
       }
       const col=plotWidth/chunk.length;
       for(const [i,row] of chunk.entries()){
-        const bw=Math.min(8,(col-3)/chart.series.length);
+        const bw=Math.min(8,(col-3)/(chart.kind==="targetBars"?1:chart.series.length));
         const middle=startX+(i+.5)*col;
         for(const [j,value] of row.values.entries()){
-          const x=middle-(chart.series.length*bw)/2+j*bw;
+          if(chart.kind==="targetBars"&&j===1){
+            if(Number.isFinite(value)){const py=bottom-value/maximum*plotHeight;pdf.setDrawColor(...colors.amber).setLineDashPattern([1.5,1],0).line(startX+i*col,py,startX+(i+1)*col,py).setLineDashPattern([],0);}continue;
+          }
+          const x=middle-((chart.kind==="targetBars"?1:chart.series.length)*bw)/2+j*bw;
           const color=j===0&&row.tone?colors[row.tone]:colors[chart.series[j].color];
           if(Number.isFinite(value)) {
             const height=Math.max(0,value/maximum*plotHeight);
             if(height>0)pdf.setFillColor(...(color||blue)).rect(x+.4,bottom-height,bw-.8,height,"F");
-            pdf.setFontSize(6.5).setTextColor(...ink).text(String(Number(value.toFixed(1))),x+bw/2,bottom-height-1,{align:"center"});
+            pdf.setFontSize(6.5).setTextColor(...ink).text(chart.digits!=null?value.toFixed(chart.digits):String(Number(value.toFixed(1))),x+bw/2,bottom-height-1,{align:"center"});
           } else pdf.setFontSize(6).setTextColor(...muted).text("N/A",x+bw/2,bottom-1,{align:"center"});
         }
         pdf.setFontSize(7).setTextColor(...muted).text(text(row.label),middle,bottom+4,{align:"center"});
@@ -79,7 +105,7 @@ function buildDayPdf(report) {
   }
   for(const section of report.sections) {
     if(section.newPage && y>30)page();
-    room(section.charts?.length ? 90 : 25);
+    room(section.charts?.length ? (section.columns?.length?Math.min(180,82+section.body.length*7):90) : Math.min(90,20+section.body.length*6));
     line(section.title,13,true);
     if(section.description)line(section.description,9,false,muted);
     for(const chart of section.charts||[])drawChart(chart);
@@ -87,7 +113,7 @@ function buildDayPdf(report) {
       room(18);
       pdf.autoTable({
         startY:y-1,head:[section.columns.map(text)],
-        body:section.body.length?section.body.map(row=>row.map(text)):[["No recorded data",...Array(section.columns.length-1).fill("")]],
+        body:section.body.length?section.body.filter(row=>section!==report.sections.find(s=>s.title.includes("Performance overview"))||!["Total Sheep Shorn","Run Target Status","Official Count","Rejects"].includes(row[0])).map(row=>row.map(text)):[["No recorded data",...Array(section.columns.length-1).fill("")]],
         margin:{top:27,left:14,right:14,bottom:18},theme:"striped",rowPageBreak:"avoid",
         styles:{fontSize:8.5,cellPadding:1.8,overflow:"linebreak",textColor:ink},
         alternateRowStyles:{fillColor:[242,246,249]},headStyles:{fillColor:ink,textColor:255},
