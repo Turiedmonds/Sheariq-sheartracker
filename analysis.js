@@ -59,11 +59,11 @@ function comparePeriods(runs,mode="matched",ranges=[]) {
 }
 
 function reportNumber(value,digits=2) {
-  return Number.isFinite(value) ? value.toFixed(digits) : "—";
+  return Number.isFinite(value) ? value.toFixed(digits) : "N/A";
 }
 
 function signedNumber(value, digits=2) {
-  return Number.isFinite(value) ? (value>0?"+":"")+value.toFixed(digits) : "—";
+  return Number.isFinite(value) ? (value>0?"+":"")+value.toFixed(digits) : "N/A";
 }
 
 function trendDescription(change) {
@@ -76,10 +76,10 @@ function periodTable(periods) {
   const rows=[];
   const line=(name,read,digits=null)=>{
     const values=periods.map(read);
-    const cells=values.map(v=>digits===null ? String(v??"—") : reportNumber(v,digits));
+    const cells=values.map(v=>digits===null ? String(v??"N/A") : reportNumber(v,digits));
     if (periods.length===2) {
       const [a,b]=values;
-      cells.push(digits!==null && Number.isFinite(a) && Number.isFinite(b) ? signedNumber(b-a,digits) : "—");
+      cells.push(digits!==null && Number.isFinite(a) && Number.isFinite(b) ? signedNumber(b-a,digits) : "N/A");
     }
     rows.push([name,...cells]);
   };
@@ -101,7 +101,7 @@ function periodTable(periods) {
   line("Whole run · rejected",p=>p.tally.reported ? p.tally.rejected : null,0);
   line("Whole run · quality mean",p=>p.quality,2);
   line("Whole run · warnings",p=>p.tally.reported ? p.warnings : null,0);
-  line("Whole run · referee notes",p=>p.ratings.map(r=>[rejectionText(r),r.notes,r.warningReason,r.warningNotes].filter(Boolean).join(" ")).filter(Boolean).join("\n")||"—");
+  line("Whole run · referee notes",p=>p.ratings.map(r=>[rejectionText(r),r.notes,r.warningReason,r.warningNotes].filter(Boolean).join(" ")).filter(Boolean).join("\n")||"N/A");
   return {columns,rows};
 }
 
@@ -114,6 +114,7 @@ function renderRunComparison() {
   field("customPeriods").hidden=mode!=="custom";
   const view=field("compareOutput");
   view.replaceChildren();
+  reviewComparisonCapture=null;
   try {
     const available=recordRuns();
     const runs=all ? available : ["A","B"].map(k=>available.find(r=>String(r.index)===field("compare"+k).value));
@@ -124,12 +125,13 @@ function renderRunComparison() {
     }));
     const periods=comparePeriods(runs,mode,ranges);
     const {columns,rows}=periodTable(periods);
+    captureReviewComparison(periods,{columns,rows});
     const table=document.createElement("table");
     for (const [i,row] of [columns,...rows].entries()) {
       const tr=document.createElement("tr");
       row.forEach((value,j)=>{
         const cell=document.createElement(!i || !j ? "th":"td");
-        cell.textContent=value;
+        cell.textContent=reviewText(value);
         tr.appendChild(cell);
       });
       table.appendChild(tr);
@@ -189,8 +191,8 @@ function recordDayReport() {
   const status=(completed ? "Day finished" : "Day in progress") + (ratings.length ? " · Referee periods entered: "+ratings.length : " · No referee results entered");
   add("Record day",["Measure","Result"],[
     ["Status",status],
-    ["Accepted by referees",progress.reported ? progress.accepted : "—"],
-    ["Rejected",progress.reported ? progress.rejected : "—"],
+    ["Accepted by referees",progress.reported ? progress.accepted : "N/A"],
+    ["Rejected",progress.reported ? progress.rejected : "N/A"],
     ["Sheep timed",rows.length],
     ["Day target",target||"Not set"],
     ["Accepted minus target",target && progress.reported ? signedNumber(progress.accepted-target,0) : "Unavailable"],
@@ -198,9 +200,9 @@ function recordDayReport() {
     ["Runs / working time",runs.length+" of "+getScheduleSeconds().length+" / "+formatCountdown(duration)],
     ["Physical sheep per hour",duration ? reportNumber(rows.length*3600/duration) : "Unavailable"],
     ["Mean catch / shear / cycle (s)",timing(rows)],
-    ["Mean rating / warnings",reportNumber(quality)+" / "+(ratings.length ? warnings.length : "—")],
+    ["Mean rating / warnings",reportNumber(quality)+" / "+(ratings.length ? warnings.length : "N/A")],
     ["Timing notices",(appState.timingNotes||[]).length+" - see timing log"],
-    ["Reading the figures","Official totals include only the results entered. Lower quality is better. Means use numeric ratings only, unweighted. A dash means unavailable."],
+    ["Reading the figures","Official totals include only the results entered. Lower quality is better. Means use numeric ratings only, unweighted. N/A means unavailable."],
     ["Forecast basis","Timed sheep less recorded rejects, at current run pace. Changes compare the last five with earlier sheep. Positive seconds mean slower. Shared events use one full catch interval, not attributed delay."],
     ...(getOfficialRejectedAdjustmentCount() ? [["Legacy rejects",getOfficialRejectedAdjustmentCount()+" day adjustment "+(ratings.length?"superseded":"recorded")]]:[])
   ]);
@@ -219,17 +221,17 @@ function recordDayReport() {
     add(title,["Measure","Full run to date"],[
       ["Official start / last sheep",formatReviewRunDayClockSeconds(run.start)+" / "+formatReviewRunDayClockSeconds(run.sheep.at(-1)?.endDayClockSeconds)],
       ["Working time",formatCountdown(run.duration)],
-      ["Physical / per hour",tally.physical+" / "+(run.duration ? reportNumber(tally.physical*3600/run.duration) : "—")],
-      ["Accepted / rejected",batch.length ? tally.accepted+" / "+tally.rejected : "—"],
-      ["Mean rating / warnings",reportNumber(averageQuality(batch))+" / "+(batch.length ? batch.filter(r=>r.officialWarning).length : "—")],
+      ["Physical / per hour",tally.physical+" / "+(run.duration ? reportNumber(tally.physical*3600/run.duration) : "N/A")],
+      ["Accepted / rejected",batch.length ? tally.accepted+" / "+tally.rejected : "N/A"],
+      ["Mean rating / warnings",reportNumber(averageQuality(batch))+" / "+(batch.length ? batch.filter(r=>r.officialWarning).length : "N/A")],
       ["Mean catch / shear / cycle (s)",timing(run.sheep)],
       ...["catchDuration","shearDuration","fullCycle"].map((key,i)=>[["Catch change","Shear change","Cycle change"][i],trendDescription(paceChange(run.sheep,key))]),
       ["Pen fill entries",run.fills.length],
       ["Markers",eventLines(activity).join("\n")]
     ],true);
     if (batch.length) add("Refereeing",["Period","Entered","Accepted","Rejected","Rating","Reasons, warnings and notes"],
-      batch.map(r=>[r.periodNumber,formatReviewRunDayClockSeconds(r.enteredClock),r.officialCountForPeriod,r.rejected,r.qualityRating||"—",
-        [rejectionText(r),r.officialWarning?"Warning: "+[r.warningReason,r.warningNotes].filter(Boolean).join(" - "):"",r.notes].filter(Boolean).join("\n")||"—"]));
+      batch.map(r=>[r.periodNumber,formatReviewRunDayClockSeconds(r.enteredClock),r.officialCountForPeriod,r.rejected,r.qualityRating||"N/A",
+        [rejectionText(r),r.officialWarning?"Warning: "+[r.warningReason,r.warningNotes].filter(Boolean).join(" - "):"",r.notes].filter(Boolean).join("\n")||"N/A"]));
     const logged=run.sheep.filter(row=>row.note || getConfirmedManualMarkersForEntry(row).length || row.mergedFromIds);
     if (logged.length) add("Event log",["Sheep","Official finish","Catch (s)","Markers / notes"],logged.map(row=>[
       row.number,formatReviewRunDayClockSeconds(row.endDayClockSeconds),reportNumber(row.catchDuration),
@@ -237,7 +239,7 @@ function recordDayReport() {
   }
   const legacy=appState.qualityRatings.filter(r=>!r.manualResult);
   if (legacy.length) add("Earlier ratings - counts not confirmed",["Period","Rating","Warning","Notes"],
-    legacy.map(r=>[r.periodNumber,r.qualityRating,r.officialWarning?r.warningReason||"Yes":"—",[r.warningNotes,r.notes].filter(Boolean).join(" ")]));
+    legacy.map(r=>[r.periodNumber,r.qualityRating,r.officialWarning?r.warningReason||"Yes":"N/A",[r.warningNotes,r.notes].filter(Boolean).join(" ")]));
   if (appState.timingNotes?.length) add("Timing log",["Run","Official clock","Observation"],
     appState.timingNotes.map(row=>[row.run,formatReviewRunDayClockSeconds(row.clock),row.message]));
   return {date:elements.sessionDate.value,event:getCurrentEventName()||"Unnamed event",

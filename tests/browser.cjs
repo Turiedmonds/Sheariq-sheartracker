@@ -1,0 +1,70 @@
+// Optional real Chromium test: node tests/browser.cjs (requires Playwright + Chromium).
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const http=require("node:http");
+const path=require("node:path");
+async function main(){
+  let chromium;
+  try {({chromium}=require("playwright"));} catch {console.log("SKIP: Playwright not installed.");process.exitCode=77;return;}
+  let browser;
+  try {browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});}
+  catch(error){
+    if(/Executable doesn't exist|not found|No such file|Failed to launch/i.test(error.message)){console.log("SKIP: Chromium could not launch: "+error.message.split("\n")[0]);process.exitCode=77;return;}
+    throw error;
+  }
+  const root=path.resolve(__dirname,"..");
+  const mime={".html":"text/html",".js":"text/javascript",".css":"text/css",".json":"application/json",".png":"image/png",".svg":"image/svg+xml"};
+  const server=http.createServer((req,res)=>{
+    const file=path.resolve(root,"."+new URL(req.url,"http://localhost").pathname.replace(/^\/$/,"/index.html"));
+    if(!file.startsWith(root+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404).end();return;}
+    res.writeHead(200,{"Content-Type":mime[path.extname(file)]||"application/octet-stream"});fs.createReadStream(file).pipe(res);
+  });
+  try{
+    await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
+    const page=await browser.newPage({viewport:{width:1440,height:900},acceptDownloads:true});
+    const errors=[];page.on("pageerror",error=>errors.push(error.message));
+    await page.goto("http://127.0.0.1:"+server.address().port);
+    await page.evaluate(()=>{
+      elements.runType.value="8";elements.dayStartTimeInput.value="07:00";setSimulationMode(true);startRun();
+      const snapshot=buildCompletedRunSnapshot();
+      snapshot.sheep=[{number:1,effectiveElapsedSeconds:35,catchDuration:5,shearDuration:30,fullCycle:35}];
+      snapshot.runLengthSeconds=7200;snapshot.effectiveElapsedSeconds=7200;snapshot.reviewTarget={cycle:40};
+      appState.completedRuns=[snapshot];appState.latestCompletedRunSnapshot=snapshot;
+      openReviewRunModal();
+    });
+    const win=page.locator("#reviewRunModalOverlay .review-workspace");
+    await win.waitFor({state:"visible"});
+    assert.ok((await win.boundingBox()).width>1300);
+    const max=page.locator("#reviewRunMax");await max.click();
+    assert.ok(!(await win.evaluate(e=>e.classList.contains("review-maximized"))));
+    let box=await win.boundingBox();
+    await page.mouse.move(box.x+box.width-5,box.y+box.height-5);await page.mouse.down();
+    await page.mouse.move(box.x+box.width-160,box.y+box.height-95,{steps:8});await page.mouse.up();
+    assert.ok((await win.boundingBox()).width<box.width-80);
+    box=await win.boundingBox();
+    await page.mouse.move(box.x+100,box.y+18);await page.mouse.down();await page.mouse.move(box.x+145,box.y+43,{steps:6});await page.mouse.up();
+    assert.ok((await win.boundingBox()).x>box.x+20);
+    await page.locator("#reviewRunMin").click();await win.waitFor({state:"hidden"});
+    await page.locator("#reviewRunRestore").click();await win.waitFor({state:"visible"});
+    await max.click();
+    const panel=win.locator('[data-panel-title="Performance / Run Summary"]');
+    await panel.locator('select').first().selectOption("3");
+    assert.equal(await panel.getAttribute("data-span"),"3");
+    assert.equal(await page.evaluate(()=>reviewPanelConfig("Performance / Run Summary").span),3);
+    const before=await page.evaluate(()=>JSON.stringify(appState.completedRuns[0]));
+    await page.evaluate(()=>{handleMotorOn();});await page.waitForTimeout(150);await page.evaluate(()=>handleMotorOff());
+    assert.equal(await page.evaluate(()=>JSON.stringify(appState.completedRuns[0])),before);
+    await page.setViewportSize({width:700,height:800});
+    assert.equal(await win.locator(".completed-review-grid").evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(" ").length),1);
+    await win.getByRole("button",{name:"Export PDF"}).click();
+    await page.locator("#reviewExportSummary").click();
+    const downloadPromise=page.waitForEvent("download",{timeout:30000});
+    await page.locator("#reviewExportGenerate").click();
+    const download=await downloadPromise;
+    assert.match(download.suggestedFilename(),/run-1\.pdf$/);
+    assert.equal(await download.failure(),null);
+    assert.deepEqual(errors,[]);
+    console.log("Browser review window controls, responsive grid, saved layout, snapshot isolation and PDF download passed.");
+  }finally{await browser.close();server.close();}
+}
+main().catch(error=>{console.error(error);process.exitCode=1;});

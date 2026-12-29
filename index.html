@@ -39,12 +39,12 @@
   <dialog id="toolsHelp" class="record-dialog" aria-labelledby="toolsTitle">
     <form method="dialog"><button>Close</button></form>
     <h2 id="toolsTitle"><small class="dialogBreak"></small> Using the tracker</h2>
-    <p><b>Livestream practice</b> — In Simulation Mode, use 0 for ON and Enter for OFF (default keys), even in Settings, graphs and reports. Click outside fields first. Keep the tracker window selected.</p>
-    <p><b>Refereeing</b> — Enter one result each time the liaison reports. Skip this in practice.</p>
-    <p><b>Runs &amp; reports</b> — Review the latest run, open an earlier run, compare periods or save the day as a PDF.</p>
-    <p><b>Sheep Log → Review events</b> — Pick the sheep with the slow catch and add a marker or note. Cord timing continues while you type.</p>
-    <p><b>Timing → Adjust clock</b> — Match the referee’s clock. If the tracker is two seconds behind, add 2 seconds. Saved sheep times stay the same.</p>
-    <p><b>Settings</b> — Connection help, zoom and keyboard shortcuts. Keep this tab open and the laptop awake.</p>
+    <p><b>Livestream practice</b>: In Simulation Mode, use 0 for ON and Enter for OFF (default keys), even in Settings, graphs and reports. Click outside fields first. Keep the tracker window selected.</p>
+    <p><b>Refereeing</b>: Enter one result each time the liaison reports. Skip this in practice.</p>
+    <p><b>Runs &amp; reports</b>: Review the latest run, open an earlier run, compare periods or save the day as a PDF.</p>
+    <p><b>Sheep Log → Review events</b>: Pick the sheep with the slow catch and add a marker or note. Cord timing continues while you type.</p>
+    <p><b>Timing → Adjust clock</b>: Match the referee’s clock. If the tracker is two seconds behind, add 2 seconds. Saved sheep times stay the same.</p>
+    <p><b>Settings</b>: Connection help, zoom and keyboard shortcuts. Keep this tab open and the laptop awake.</p>
   </dialog>
   <div id="noticeBar" hidden>
     <span id="timingNote" role="status"></span>
@@ -59,12 +59,12 @@
         <button id="breakOverlayDismissBtn" class="break-overlay-dismiss" type="button">Hide break banner</button>
       </div>
       <div id="breakOverlayLabel" class="break-overlay-label">Official Break</div>
-      <div id="breakOverlayRemaining" class="break-overlay-countdown">—</div>
+      <div id="breakOverlayRemaining" class="break-overlay-countdown">N/A</div>
       <div id="breakOverlayWarning" class="break-overlay-warning" hidden></div>
       <div class="break-overlay-details">
-        <span>Next run: <strong id="breakOverlayNextRun">—</strong></span>
-        <span>Starts: <strong id="breakOverlayNextRunStarts">—</strong></span>
-        <span>Break started: <strong id="breakOverlayStarted">—</strong></span>
+        <span>Next run: <strong id="breakOverlayNextRun">N/A</strong></span>
+        <span>Starts: <strong id="breakOverlayNextRunStarts">N/A</strong></span>
+        <span>Break started: <strong id="breakOverlayStarted">N/A</strong></span>
       </div>
     </div>
   </section>
@@ -436,7 +436,7 @@
               </div>
               <div class="perf-metric-row panel-metric-row">
                 <span class="perf-metric-label panel-metric-label">Quality</span>
-                <button id="qualityRatingSummary" class="perf-metric-value panel-metric-value perf-metric-button" type="button" title="Open quality ratings">—</button>
+                <button id="qualityRatingSummary" class="perf-metric-value panel-metric-value perf-metric-button" type="button" title="Open quality ratings">N/A</button>
               </div>
             </div>
           </section>
@@ -472,15 +472,15 @@
                 <summary class="perf-subsection-title">Drink, Cutter &amp; Comb Averages</summary>
                 <div class="perf-metric-row panel-metric-row">
                   <span class="perf-metric-label panel-metric-label">Drink average</span>
-                  <strong id="markerAvgDrink" class="perf-metric-value panel-metric-value">—</strong>
+                  <strong id="markerAvgDrink" class="perf-metric-value panel-metric-value">N/A</strong>
                 </div>
                 <div class="perf-metric-row panel-metric-row">
                   <span class="perf-metric-label panel-metric-label">Cutter change average</span>
-                  <strong id="markerAvgCutter" class="perf-metric-value panel-metric-value">—</strong>
+                  <strong id="markerAvgCutter" class="perf-metric-value panel-metric-value">N/A</strong>
                 </div>
                 <div class="perf-metric-row panel-metric-row">
                   <span class="perf-metric-label panel-metric-label">Comb/handpiece change average</span>
-                  <strong id="markerAvgComb" class="perf-metric-value panel-metric-value">—</strong>
+                  <strong id="markerAvgComb" class="perf-metric-value panel-metric-value">N/A</strong>
                 </div>
               </details>
             </div>
@@ -499,23 +499,23 @@
             <div class="perf-section-content panel-section-content">
               <div class="perf-metric-row panel-metric-row">
                 <span id="lastCatchTimeLabel" class="perf-metric-label panel-metric-label">Last catch time:</span>
-                <strong id="lastCatchTime" class="perf-metric-value panel-metric-value">—</strong>
+                <strong id="lastCatchTime" class="perf-metric-value panel-metric-value">N/A</strong>
               </div>
               <div class="perf-metric-row panel-metric-row">
                 <span id="lastShearTimeLabel" class="perf-metric-label panel-metric-label">Last shear time:</span>
-                <strong id="lastShearTime" class="perf-metric-value panel-metric-value">—</strong>
+                <strong id="lastShearTime" class="perf-metric-value panel-metric-value">N/A</strong>
               </div>
               <div class="perf-metric-row panel-metric-row">
                 <span id="lastSheepTimeLabel" class="perf-metric-label panel-metric-label">Last total sheep time:</span>
-                <strong id="lastSheepTime" class="perf-metric-value panel-metric-value">—</strong>
+                <strong id="lastSheepTime" class="perf-metric-value panel-metric-value">N/A</strong>
               </div>
               <div class="perf-metric-row panel-metric-row">
                 <span class="perf-metric-label panel-metric-label">Fastest sheep today</span>
-                <strong id="fastestSheepToday" class="perf-metric-value panel-metric-value">—</strong>
+                <strong id="fastestSheepToday" class="perf-metric-value panel-metric-value">N/A</strong>
               </div>
               <div class="perf-metric-row panel-metric-row">
                 <span class="perf-metric-label panel-metric-label">Slowest sheep today</span>
-                <strong id="slowestSheepToday" class="perf-metric-value panel-metric-value">—</strong>
+                <strong id="slowestSheepToday" class="perf-metric-value panel-metric-value">N/A</strong>
               </div>
             </div>
           </section>
@@ -555,7 +555,7 @@
             </div>
             <div class="metric-row panel-metric-row">
               <span class="metric-label panel-metric-label">Total time per sheep:</span>
-              <strong id="currentTotalSheepTime" class="panel-metric-value">—</strong>
+              <strong id="currentTotalSheepTime" class="panel-metric-value">N/A</strong>
             </div>
           </div>
           <div class="timing-group panel-section">
@@ -572,7 +572,7 @@
             </div>
             <div class="metric-row panel-metric-row">
               <span class="metric-label panel-metric-label">Official clock:</span>
-              <strong id="dayClock" class="panel-metric-value">—</strong>
+              <strong id="dayClock" class="panel-metric-value">N/A</strong>
             </div>
             <details class="clock-adjust">
               <summary>Adjust clock</summary>
@@ -587,23 +587,23 @@
             <div id="breakTimingRows" class="break-timing-rows" hidden>
               <div class="metric-row panel-metric-row break-timing-row">
                 <span class="metric-label panel-metric-label">Break status:</span>
-                <strong id="breakStatus" class="panel-metric-value">—</strong>
+                <strong id="breakStatus" class="panel-metric-value">N/A</strong>
               </div>
               <div class="metric-row panel-metric-row break-timing-row">
                 <span class="metric-label panel-metric-label">Break started:</span>
-                <strong id="breakStartedTime" class="panel-metric-value">—</strong>
+                <strong id="breakStartedTime" class="panel-metric-value">N/A</strong>
               </div>
               <div class="metric-row panel-metric-row break-timing-row">
                 <span class="metric-label panel-metric-label">Break remaining:</span>
-                <strong id="breakRemaining" class="panel-metric-value">—</strong>
+                <strong id="breakRemaining" class="panel-metric-value">N/A</strong>
               </div>
               <div class="metric-row panel-metric-row break-timing-row">
                 <span class="metric-label panel-metric-label">Next run:</span>
-                <strong id="breakNextRun" class="panel-metric-value">—</strong>
+                <strong id="breakNextRun" class="panel-metric-value">N/A</strong>
               </div>
               <div class="metric-row panel-metric-row break-timing-row">
                 <span class="metric-label panel-metric-label">Next run starts:</span>
-                <strong id="breakNextRunStarts" class="panel-metric-value">—</strong>
+                <strong id="breakNextRunStarts" class="panel-metric-value">N/A</strong>
               </div>
               <button id="breakOverlayShowBtn" class="btn-inline-small" type="button" hidden>
                 Show break banner
@@ -614,7 +614,7 @@
             <h3 class="timing-group-heading panel-section-title">15-min block tracking</h3>
             <div class="metric-row panel-metric-row">
               <span class="metric-label panel-metric-label">Quarter:</span>
-              <strong id="currentQuarter" class="panel-metric-value">—</strong>
+              <strong id="currentQuarter" class="panel-metric-value">N/A</strong>
             </div>
             <div class="metric-row panel-metric-row">
               <span class="metric-label panel-metric-label">Quarter clock:</span>
@@ -626,30 +626,30 @@
             </div>
             <div class="metric-row panel-metric-row">
               <span class="metric-label panel-metric-label">Required 15-min average:</span>
-              <strong id="quarterRequiredAverage" class="panel-metric-value">—</strong>
+              <strong id="quarterRequiredAverage" class="panel-metric-value">N/A</strong>
             </div>
             <div class="metric-row panel-metric-row">
               <span class="metric-label panel-metric-label">Live 15-min progress:</span>
-              <strong id="quarterCurrentProgress" class="panel-metric-value quarter-sheep-neutral">—</strong>
+              <strong id="quarterCurrentProgress" class="panel-metric-value quarter-sheep-neutral">N/A</strong>
             </div>
             <div class="metric-row panel-metric-row">
               <span class="metric-label panel-metric-label">Projected quarter result:</span>
-              <strong id="quarterProgressStatus" class="panel-metric-value quarter-sheep-neutral">—</strong>
+              <strong id="quarterProgressStatus" class="panel-metric-value quarter-sheep-neutral">N/A</strong>
             </div>
           </div>
           <div class="timing-group panel-section">
             <h3 class="timing-group-heading panel-section-title">Alerts</h3>
             <div class="metric-row panel-metric-row timing-alert-row">
               <span class="metric-label panel-metric-label">Timing alert:</span>
-              <strong id="timingAlert" class="panel-metric-value">—</strong>
+              <strong id="timingAlert" class="panel-metric-value">N/A</strong>
             </div>
             <div class="metric-row panel-metric-row next-drink-row">
               <span class="metric-label panel-metric-label">Next drink:</span>
-              <strong id="nextDrinkCountdown" class="panel-metric-value">—</strong>
+              <strong id="nextDrinkCountdown" class="panel-metric-value">N/A</strong>
             </div>
             <div class="metric-row panel-metric-row pen-refill-alert-row">
               <span class="metric-label panel-metric-label">Pen refill:</span>
-              <strong id="penRefillAlert" class="panel-metric-value">—</strong>
+              <strong id="penRefillAlert" class="panel-metric-value">N/A</strong>
             </div>
           </div>
         </div>
@@ -672,44 +672,44 @@
             <h3 class="timing-group-heading panel-section-title">Pen Refill Overview</h3>
             <div class="metric-row panel-metric-row">
               <span class="metric-label panel-metric-label">Pen count:</span>
-              <strong id="penStateCurrentCount" class="panel-metric-value">—</strong>
+              <strong id="penStateCurrentCount" class="panel-metric-value">N/A</strong>
             </div>
             <div class="metric-row panel-metric-row pen-last-refill-row">
               <span class="metric-label panel-metric-label">Last refill amount:</span>
               <div class="pen-last-refill-value">
-                <strong id="penStateLastConfirmedFill" class="panel-metric-value">—</strong>
+                <strong id="penStateLastConfirmedFill" class="panel-metric-value">N/A</strong>
                 <button id="penFillAdjustBtn" class="pen-fill-adjust-btn" type="button" disabled title="No active refill to adjust">Adjust refill</button>
               </div>
             </div>
             <div class="metric-row panel-metric-row">
               <span class="metric-label panel-metric-label">Average refill interval:</span>
-              <strong id="penFillAverageInterval" class="panel-metric-value">—</strong>
+              <strong id="penFillAverageInterval" class="panel-metric-value">N/A</strong>
             </div>
             <div class="metric-row panel-metric-row">
               <span class="metric-label panel-metric-label">Last 3 refill intervals:</span>
-              <strong id="penFillRecentIntervals" class="panel-metric-value">—</strong>
+              <strong id="penFillRecentIntervals" class="panel-metric-value">N/A</strong>
             </div>
             <div class="metric-row panel-metric-row">
               <span class="metric-label panel-metric-label">Refill status:</span>
-              <strong id="penStateRefillStatus" class="panel-metric-value">—</strong>
+              <strong id="penStateRefillStatus" class="panel-metric-value">N/A</strong>
             </div>
           </div>
           <div class="timing-group panel-section">
             <h3 class="timing-group-heading panel-section-title">Next refill</h3>
             <div class="metric-row panel-metric-row">
               <span class="metric-label panel-metric-label">Next refill:</span>
-              <strong id="penFillForecastNext" class="panel-metric-value">—</strong>
+              <strong id="penFillForecastNext" class="panel-metric-value">N/A</strong>
             </div>
             <div class="metric-row panel-metric-row">
               <span class="metric-label panel-metric-label">Refill reminder:</span>
-              <strong id="penFillEarlyReminder" class="panel-metric-value" role="status" aria-live="polite">—</strong>
+              <strong id="penFillEarlyReminder" class="panel-metric-value" role="status" aria-live="polite">N/A</strong>
             </div>
           </div>
           <div class="timing-group panel-section">
             <h3 class="timing-group-heading panel-section-title">Final refill forecast</h3>
             <div class="metric-row panel-metric-row">
               <span class="metric-label panel-metric-label">Final projected refill:</span>
-              <strong id="penFillForecastFinal" class="panel-metric-value">—</strong>
+              <strong id="penFillForecastFinal" class="panel-metric-value">N/A</strong>
             </div>
             <div class="metric-row panel-metric-row">
               <label class="metric-label panel-metric-label" for="penFillFinalRefillTargetSelect">Final refill target:</label>
@@ -723,26 +723,26 @@
             </div>
             <div class="metric-row panel-metric-row">
               <span class="metric-label panel-metric-label">Final refill status:</span>
-              <strong id="penFillForecastStatus" class="panel-metric-value">—</strong>
+              <strong id="penFillForecastStatus" class="panel-metric-value">N/A</strong>
             </div>
             <div class="metric-row panel-metric-row">
               <span class="metric-label panel-metric-label">Projected sheep after target:</span>
-              <strong id="penFillPlannerProjectedAfterTarget" class="panel-metric-value">—</strong>
+              <strong id="penFillPlannerProjectedAfterTarget" class="panel-metric-value">N/A</strong>
             </div>
             <div class="metric-row panel-metric-row">
               <span class="metric-label panel-metric-label">Last-catch chance:</span>
-              <strong id="penFillLastCatchOpportunity" class="panel-metric-value">—</strong>
+              <strong id="penFillLastCatchOpportunity" class="panel-metric-value">N/A</strong>
             </div>
           </div>
           <div class="timing-group panel-section">
             <h3 class="timing-group-heading panel-section-title">Final Refill Strategy</h3>
             <div class="metric-row panel-metric-row">
               <span class="metric-label panel-metric-label">Recommended action:</span>
-              <strong id="penFillStrategyRecommendation" class="panel-metric-value">—</strong>
+              <strong id="penFillStrategyRecommendation" class="panel-metric-value">N/A</strong>
             </div>
             <div class="metric-row panel-metric-row">
               <span class="metric-label panel-metric-label">Why:</span>
-              <strong id="penFillPlannerReason" class="panel-metric-value">—</strong>
+              <strong id="penFillPlannerReason" class="panel-metric-value">N/A</strong>
             </div>
           </div>
           <div class="timing-group panel-section pen-fullness-catch-analysis" aria-labelledby="penFullnessCatchHeading">
@@ -753,15 +753,15 @@
             </div>
             <div class="metric-row panel-metric-row">
               <span class="metric-label panel-metric-label">Catch average just before refill:</span>
-              <strong id="penFullnessCatchBeforeAvg" class="panel-metric-value">—</strong>
+              <strong id="penFullnessCatchBeforeAvg" class="panel-metric-value">N/A</strong>
             </div>
             <div class="metric-row panel-metric-row">
               <span class="metric-label panel-metric-label">Catch average just after refill:</span>
-              <strong id="penFullnessCatchAfterAvg" class="panel-metric-value">—</strong>
+              <strong id="penFullnessCatchAfterAvg" class="panel-metric-value">N/A</strong>
             </div>
             <div class="metric-row panel-metric-row">
               <span class="metric-label panel-metric-label">Difference:</span>
-              <strong id="penFullnessCatchDifference" class="panel-metric-value">—</strong>
+              <strong id="penFullnessCatchDifference" class="panel-metric-value">N/A</strong>
             </div>
             <div class="metric-row panel-metric-row">
               <span class="metric-label panel-metric-label">Catch benefit after refill:</span>
@@ -774,10 +774,10 @@
           </div>
           <div id="penFillConfirmSection" class="pen-fill-confirm-section" aria-labelledby="penFillConfirmHeading" hidden>
             <h3 id="penFillConfirmHeading" class="timing-group-heading panel-section-title">Confirmation</h3>
-            <div id="penFillConfirmInstruction" class="pen-fill-confirm-instruction">—</div>
+            <div id="penFillConfirmInstruction" class="pen-fill-confirm-instruction">N/A</div>
             <div class="metric-row panel-metric-row pen-fill-confirm-status-row">
               <span class="metric-label panel-metric-label">Refill confirmation:</span>
-              <strong id="penFillConfirmStatus" class="panel-metric-value pen-fill-confirm-status" role="status" aria-live="polite">—</strong>
+              <strong id="penFillConfirmStatus" class="panel-metric-value pen-fill-confirm-status" role="status" aria-live="polite">N/A</strong>
             </div>
           </div>
         </div>
@@ -818,10 +818,10 @@
             </div>
             <div class="target-section-content panel-section-content">
               <div class="panel-metric-row"><span class="panel-metric-label">Required average total time per sheep:</span> <strong id="requiredCycle" class="panel-metric-value">0.0s</strong></div>
-              <div class="panel-metric-row"><span class="panel-metric-label">Required 15-min average:</span> <strong id="requiredQuarterTotal" class="panel-metric-value">—</strong></div>
+              <div class="panel-metric-row"><span class="panel-metric-label">Required 15-min average:</span> <strong id="requiredQuarterTotal" class="panel-metric-value">N/A</strong></div>
               <div class="panel-metric-row"><span class="panel-metric-label">Required sheep per hour:</span> <strong id="requiredRate" class="panel-metric-value">0.00</strong></div>
-              <div class="panel-metric-row"><span class="panel-metric-label">Required run total:</span> <strong id="requiredRunTotalSheep" class="panel-metric-value">—</strong></div>
-              <div class="panel-metric-row"><span class="panel-metric-label">Required daily total:</span> <strong id="requiredDayTotalSheep" class="panel-metric-value">—</strong></div>
+              <div class="panel-metric-row"><span class="panel-metric-label">Required run total:</span> <strong id="requiredRunTotalSheep" class="panel-metric-value">N/A</strong></div>
+              <div class="panel-metric-row"><span class="panel-metric-label">Required daily total:</span> <strong id="requiredDayTotalSheep" class="panel-metric-value">N/A</strong></div>
             </div>
           </section>
 
@@ -835,11 +835,11 @@
               </div>
             </div>
             <div class="target-section-content panel-section-content">
-              <div class="panel-metric-row"><span class="panel-metric-label">Predicted 15-minute total:</span> <strong id="predictedQuarterTotal" class="panel-metric-value">—</strong></div>
-              <div class="panel-metric-row"><span class="panel-metric-label">Predicted hour total:</span> <strong id="predictedHourTotal" class="panel-metric-value">—</strong></div>
+              <div class="panel-metric-row"><span class="panel-metric-label">Predicted 15-minute total:</span> <strong id="predictedQuarterTotal" class="panel-metric-value">N/A</strong></div>
+              <div class="panel-metric-row"><span class="panel-metric-label">Predicted hour total:</span> <strong id="predictedHourTotal" class="panel-metric-value">N/A</strong></div>
               <div class="panel-metric-row"><span class="panel-metric-label">Predicted run total:</span> <strong id="projectedTotal" class="panel-metric-value">0</strong></div>
-              <div class="panel-metric-row"><span id="estimatedLastCatchTimeLabel" class="panel-metric-label">Predicted time to catch target:</span> <strong id="estimatedLastCatchTime" class="panel-metric-value">—</strong></div>
-              <div class="panel-metric-row"><span class="panel-metric-label">Predicted final catch of run:</span> <strong id="maxCatchTime" class="panel-metric-value">—</strong></div>
+              <div class="panel-metric-row"><span id="estimatedLastCatchTimeLabel" class="panel-metric-label">Predicted time to catch target:</span> <strong id="estimatedLastCatchTime" class="panel-metric-value">N/A</strong></div>
+              <div class="panel-metric-row"><span class="panel-metric-label">Predicted final catch of run:</span> <strong id="maxCatchTime" class="panel-metric-value">N/A</strong></div>
               <div class="panel-metric-row"><span class="panel-metric-label">Pace difference per sheep:</span> <strong id="catchPrediction" class="panel-metric-value">Set target and start run.</strong></div>
             </div>
           </section>
@@ -855,8 +855,8 @@
             </div>
             <div class="target-section-content panel-section-content">
               <div id="dayOutlook"></div>
-              <div class="panel-metric-row"><span id="currentSheepTimeLeftLabel" class="panel-metric-label">Current sheep time left</span><strong id="currentSheepTimeLeft" class="panel-metric-value">—</strong></div>
-              <div class="panel-metric-row"><span id="timeSpareToBellLabel" class="panel-metric-label">Time to catch target sheep</span><strong id="timeSpareToBell" class="panel-metric-value">—</strong></div>
+              <div class="panel-metric-row"><span id="currentSheepTimeLeftLabel" class="panel-metric-label">Current sheep time left</span><strong id="currentSheepTimeLeft" class="panel-metric-value">N/A</strong></div>
+              <div class="panel-metric-row"><span id="timeSpareToBellLabel" class="panel-metric-label">Time to catch target sheep</span><strong id="timeSpareToBell" class="panel-metric-value">N/A</strong></div>
             </div>
           </section>
         </div>
@@ -946,7 +946,7 @@
             <span id="runPaceCustomRangeHelp" class="run-pace-range-help">Enter run time, e.g. 15, 15:00, or 01:10:00.</span>
           </div>
           <button id="runPaceCompareToggle" class="secondary-btn compact-btn" type="button" aria-expanded="false">Compare periods</button>
-          <span id="runPaceTargetChip" class="run-pace-target-chip">Target: —</span>
+          <span id="runPaceTargetChip" class="run-pace-target-chip">Target: N/A</span>
         </div>
         <div id="runPaceComparePanel" class="run-pace-compare-panel" hidden>
           <div class="run-pace-compare-period" aria-label="Period A">
@@ -979,11 +979,11 @@
         </div>
         <div id="runPaceGraphSummary" class="run-pace-summary" aria-live="polite">
           <span><strong>Total Sheep:</strong> 0</span>
-          <span><strong>On/faster:</strong> —</span>
-          <span><strong>Slower:</strong> —</span>
-          <span><strong>Avg catch:</strong> —</span>
-          <span><strong>Avg shear:</strong> —</span>
-          <span><strong>Avg total:</strong> —</span>
+          <span><strong>On/faster:</strong> N/A</span>
+          <span><strong>Slower:</strong> N/A</span>
+          <span><strong>Avg catch:</strong> N/A</span>
+          <span><strong>Avg shear:</strong> N/A</span>
+          <span><strong>Avg total:</strong> N/A</span>
         </div>
         <section id="activityChart" aria-label="Average catch time for drinks, cutter and comb changes" hidden></section>
         <div id="runPaceCompareSummary" class="run-pace-compare-summary" aria-live="polite" hidden></div>
@@ -1060,10 +1060,14 @@
 
 
 
-  <div id="reviewRunModalOverlay" class="connection-help-modal-overlay" hidden>
-    <div class="connection-help-modal review-run-modal" role="dialog" aria-modal="true" aria-labelledby="reviewRunModalTitle">
+  <div id="reviewRunModalOverlay" class="connection-help-modal-overlay review-workspace-overlay" hidden>
+    <div class="connection-help-modal review-run-modal review-workspace" role="dialog" aria-modal="false" tabindex="-1" aria-labelledby="reviewRunModalTitle">
       <div class="connection-help-modal-header">
         <h3 id="reviewRunModalTitle">Review Run</h3>
+        <span class="review-live-status" aria-live="off"></span>
+        <button id="reviewRunMin" type="button" class="review-window-button" title="Minimise window" aria-label="Minimise window">−</button>
+        <button id="reviewRunMax" type="button" class="review-window-button" title="Restore window" aria-label="Restore window">❐</button>
+        <button id="reviewRunFull" type="button" class="review-window-button">Full screen</button>
         <button id="reviewRunModalCloseBtn" class="connection-help-modal-close" type="button" aria-label="Close Review Run">✕</button>
       </div>
       <div id="reviewRunModalContent" class="connection-help-modal-content review-run-modal-content">
@@ -1072,11 +1076,15 @@
     </div>
   </div>
 
-  <div id="runHistoryModalOverlay" class="connection-help-modal-overlay" hidden>
-    <div class="connection-help-modal run-history-modal" role="dialog" aria-modal="true" aria-labelledby="runHistoryModalTitle">
+  <div id="runHistoryModalOverlay" class="connection-help-modal-overlay review-workspace-overlay" hidden>
+    <div class="connection-help-modal run-history-modal review-workspace" role="dialog" aria-modal="false" tabindex="-1" aria-labelledby="runHistoryModalTitle">
       <div class="connection-help-modal-header">
         <h3 id="runHistoryModalTitle">Run History</h3>
         <button id="historyCompare" type="button">Compare runs</button>
+        <span class="review-live-status" aria-live="off"></span>
+        <button id="runHistoryMin" type="button" class="review-window-button" title="Minimise window" aria-label="Minimise window">−</button>
+        <button id="runHistoryMax" type="button" class="review-window-button" title="Restore window" aria-label="Restore window">❐</button>
+        <button id="runHistoryFull" type="button" class="review-window-button">Full screen</button>
         <button id="runHistoryModalCloseBtn" class="connection-help-modal-close" type="button" aria-label="Close Run History">✕</button>
       </div>
       <div id="runHistoryModalContent" class="connection-help-modal-content run-history-modal-content">
@@ -1085,6 +1093,10 @@
     </div>
   </div>
 
+  <div class="review-window-dock">
+    <button id="reviewRunRestore" type="button" hidden>Restore Run Review</button>
+    <button id="runHistoryRestore" type="button" hidden>Restore Run History</button>
+  </div>
   <div id="dayConfigHelpModalOverlay" class="connection-help-modal-overlay" hidden>
     <div class="connection-help-modal" role="dialog" aria-modal="true" aria-labelledby="dayConfigHelpModalTitle">
       <div class="connection-help-modal-header">
@@ -1325,7 +1337,7 @@
         <p><strong>Motor state:</strong><br />Shows whether the app is currently timing shear time. ON means shear timing is active. OFF means the app is in catch/waiting state. In Real Shelly Mode, this state is driven by the physical Shelly/Evo cord. In Simulation Mode, this state is driven by the simulation Motor ON/OFF buttons and shortcuts.</p>
         <p><strong>Current catch time:</strong><br />Shows how long it has been since the last sheep finished and the next sheep started.</p>
         <p><strong>Current shear time:</strong><br />Shows how long the current sheep has been getting shorn while the motor is ON.</p>
-        <p><strong>Total time per sheep:</strong><br />Shows the live running total for the current sheep while it is being shorn, using the current catch time plus the current shear time. Before there is valid timing data it shows —. After a sheep is logged it shows the final Total Time Per Sheep for the last logged sheep.</p>
+        <p><strong>Total time per sheep:</strong><br />Shows the live running total for the current sheep while it is being shorn, using the current catch time plus the current shear time. Before there is valid timing data it shows N/A. After a sheep is logged it shows the final Total Time Per Sheep for the last logged sheep.</p>
         <p><strong>Green/red Total time per sheep:</strong><br />Green means the live or final total is under or equal to the required time per sheep. Red means it is over the required time per sheep.</p>
 
         <h4 class="connection-help-title">Run timing</h4>
@@ -1700,9 +1712,9 @@
       <section class="pen-fill-adjust-section" aria-labelledby="penFillAdjustLatestHeading">
         <h4 id="penFillAdjustLatestHeading">Latest refill amount correction</h4>
         <div class="pen-fill-adjust-details">
-          <div><span>Recorded at:</span><strong id="penFillAdjustSheepNumber">—</strong></div>
-          <div><span>Current recorded amount:</span><strong id="penFillAdjustCurrentAmount">—</strong></div>
-          <div><span>Assumed/default amount:</span><strong id="penFillAdjustAssumedAmount">—</strong></div>
+          <div><span>Recorded at:</span><strong id="penFillAdjustSheepNumber">N/A</strong></div>
+          <div><span>Current recorded amount:</span><strong id="penFillAdjustCurrentAmount">N/A</strong></div>
+          <div><span>Assumed/default amount:</span><strong id="penFillAdjustAssumedAmount">N/A</strong></div>
         </div>
         <label class="pen-fill-adjust-field" for="penFillAdjustAmountInput">
           Corrected latest refill amount
@@ -1748,6 +1760,7 @@
     </label>
     <label><input id="compareAll" type="checkbox" checked>All runs</label>
     <button id="compareRefresh" type="button">Refresh live data</button>
+    <button id="comparePdf" type="button">Export comparison PDF</button>
     <div id="comparePair">
       <label>First <select id="compareA"></select></label>
       <label>Second <select id="compareB"></select></label>
@@ -1760,8 +1773,22 @@
     <p>Snapshot at refresh. Partial periods use completion times. Full runs include a late finish.
     Changes compare the last five with earlier sheep in the window. Positive seconds mean slower.
     Shared catches appear once. Referee figures cover the whole run to date, since judging times are unknown.
-    Quality is a simple mean of numeric ratings. A dash means unavailable.</p>
+    Quality is a simple mean of numeric ratings. N/A means unavailable.</p>
     <div id="compareOutput"></div>
+  </dialog>
+  <dialog id="reviewExportDialog" class="record-dialog review-export-dialog">
+    <form method="dialog"><button>Close</button></form>
+    <h2>Export performance report <small class="dialogBreak"></small></h2>
+    <label>Report type <select id="reviewExportType">
+      <option value="run">Selected run</option><option value="day">Complete record day</option><option value="comparison">Run comparison</option>
+    </select></label>
+    <label id="reviewExportRunLabel">Run <select id="reviewExportRun"></select></label>
+    <p id="reviewExportContext"></p>
+    <fieldset id="reviewExportSections"><legend>Include in report</legend></fieldset>
+    <div class="review-export-actions"><button id="reviewExportAll" type="button">Select all</button>
+      <button id="reviewExportSummary" type="button">Summary only</button>
+      <button id="reviewExportGenerate" class="review-primary" type="button">Save PDF</button></div>
+    <p id="reviewExportStatus" role="status"></p>
   </dialog>
   <dialog id="eventReview" class="record-dialog">
     <form method="dialog"><button>Close</button></form>
@@ -1778,6 +1805,7 @@
   <script src="vendor/jspdf.umd.min.js"></script>
   <script src="vendor/jspdf.plugin.autotable.min.js"></script>
   <script src="analysis.js"></script>
+  <script src="review-ui.js"></script>
   <script src="script.js"></script>
   <script>
     if ('serviceWorker' in navigator) {

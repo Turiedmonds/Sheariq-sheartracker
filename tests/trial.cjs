@@ -30,6 +30,7 @@ function fresh(storage=new Map()) {
   const ctx=vm.createContext(scope);
   const run=code=>vm.runInContext(code,ctx);
   run(fs.readFileSync("analysis.js","utf8"));
+  run(fs.readFileSync("review-ui.js","utf8"));
   run(source);
   run(`
     let wall=Date.UTC(2026,11,19,15);
@@ -114,7 +115,7 @@ async function test(){
   fresh()(`
     begin();cycle();
     assert.equal(dayProgress().reported,0);
-    assert.equal(elements.officialSheepCount.textContent,"—");
+    assert.equal(elements.officialSheepCount.textContent,"N/A");
     assert.ok(!document.getElementById("qualityRatingPhysicalCountInput"));
     openQualityRatingModal();
     elements.qualityRatingOfficialCountInput.value="30";
@@ -270,6 +271,39 @@ async function test(){
     advance(1800);cycle();assert.equal(JSON.stringify(appState.completedRuns[0]),saved);
   `);
   console.log("Manual starts, frozen break, pause checkpoint, resumed/discarded sheep and independent review passed");
+  fresh()(`
+    const snapshot={runIndex:0,runLengthSeconds:1800,effectiveElapsedSeconds:1809,reviewTarget:{cycle:300},
+      recordType:"strongWoolLambs",targetSheep:800,
+      sheep:[{number:1,effectiveElapsedSeconds:400,catchDuration:6,shearDuration:40,fullCycle:46},
+        {number:2,effectiveElapsedSeconds:900,catchDuration:7,shearDuration:40,fullCycle:47},
+        {number:3,effectiveElapsedSeconds:1200,catchDuration:4,shearDuration:39,fullCycle:43},
+        {number:4,effectiveElapsedSeconds:1809,catchDuration:5,shearDuration:39,fullCycle:44}],
+      penFillEvents:[
+        {id:"A",physicalSheepTakenFromPen:2,actualFillAmount:8,source:"manual",runIndex:0},
+        {id:"B",physicalSheepTakenFromPen:3,actualFillAmount:5,source:PEN_FILL_EVENT_SOURCE.ASSUMED_FULL,runIndex:0},
+        {id:"C",physicalSheepTakenFromPen:4,actualFillAmount:7,undone:true,runIndex:0},
+        {id:"D",physicalSheepTakenFromPen:4,actualFillAmount:null,runIndex:0}]};
+    const before=JSON.stringify(snapshot);
+    const model=reviewRunModel(snapshot);
+    assert.equal(model.duration,1800);assert.equal(model.intervals.length,2);
+    assert.deepEqual(Array.from(model.intervals,q=>q.count),[2,2]);
+    assert.equal(model.target,6);assert.equal(model.intervals[0].target,3);
+    assert.equal(model.metrics[0].label,"Average catch");
+    assert.equal(model.metrics[0].tone,"good");assert.equal(model.metrics[0].first,6.5);
+    assert.equal(model.fills.length,1);assert.equal(model.totalAdded,8);
+    assert.equal(model.paired,1);assert.equal(model.averageBefore,6.5);assert.equal(model.averageAfter,4.5);
+    assert.equal(JSON.stringify(snapshot),before);
+    const legacy={...snapshot,reviewTarget:null,penFillEvents:[],sheep:[...snapshot.sheep,{number:5,catchDuration:10}]};
+    const old=reviewRunModel(legacy);assert.equal(old.target,null);assert.equal(old.missing,1);
+    assert.equal(old.best,null);assert.equal(reviewText("\u2014"),"N/A");
+    saveReviewPanelConfig("Performance / Run Summary",{span:2,height:"tall",collapsed:true});
+    assert.equal(reviewPanelConfig("Performance / Run Summary").span,2);
+    assert.equal(reviewPanelConfig("Performance / Run Summary").collapsed,true);
+    const rect=clampReviewGeometry({x:10000,y:-200,w:10000,h:10000},{w:800,h:600});
+    assert.ok(rect.x>=0&&rect.y>=0&&rect.x+rect.w<=800&&rect.y+rect.h<=600);
+  `);
+  console.log("Review metrics, late final sheep, explicit target, confirmed refill pairs, missing data and preferences passed");
+
 
   const saved=new Map();
   run=fresh(saved);
@@ -430,6 +464,40 @@ async function test(){
   assert.ok(bytes.length>5000);
   if(process.env.TRIAL_PDF)fs.writeFileSync(process.env.TRIAL_PDF,bytes);
   console.log("Offline PDF generation with local jsPDF passed",bytes.length,"bytes");
+  const custom=run(`
+    const exportSnap=getCompletedRunsForHistory()[0];
+    const beforeExport=JSON.stringify(appState.completedRuns);
+    const result=buildReviewExport("run",["overview","quarters","pen","log"],exportSnap);
+    assert.ok(result.sections.some(s=>s.title.includes("Individual sheep log")));
+    assert.ok(result.sections.some(s=>s.charts?.length));
+    assert.ok(!result.sections.some(s=>s.title.includes("Refereeing")));
+    assert.equal(JSON.stringify(appState.completedRuns),beforeExport);
+    result
+  `);
+  pdfScope.onmessage({data:custom});
+  assert.equal(bytes.subarray(0,5).toString(),"%PDF-");
+  if(process.env.REVIEW_PDF)fs.writeFileSync(process.env.REVIEW_PDF,bytes);
+  const compare=run(`
+    const periods=comparePeriods(recordRuns().filter(r=>r.duration>0));
+    captureReviewComparison(periods,periodTable(periods));
+    const frozen=JSON.stringify(reviewComparisonCapture);
+    cycle();
+    const report=buildReviewExport("comparison",["overview","comparison","timing"]);
+    assert.equal(JSON.stringify(reviewComparisonCapture),frozen);
+    assert.ok(report.sections.some(s=>s.charts?.length));assert.ok(!report.sections.some(s=>s.title.includes("Referee")));
+    report
+  `);
+  pdfScope.onmessage({data:compare});
+  assert.equal(bytes.subarray(0,5).toString(),"%PDF-");
+  if(process.env.COMPARE_PDF)fs.writeFileSync(process.env.COMPARE_PDF,bytes);
+  const selectedDay=run('buildReviewExport("day",["overview","timing","pace"])');
+  assert.ok(selectedDay.sections.some(s=>s.title==="Record day"));
+  assert.ok(!selectedDay.sections.some(s=>s.title.includes("Individual sheep log")));
+  pdfScope.onmessage({data:selectedDay});
+  assert.equal(bytes.subarray(0,5).toString(),"%PDF-");
+  if(process.env.CUSTOM_DAY_PDF)fs.writeFileSync(process.env.CUSTOM_DAY_PDF,bytes);
+  console.log("Custom run, day and frozen comparison PDF exports passed");
+
   const full=fresh();
   const day=full(`
     elements.targetSheepInput.value="995";begin("9","05:00");

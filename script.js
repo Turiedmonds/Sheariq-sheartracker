@@ -37,7 +37,7 @@ const APP_ZOOM_STORAGE_KEY = "sheariq.appZoomPercent";
 const APP_ZOOM_MIN_PERCENT = 50;
 const APP_ZOOM_MAX_PERCENT = 125;
 const APP_ZOOM_DEFAULT_PERCENT = 100;
-const SW_CACHE_NAME = "sheariq-shear-tracker-v20";
+const SW_CACHE_NAME = "sheariq-shear-tracker-v21";
 const SHEEP_NOTE_MAX_LENGTH = 200;
 const DEFAULT_AUTOSAVE_INTERVAL_SECONDS = 60;
 const SESSION_TRANSFER_APP = "SHEARiQ Shear Tracker";
@@ -66,7 +66,7 @@ const ENDPOINT_PATHS = {
   rpcSwitch: "/rpc/Switch.GetStatus?id=0"
 };
 
-const MOTOR_ALREADY_ON_WARNING = "Motor already ON — release and pull cord again.";
+const MOTOR_ALREADY_ON_WARNING = "Motor already ON: release and pull cord again.";
 
 const DAY_SCHEDULES = {
   "9": [7200, 6300, 6300, 6300, 6300],
@@ -805,7 +805,7 @@ function getPenFillForecastPoints(options = {}) {
   if (hasConfirmedEvents) {
     return {
       points: forecastPenFillPointsFromEvents({ ...options, recordType, rule, events, physicalSheepTakenFromPen }),
-      assumption: fillNotConfirmed ? "Refill not confirmed — assuming full refills" : "Using confirmed refills",
+      assumption: fillNotConfirmed ? "Refill not confirmed: assuming full refills" : "Using confirmed refills",
       hasConfirmedEvents,
       fillNotConfirmed,
       penState
@@ -817,7 +817,7 @@ function getPenFillForecastPoints(options = {}) {
   const points = currentFillPoint ? [currentFillPoint, ...fullFillPoints] : fullFillPoints;
   return {
     points,
-    assumption: fillNotConfirmed ? "Refill not confirmed — assuming full refills" : "Assuming full refills",
+    assumption: fillNotConfirmed ? "Refill not confirmed: assuming full refills" : "Assuming full refills",
     hasConfirmedEvents,
     fillNotConfirmed,
     penState
@@ -854,15 +854,15 @@ const DRINK_REFILL_MIN_SECONDS_BEFORE_REFILL_TO_SUGGEST_EARLY = 20;
 
 function getDrinkRefillEarlyOptionMessage(sheepUntilRefill, delayedOptionTooLate = false) {
   if (delayedOptionTooLate) {
-    return "Drink timing — drink before refill; delay too late.";
+    return "Drink timing: drink before refill; delay too late.";
   }
   if (Number.isFinite(sheepUntilRefill) && sheepUntilRefill <= 1) {
-    return "Drink timing — drink on next catch.";
+    return "Drink timing: drink on next catch.";
   }
   if (sheepUntilRefill === 2) {
-    return "Drink timing — drink after next sheep.";
+    return "Drink timing: drink after next sheep.";
   }
-  return "Drink timing — drink before next refill.";
+  return "Drink timing: drink before next refill.";
 }
 
 function getNextDrinkRefillClashAdvisory(options = {}) {
@@ -935,7 +935,7 @@ function getNextDrinkRefillClashAdvisory(options = {}) {
   const preferDelayedOption = delayedOptionWithinAllowedShift && delayedOptionCloserThanEarly;
 
   const message = preferDelayedOption
-    ? "Drink timing — wait 2 sheep after refill."
+    ? "Drink timing: wait 2 sheep after refill."
     : getDrinkRefillEarlyOptionMessage(sheepUntilRefill, delayedOptionTooLate);
 
   return {
@@ -2312,7 +2312,7 @@ function recordCurrentPenCountCorrection(correctedCurrentPenCount, options = {})
   appState.penFillEvents.push(draft);
   clearPenRefillAlertLatch();
   autosaveState();
-  refreshPenFillConfirmationDisplays(`Corrected current pen count — ${draft.correctedCurrentPenCount}.`);
+  refreshPenFillConfirmationDisplays(`Corrected current pen count: ${draft.correctedCurrentPenCount}.`);
   return { success: true, event: draft, message: "Corrected current pen count.", error: null };
 }
 
@@ -2703,7 +2703,7 @@ function recordPenFillEventForSheepEntry(entry, options = {}) {
   }
 
   appState.penFillEvents.push(draft);
-  const message = `Pen refill event added — added ${draft.actualFillAmount}.`;
+  const message = `Pen refill event added: added ${draft.actualFillAmount}.`;
   refreshAfterSheepLogPenFillEvent(message);
   return { success: true, event: draft, message, error: null };
 }
@@ -3186,7 +3186,7 @@ function recordPenFillEvent(options = {}) {
     [PEN_FILL_EVENT_SOURCE.MINUS_ONE]: "Refill confirmed",
     [PEN_FILL_EVENT_SOURCE.CUSTOM]: "Different amount recorded"
   };
-  const message = `${sourceMessages[draft.source] || "Refill confirmed"} — added ${draft.actualFillAmount}.`;
+  const message = `${sourceMessages[draft.source] || "Refill confirmed"}: added ${draft.actualFillAmount}.`;
   refreshPenFillConfirmationDisplays(message);
 
   return { success: true, event: draft, message, error: null };
@@ -3199,20 +3199,20 @@ function getLatestActiveCurrentRunPenFillEvent() {
 async function undoLastPenFillEvent() {
   const latestEvent = getLatestActiveCurrentRunPenFillEvent();
   if (!latestEvent) {
-    updatePenFillConfirmationControls({ statusOverride: "—" });
-    return { success: false, event: null, message: "—", error: "No refill to undo." };
+    updatePenFillConfirmationControls({ statusOverride: "N/A" });
+    return { success: false, event: null, message: "N/A", error: "No refill to undo." };
   }
 
   const confirmed = await confirmModal({
     title: "Undo last refill?",
-    message: `Undo last refill at sheep ${latestEvent.physicalSheepTakenFromPen} — added ${latestEvent.actualFillAmount}?`,
+    message: `Undo last refill at sheep ${latestEvent.physicalSheepTakenFromPen}: added ${latestEvent.actualFillAmount}?`,
     confirmText: "Undo refill",
     cancelText: "Cancel"
   });
 
   if (!confirmed) {
     updatePenFillConfirmationControls();
-    return { success: false, event: latestEvent, message: "—", error: "Undo cancelled." };
+    return { success: false, event: latestEvent, message: "N/A", error: "Undo cancelled." };
   }
 
   const now = recordNow();
@@ -3288,7 +3288,7 @@ function adjustLatestPenFillEventAmount(correctedAmount) {
 
   appState.penFillEvents.push(replacementEvent);
   autosaveState();
-  refreshPenFillConfirmationDisplays(`Adjusted last refill — added ${replacementEvent.actualFillAmount}.`);
+  refreshPenFillConfirmationDisplays(`Adjusted last refill: added ${replacementEvent.actualFillAmount}.`);
   return { success: true, event: replacementEvent, message: "Adjusted last refill.", error: null };
 }
 
@@ -3363,15 +3363,15 @@ function openPenFillAdjustModal() {
       ? Number(latestEvent.sheepNumber)
       : Number(latestEvent.physicalSheepTakenFromPen);
     const assumedAmount = getAssumedPenFillAmountForEvent(latestEvent);
-    setText(elements.penFillAdjustSheepNumber, Number.isFinite(sheepNumber) ? `Sheep ${sheepNumber}` : "—");
-    setText(elements.penFillAdjustCurrentAmount, Number.isFinite(Number(latestEvent.actualFillAmount)) ? String(Number(latestEvent.actualFillAmount)) : "—");
-    setText(elements.penFillAdjustAssumedAmount, Number.isFinite(assumedAmount) ? String(assumedAmount) : "—");
+    setText(elements.penFillAdjustSheepNumber, Number.isFinite(sheepNumber) ? `Sheep ${sheepNumber}` : "N/A");
+    setText(elements.penFillAdjustCurrentAmount, Number.isFinite(Number(latestEvent.actualFillAmount)) ? String(Number(latestEvent.actualFillAmount)) : "N/A");
+    setText(elements.penFillAdjustAssumedAmount, Number.isFinite(assumedAmount) ? String(assumedAmount) : "N/A");
     if (elements.penFillAdjustAmountInput) elements.penFillAdjustAmountInput.disabled = false;
     setPenFillAdjustAmount(latestEvent.actualFillAmount);
   } else {
     setText(elements.penFillAdjustSheepNumber, "No refill recorded");
-    setText(elements.penFillAdjustCurrentAmount, "—");
-    setText(elements.penFillAdjustAssumedAmount, "—");
+    setText(elements.penFillAdjustCurrentAmount, "N/A");
+    setText(elements.penFillAdjustAssumedAmount, "N/A");
     if (elements.penFillAdjustAmountInput) {
       elements.penFillAdjustAmountInput.value = "";
       elements.penFillAdjustAmountInput.disabled = true;
@@ -3536,7 +3536,7 @@ function getPenFillInstructionModel(options = {}) {
     && validation.valid
   );
 
-  let instruction = "—";
+  let instruction = "N/A";
   if (!recordType || recordType === "none") {
     instruction = "Select record type";
   } else if (!appState.runActive) {
@@ -3548,9 +3548,9 @@ function getPenFillInstructionModel(options = {}) {
   } else if (!penState.refillAllowedNow) {
     instruction = "";
   } else if (!validation.valid) {
-    instruction = planner?.status === "waiting" ? "Waiting for pace data" : "—";
+    instruction = planner?.status === "waiting" ? "Waiting for pace data" : "N/A";
   } else if (isLastFullFill) {
-    instruction = `Last full refill — add ${recommendedFillAmount}`;
+    instruction = `Last full refill: add ${recommendedFillAmount}`;
   } else if (isFullFill) {
     instruction = "Keep full refills";
   } else {
@@ -3569,7 +3569,7 @@ function getPenFillInstructionModel(options = {}) {
     waiting: "Waiting for pace data"
   };
   const baseReason = reasonByStatus[planner?.status]
-    || (Number.isFinite(projectedFinalFillSecondsBeforeEnd) ? "Final refill on target" : (validation.error || "—"));
+    || (Number.isFinite(projectedFinalFillSecondsBeforeEnd) ? "Final refill on target" : (validation.error || "N/A"));
   const remainingFillPlan = Array.isArray(planner?.remainingFillPlan) ? planner.remainingFillPlan : [];
   const remainingFillsMessage = planner?.remainingFillsMessage || formatRemainingFillsMessage(remainingFillPlan, {
     status: planner?.status,
@@ -3600,9 +3600,9 @@ function getPenFillInstructionModel(options = {}) {
       : finalTargetPrediction.message;
   let lastFullFillMessage = "";
   if (!canUseFullFill || !recordType || recordType === "none" || !appState.runActive) {
-    lastFullFillMessage = "—";
+    lastFullFillMessage = "N/A";
   } else if (isLastFullFill) {
-    lastFullFillMessage = `This refill — add ${recommendedFillAmount}`;
+    lastFullFillMessage = `This refill: add ${recommendedFillAmount}`;
   } else if (isFullFill && planner?.status === "noFutureFill") {
     lastFullFillMessage = "";
   } else if (["onTarget", "tooLate", "noGoodPlan"].includes(planner?.status)) {
@@ -3647,10 +3647,10 @@ function updatePenFillPlannerStrategyDetails(options = {}) {
     includeUsefulCatchAdvantageContext: true
   });
 
-  setText(elements.penFillPlannerReason, instructionModel.reason || "—");
-  setText(elements.penFillPlannerLastFullFill, instructionModel.lastFullFillMessage || "—");
-  setText(elements.penFillPlannerRemainingFills, instructionModel.remainingFillsMessage || "—");
-  setText(elements.penFillPlannerProjectedAfterTarget, instructionModel.finalTargetMessage || "—");
+  setText(elements.penFillPlannerReason, instructionModel.reason || "N/A");
+  setText(elements.penFillPlannerLastFullFill, instructionModel.lastFullFillMessage || "N/A");
+  setText(elements.penFillPlannerRemainingFills, instructionModel.remainingFillsMessage || "N/A");
+  setText(elements.penFillPlannerProjectedAfterTarget, instructionModel.finalTargetMessage || "N/A");
 }
 
 function updatePenFillEarlyReminderDisplay() {
@@ -3682,7 +3682,7 @@ function updatePenFillEarlyReminderDisplay() {
     physicalSheepTakenFromPen
   });
   if (!penState) {
-    setReminder("—");
+    setReminder("N/A");
     return;
   }
 
@@ -3699,7 +3699,7 @@ function updatePenFillEarlyReminderDisplay() {
     : (Number.isInteger(fallbackAmount) && fallbackAmount > 0 ? fallbackAmount : null);
 
   if (!Number.isInteger(recommendedFillAmount) || recommendedFillAmount <= 0) {
-    setReminder("—");
+    setReminder("N/A");
     return;
   }
 
@@ -3718,7 +3718,7 @@ function updatePenFillEarlyReminderDisplay() {
     return;
   }
 
-  setReminder("—");
+  setReminder("N/A");
 }
 
 function penFillInstructionNeedsConfirmation(instructionModel, rule) {
@@ -3762,8 +3762,8 @@ function updatePenFillConfirmationControls(options = {}) {
   }
 
   if (!canShowConfirmation) {
-    setText(elements.penFillConfirmInstruction, "—");
-    setText(elements.penFillConfirmStatus, "—");
+    setText(elements.penFillConfirmInstruction, "N/A");
+    setText(elements.penFillConfirmStatus, "N/A");
     return;
   }
 
@@ -4181,7 +4181,7 @@ function formatRemainingFillsMessage(remainingFillPlan, options = {}) {
   const noMoreRefillsMessage = options.noMoreRefillsMessage || formatNoMoreRefillsExpectedMessage({
     hasCompletedRefill: Boolean(options.hasCompletedRefill)
   });
-  if (["waiting", "notPlanningYet"].includes(plannerStatus)) return "—";
+  if (["waiting", "notPlanningYet"].includes(plannerStatus)) return "N/A";
   if (plannerStatus === "noFutureFill") return noMoreRefillsMessage;
   if (!Array.isArray(remainingFillPlan) || remainingFillPlan.length === 0) return noMoreRefillsMessage;
   if (!hasReductionPlan) return "Full refills";
@@ -4296,7 +4296,7 @@ function buildFinalFillPlannerResult(overrides = {}) {
     currentFullFillFinalSheepNumber: null,
     plan: [],
     remainingFillPlan: [],
-    remainingFillsMessage: "—",
+    remainingFillsMessage: "N/A",
     assumption: "Assuming previous refills were full.",
     reason: "Waiting for pace data",
     confidence: "low",
@@ -5113,16 +5113,16 @@ const LEGACY_DEFAULT_KEYBOARD_SHORTCUTS = Object.freeze({
 
 const SHORTCUT_ACTIONS = [
   { key: "startRun", label: "Start Run", elementKey: "shortcutStartRun", buttonKey: "startRunBtn", titleSuffix: "" },
-  { key: "stopRun", label: "Stop Run", elementKey: "shortcutStopRun", buttonKey: "stopRunBtn", titleSuffix: " — asks for confirmation" },
+  { key: "stopRun", label: "Stop Run", elementKey: "shortcutStopRun", buttonKey: "stopRunBtn", titleSuffix: ": asks for confirmation" },
   { key: "pauseRun", label: "Pause / Resume", elementKey: "shortcutPauseRun", buttonKey: "pauseRunBtn", titleSuffix: "" },
   { key: "resetRun", label: "Reset Run", elementKey: "shortcutResetRun", buttonKey: "resetRunBtn", titleSuffix: "" },
   { key: "finishRunBreak", label: "Finish Run / Break", elementKey: "shortcutFinishRunBreak", buttonKey: "finishRunBreakBtn", titleSuffix: "" },
-  { key: "motorOn", label: "Motor ON", elementKey: "shortcutMotorOn", buttonKey: "simMotorOnBtn", titleSuffix: " — Simulation Mode only", canRun: canRunSimulationMotorOnShortcut },
-  { key: "motorOff", label: "Motor OFF", elementKey: "shortcutMotorOff", buttonKey: "simMotorOffBtn", titleSuffix: " — Simulation Mode only", canRun: canRunSimulationMotorOffShortcut },
+  { key: "motorOn", label: "Motor ON", elementKey: "shortcutMotorOn", buttonKey: "simMotorOnBtn", titleSuffix: ": Simulation Mode only", canRun: canRunSimulationMotorOnShortcut },
+  { key: "motorOff", label: "Motor OFF", elementKey: "shortcutMotorOff", buttonKey: "simMotorOffBtn", titleSuffix: ": Simulation Mode only", canRun: canRunSimulationMotorOffShortcut },
   { key: "toggleSimulationMode", label: "Toggle Simulation Mode", elementKey: "shortcutToggleSimulationMode", handler: toggleSimulationModeShortcut, titleSuffix: "" },
   { key: "resetCurrentSheep", label: "Reset Current Sheep", elementKey: "shortcutResetCurrentSheep", buttonKey: "resetCurrentSheepBtn", titleSuffix: "", canRun: canResetCurrentSheepTiming },
-  { key: "undoLastSheep", label: "Undo Last Sheep", elementKey: "shortcutUndoLastSheep", buttonKey: "undoLastSheepBtn", titleSuffix: " — asks for confirmation" },
-  { key: "startNewDay", label: "Start New Day", elementKey: "shortcutStartNewDay", buttonKey: "startNewDayBtn", titleSuffix: " — asks for confirmation" },
+  { key: "undoLastSheep", label: "Undo Last Sheep", elementKey: "shortcutUndoLastSheep", buttonKey: "undoLastSheepBtn", titleSuffix: ": asks for confirmation" },
+  { key: "startNewDay", label: "Start New Day", elementKey: "shortcutStartNewDay", buttonKey: "startNewDayBtn", titleSuffix: ": asks for confirmation" },
   { key: "saveSession", label: "Save Session", elementKey: "shortcutSaveSession", buttonKey: "saveSessionBtn", titleSuffix: "" },
   { key: "loadSession", label: "Load Session", elementKey: "shortcutLoadSession", buttonKey: "loadSessionBtn", titleSuffix: "" },
   { key: "exportSession", label: "Export Session", elementKey: "shortcutExportSession", buttonKey: "exportSessionBtn", titleSuffix: "" },
@@ -5869,7 +5869,7 @@ function formatSeconds(seconds) {
 }
 
 function formatDurationValue(value) {
-  return Number.isFinite(value) ? `${value.toFixed(3)}s` : "—";
+  return Number.isFinite(value) ? `${value.toFixed(3)}s` : "N/A";
 }
 
 function normalizeQualityWarningReason(value) {
@@ -5941,7 +5941,7 @@ function getLatestQualityRating() {
 
 function formatQualityRatingSummary() {
   const latestRating = getLatestQualityRating();
-  return latestRating ? latestRating.qualityRating : "—";
+  return latestRating ? latestRating.qualityRating : "N/A";
 }
 
 function receiptClock() {
@@ -6004,7 +6004,7 @@ function resultMeta(row) {
   if (!row.manualResult) return "Legacy counts were calculated, not confirmed";
   return "Accepted " + row.officialCountForPeriod + " · Rejected " + row.rejected +
     (rejectionText(row) ? " (" + rejectionText(row) + ")" : "") +
-    " · Entered " + (Number.isFinite(row.enteredClock) ? formatSecondsFromMidnightClock(row.enteredClock) : "—");
+    " · Entered " + (Number.isFinite(row.enteredClock) ? formatSecondsFromMidnightClock(row.enteredClock) : "N/A");
 }
 
 function setupResultRun(index) {
@@ -6185,7 +6185,7 @@ function renderQualityRatingModal() {
   const warningCount = ratings.filter((rating) => rating.officialWarning).length;
   setText(
     elements.qualityRatingLatestSummary,
-    ratings.length ? `Official count ${getOfficialDaySheepCount()} · Latest rating ${latestRating?.qualityRating || "—"} · Warnings ${warningCount}` : "Enter one result per liaison report."
+    ratings.length ? `Official count ${getOfficialDaySheepCount()} · Latest rating ${latestRating?.qualityRating || "N/A"} · Warnings ${warningCount}` : "Enter one result per liaison report."
   );
 
   if (!elements.qualityRatingHistory) return;
@@ -6208,7 +6208,7 @@ function renderQualityRatingModal() {
     details.className = "quality-rating-history-details";
 
     const heading = document.createElement("strong");
-    heading.textContent = `${formatQualityPeriodLabel(record)} • Rating ${record.qualityRating || "—"}`;
+    heading.textContent = `${formatQualityPeriodLabel(record)} • Rating ${record.qualityRating || "N/A"}`;
     details.appendChild(heading);
 
     const meta = document.createElement("span");
@@ -6546,12 +6546,12 @@ function formatSecondsFromMidnightClockAmPm(secondsFromMidnight) {
 }
 
 function formatClock(ms) {
-  if (!Number.isFinite(ms)) return "—";
+  if (!Number.isFinite(ms)) return "N/A";
   if (Number.isFinite(appState.runStartTime) && Number.isFinite(appState.dayClockStartSecondsFromMidnight)) {
     const elapsedSecondsFromRunStart = (ms - appState.runStartTime) / 1000;
     return formatSecondsFromMidnightClock(appState.dayClockStartSecondsFromMidnight + elapsedSecondsFromRunStart);
   }
-  return "—";
+  return "N/A";
 }
 
 function getFiniteClockNumber(value) {
@@ -6600,18 +6600,18 @@ function formatTargetPaceCountdownDisplay(totalSeconds) {
 }
 
 function formatTargetPaceDayClock(runSeconds) {
-  if (!Number.isFinite(runSeconds) || runSeconds < 0 || !Number.isFinite(appState.dayClockStartSecondsFromMidnight)) return "—";
+  if (!Number.isFinite(runSeconds) || runSeconds < 0 || !Number.isFinite(appState.dayClockStartSecondsFromMidnight)) return "N/A";
   return formatSecondsFromMidnightClockAmPm(appState.dayClockStartSecondsFromMidnight + runSeconds);
 }
 
 function formatPredictedTargetReachTime(runSeconds) {
-  if (!Number.isFinite(runSeconds) || runSeconds < 0) return "—";
+  if (!Number.isFinite(runSeconds) || runSeconds < 0) return "N/A";
   const remainingSeconds = Math.max(runSeconds - Math.max(getEffectiveElapsedSeconds(), 0), 0);
   return formatTargetPaceCountdownDisplay(remainingSeconds);
 }
 
 function formatPredictedCatchTime(runSeconds) {
-  if (!Number.isFinite(runSeconds) || runSeconds < 0) return "—";
+  if (!Number.isFinite(runSeconds) || runSeconds < 0) return "N/A";
   if (appState.predictedCatchClockMode === "run") {
     return `${formatTargetPaceCountdownDisplay(runSeconds)} into run`;
   }
@@ -6670,13 +6670,13 @@ function estimateLastCatchDayClock(projectedRunTotalSheep) {
     || avgCycleSeconds <= 0
     || !Number.isFinite(avgShearSeconds)
     || avgShearSeconds <= 0) {
-    return "—";
+    return "N/A";
   }
 
   const remainingSecondsToLastCatchStart = Math.max((((n - 1) * avgCycleSeconds) + avgShearSeconds) - runElapsedSeconds, 0);
   const currentDayClockSeconds = getCurrentDayClockSeconds();
   if (!Number.isFinite(currentDayClockSeconds)) {
-    return "—";
+    return "N/A";
   }
   const estimatedLastCatchClock = currentDayClockSeconds + remainingSecondsToLastCatchStart;
   return formatSecondsFromMidnightClock(estimatedLastCatchClock);
@@ -6951,7 +6951,7 @@ function updateSimulationRunLengthControls() {
   const activeMinutes = getSimulationRunLengthMinutesLabel();
   if (elements.simulationRunLengthIndicator) {
     if (simulationEnabled && activeMinutes !== null) {
-      elements.simulationRunLengthIndicator.textContent = `TEST RUN LENGTH ACTIVE — ${activeMinutes} min simulation run`;
+      elements.simulationRunLengthIndicator.textContent = `TEST RUN LENGTH ACTIVE: ${activeMinutes} min simulation run`;
       elements.simulationRunLengthIndicator.hidden = false;
     } else {
       elements.simulationRunLengthIndicator.textContent = "";
@@ -7056,13 +7056,13 @@ function getBreakInfoForCompletedRun(runIndex = appState.currentRunIndex) {
 function getBreakDisplayDetails(now = recordNow()) {
   if (!isPreparedForNextRunBreak()) {
     return {
-      status: "—",
+      status: "N/A",
       label: null,
-      started: "—",
-      remaining: "—",
-      remainingText: "Break remaining: —",
-      nextRun: "—",
-      nextRunStarts: "—",
+      started: "N/A",
+      remaining: "N/A",
+      remainingText: "Break remaining: N/A",
+      nextRun: "N/A",
+      nextRunStarts: "N/A",
       remainingSeconds: null,
       warningText: ""
     };
@@ -7078,7 +7078,7 @@ function getBreakDisplayDetails(now = recordNow()) {
   const dayClockRemainingSeconds = getBreakRemainingSecondsFromDayClock(breakEndMs);
   const timestampRemainingSeconds = breakEndMs !== null ? Math.max((breakEndMs - now) / 1000, 0) : null;
   const remainingSeconds = Number.isFinite(dayClockRemainingSeconds) ? dayClockRemainingSeconds : timestampRemainingSeconds;
-  const remaining = remainingSeconds !== null && !isEndOfDay ? formatCountdown(remainingSeconds) : "—";
+  const remaining = remainingSeconds !== null && !isEndOfDay ? formatCountdown(remainingSeconds) : "N/A";
   let warningText = "";
   if (remainingSeconds !== null && !isEndOfDay) {
     if (!appState.autoStartRuns && remainingSeconds === 0) {
@@ -7093,11 +7093,11 @@ function getBreakDisplayDetails(now = recordNow()) {
   return {
     status: "Official Break",
     label: breakInfo.label || "Official Break",
-    started: breakStartedAtMs !== null ? formatClock(breakStartedAtMs) : "—",
+    started: breakStartedAtMs !== null ? formatClock(breakStartedAtMs) : "N/A",
     remaining,
-    remainingText: isEndOfDay ? "Break remaining: —" : `${remaining} remaining`,
+    remainingText: isEndOfDay ? "Break remaining: N/A" : `${remaining} remaining`,
     nextRun: isEndOfDay ? "End of Day" : `Run ${appState.currentRunIndex + 2}`,
-    nextRunStarts: breakEndMs !== null && !isEndOfDay ? formatClock(breakEndMs) : "—",
+    nextRunStarts: breakEndMs !== null && !isEndOfDay ? formatClock(breakEndMs) : "N/A",
     remainingSeconds,
     warningText
   };
@@ -7118,6 +7118,7 @@ function updateBreakTimingDisplay() {
 }
 
 function updateBreakOverlayDisplay() {
+  updateReviewWindowStatus();
   const badge = document.getElementById("breakBadge");
   if (badge) {
     badge.hidden = !isPreparedForNextRunBreak() || appState.dayComplete;
@@ -7222,13 +7223,14 @@ function updateDayClockDisplay() {
   }
   const dayClockSeconds = getCurrentDayClockSeconds();
   if (!Number.isFinite(dayClockSeconds)) {
-    setText(elements.dayClock, "—");
+    setText(elements.dayClock, "N/A");
     return;
   }
   setText(elements.dayClock, formatSecondsFromMidnightClockAmPm(dayClockSeconds));
 }
 
 function resetRunState() {
+  resetReviewWindows();
   pollGeneration++;
   appState.timingNotes = [];
   appState.interruptedSheep = null;
@@ -8067,7 +8069,7 @@ function updateMergeSelectedSheepButtonUI(message = "") {
       ? `Ready to merge sheep ${adjacentSelection.first.number} and ${adjacentSelection.second.number}.`
       : (selectedCount === 0
         ? ""
-        : `${selectedCount} selected — choose exactly two adjacent sheep.`));
+        : `${selectedCount} selected: choose exactly two adjacent sheep.`));
   }
 }
 
@@ -8899,7 +8901,7 @@ function calculateTargetMetrics() {
   let projectedFuturePhysicalSheep = 0;
   let projectedTotal = paceSheepDoneThisRun;
   let targetCatchRunSeconds = elapsedRunSeconds;
-  let timeSpareText = "—";
+  let timeSpareText = "N/A";
   let timeSpareIsAhead = null;
   let maxPossibleRunTotal = paceSheepDoneThisRun;
   let maxCatchRunSeconds = elapsedRunSeconds;
@@ -8995,14 +8997,14 @@ function predictCatch(targetMetrics = null, requiredRunTotalSheep = null) {
     if (hasOutcomeContext) {
       const sheepDiff = projectedTotal - requiredRunSheep;
       if (sheepDiff > 0) {
-        return `On pace — ${paceDiff}s spare per sheep. Projected run total: ${projectedTotal} sheep, ${sheepDiff} ahead.`;
+        return `On pace: ${paceDiff}s spare per sheep. Projected run total: ${projectedTotal} sheep, ${sheepDiff} ahead.`;
       }
       if (sheepDiff < 0) {
-        return `On pace — ${paceDiff}s spare per sheep. Projected run total: ${projectedTotal} sheep, ${Math.abs(sheepDiff)} behind.`;
+        return `On pace: ${paceDiff}s spare per sheep. Projected run total: ${projectedTotal} sheep, ${Math.abs(sheepDiff)} behind.`;
       }
-      return `On pace — ${paceDiff}s spare per sheep. Projected run total: ${projectedTotal} sheep, on target.`;
+      return `On pace: ${paceDiff}s spare per sheep. Projected run total: ${projectedTotal} sheep, on target.`;
     }
-    return `On pace — ${paceDiff}s spare per sheep.`;
+    return `On pace: ${paceDiff}s spare per sheep.`;
   }
 
   if (avgCycle > requiredCycle) {
@@ -9010,18 +9012,18 @@ function predictCatch(targetMetrics = null, requiredRunTotalSheep = null) {
     if (hasOutcomeContext) {
       const sheepDiff = projectedTotal - requiredRunSheep;
       if (sheepDiff > 0) {
-        return `Behind — ${paceDiff}s slow per sheep. Projected run total: ${projectedTotal} sheep, ${sheepDiff} ahead.`;
+        return `Behind: ${paceDiff}s slow per sheep. Projected run total: ${projectedTotal} sheep, ${sheepDiff} ahead.`;
       }
       if (sheepDiff < 0) {
-        return `Behind — ${paceDiff}s slow per sheep. Projected run total: ${projectedTotal} sheep, ${Math.abs(sheepDiff)} behind.`;
+        return `Behind: ${paceDiff}s slow per sheep. Projected run total: ${projectedTotal} sheep, ${Math.abs(sheepDiff)} behind.`;
       }
-      return `Behind — ${paceDiff}s slow per sheep. Projected run total: ${projectedTotal} sheep, on target.`;
+      return `Behind: ${paceDiff}s slow per sheep. Projected run total: ${projectedTotal} sheep, on target.`;
     }
-    return `Behind — ${paceDiff}s slow per sheep.`;
+    return `Behind: ${paceDiff}s slow per sheep.`;
   }
 
   if (hasOutcomeContext) {
-    return `On target — projected official finish: ${projectedTotal} sheep.`;
+    return `On target: projected official finish: ${projectedTotal} sheep.`;
   }
 
   return "On target.";
@@ -9079,16 +9081,16 @@ function renderReviewList() {
     const quarterNumber = Number.isFinite(Number(block.startSec))
       ? Math.floor(Number(block.startSec) / (15 * 60)) + 1
       : originalIndex + 1;
-    const avgCycleText = Number.isFinite(Number(block.avgCycle)) ? `${Number(block.avgCycle).toFixed(3)}s` : "—";
-    const countText = Number.isFinite(Number(block.count)) ? Number(block.count) : "—";
+    const avgCycleText = Number.isFinite(Number(block.avgCycle)) ? `${Number(block.avgCycle).toFixed(3)}s` : "N/A";
+    const countText = Number.isFinite(Number(block.count)) ? Number(block.count) : "N/A";
     return `
       <div class="review-entry">
         <div class="review-entry-title"><strong>Quarter ${quarterNumber}</strong></div>
-        <div class="review-entry-row"><span>Time:</span><strong>${block.range || "—"}</strong></div>
+        <div class="review-entry-row"><span>Time:</span><strong>${block.range || "N/A"}</strong></div>
         <div class="review-entry-row"><span>Sheep completed:</span><strong>${countText}</strong></div>
         <div class="review-entry-row"><span>Average total time per sheep:</span><strong>${avgCycleText}</strong></div>
-        <div class="review-entry-row"><span>Gained/lost seconds per sheep versus target:</span><strong>${block.deltaText || "—"}</strong></div>
-        <div class="review-entry-row"><span>Recovery:</span><strong>${block.status || "—"}</strong></div>
+        <div class="review-entry-row"><span>Gained/lost seconds per sheep versus target:</span><strong>${block.deltaText || "N/A"}</strong></div>
+        <div class="review-entry-row"><span>Recovery:</span><strong>${block.status || "N/A"}</strong></div>
       </div>
     `;
   }).join("");
@@ -9096,12 +9098,12 @@ function renderReviewList() {
 
 function formatSnapshotNumber(value, decimals = 3, suffix = "") {
   const number = Number(value);
-  return Number.isFinite(number) ? `${number.toFixed(decimals)}${suffix}` : "—";
+  return Number.isFinite(number) ? `${number.toFixed(decimals)}${suffix}` : "N/A";
 }
 
 function formatSnapshotSignedSeconds(value) {
   const seconds = Number(value);
-  if (!Number.isFinite(seconds)) return "—";
+  if (!Number.isFinite(seconds)) return "N/A";
   if (Math.abs(seconds) < 0.0005) return "On pace";
   return seconds < 0
     ? `Gained ${Math.abs(seconds).toFixed(3)}s`
@@ -9115,13 +9117,13 @@ function renderQuarterSnapshotReviewEntry(snapshot, index) {
   const projectedQuarterResult = Number(snapshot?.projectedQuarterResult);
   const projectedText = Number.isFinite(projectedQuarterResult)
     ? `${projectedQuarterResult.toFixed(3)} sheep`
-    : "—";
+    : "N/A";
   return `
     <div class="review-entry">
       <div class="review-entry-title"><strong>Quarter ${quarterNumber}</strong></div>
-      <div class="review-entry-row"><span>Time:</span><strong>${snapshot?.range || "—"}</strong></div>
+      <div class="review-entry-row"><span>Time:</span><strong>${snapshot?.range || "N/A"}</strong></div>
       <div class="review-entry-row"><span>Required 15-min average:</span><strong>${formatSnapshotNumber(snapshot?.requiredExact, 3, " sheep")}</strong></div>
-      <div class="review-entry-row"><span>Sheep completed this quarter:</span><strong>${Number.isFinite(Number(snapshot?.sheepCompleted)) ? Number(snapshot.sheepCompleted) : "—"}</strong></div>
+      <div class="review-entry-row"><span>Sheep completed this quarter:</span><strong>${Number.isFinite(Number(snapshot?.sheepCompleted)) ? Number(snapshot.sheepCompleted) : "N/A"}</strong></div>
       <div class="review-entry-row"><span>Live 15-min progress at finish:</span><strong>${formatSnapshotNumber(snapshot?.liveProgress, 3, " sheep")}</strong></div>
       <div class="review-entry-row"><span>Projected quarter result:</span><strong>${projectedText}</strong></div>
       <div class="review-entry-row"><span>Average total time per sheep:</span><strong>${formatSnapshotNumber(snapshot?.avgCycle, 3, "s")}</strong></div>
@@ -9130,7 +9132,7 @@ function renderQuarterSnapshotReviewEntry(snapshot, index) {
       <div class="review-entry-row"><span>Required average total time per sheep:</span><strong>${formatSnapshotNumber(snapshot?.requiredCycle, 3, "s")}</strong></div>
       <div class="review-entry-row"><span>Gained/lost per completed sheep:</span><strong>${formatSnapshotSignedSeconds(snapshot?.gainedLostSecondsPerSheep)}</strong></div>
       <div class="review-entry-row"><span>Total gained/lost this quarter:</span><strong>${formatSnapshotSignedSeconds(snapshot?.totalGainedLostSeconds)}</strong></div>
-      <div class="review-entry-row"><span>Recovery:</span><strong>${snapshot?.recoveryStatus || "—"}</strong></div>
+      <div class="review-entry-row"><span>Recovery:</span><strong>${snapshot?.recoveryStatus || "N/A"}</strong></div>
     </div>
   `;
 }
@@ -9140,9 +9142,9 @@ function buildRangeLabel(startSec, endSec) {
     const base = appState.dayClockStartSecondsFromMidnight;
     const startClock = formatSecondsFromMidnightClock(base + startSec);
     const endClock = formatSecondsFromMidnightClock(base + endSec);
-    return `${startClock.slice(0, 5)}–${endClock.slice(0, 5)}`;
+    return `${startClock.slice(0, 5)} to ${endClock.slice(0, 5)}`;
   }
-  return `${formatElapsedMMSS(startSec)}–${formatElapsedMMSS(endSec)}`;
+  return `${formatElapsedMMSS(startSec)} to ${formatElapsedMMSS(endSec)}`;
 }
 
 function getQuarterSnapshotPartialSheepAtBoundary(startSec, endSec, currentElapsedSeconds = getEffectiveElapsedSeconds()) {
@@ -9409,7 +9411,7 @@ function cloneSnapshotValue(value, fallback = null) {
 }
 
 function buildCompletedRunKeyValueRows(pairs) {
-  return pairs.map(([label, value]) => [label, value === undefined || value === null || value === "" ? "—" : String(value)]);
+  return pairs.map(([label, value]) => [label, value === undefined || value === null || value === "" ? "N/A" : String(value)]);
 }
 
 const REMOVED_DYNAMIC_TARGET_PACE_LABELS = new Set([
@@ -9482,11 +9484,11 @@ function getCompletedRunTimingRows() {
 function getCompletedRunReviewRows() {
   return Array.isArray(appState.reviewBlocks)
     ? appState.reviewBlocks.map((block) => [
-      block.range || "—",
-      block.count ?? "—",
-      Number.isFinite(Number(block.avgCycle)) ? `${Number(block.avgCycle).toFixed(3)}s` : "—",
-      block.deltaText || "—",
-      block.status || "—"
+      block.range || "N/A",
+      block.count ?? "N/A",
+      Number.isFinite(Number(block.avgCycle)) ? `${Number(block.avgCycle).toFixed(3)}s` : "N/A",
+      block.deltaText || "N/A",
+      block.status || "N/A"
     ])
     : [];
 }
@@ -9494,11 +9496,11 @@ function getCompletedRunReviewRows() {
 function getCompletedRunTrendBucketRows(bucketSummaries = getSortedBucketSummaries()) {
   return Array.isArray(bucketSummaries)
     ? bucketSummaries.map((bucket) => [
-      bucket.key ?? "—",
-      Number.isFinite(Number(bucket.startElapsed)) ? formatCountdown(bucket.startElapsed) : "—",
-      bucket.count ?? "—",
-      Number.isFinite(Number(bucket.avgCycle)) ? `${Number(bucket.avgCycle).toFixed(3)}s` : "—",
-      Number.isFinite(Number(bucket.avgCatch)) ? `${Number(bucket.avgCatch).toFixed(3)}s` : "—"
+      bucket.key ?? "N/A",
+      Number.isFinite(Number(bucket.startElapsed)) ? formatCountdown(bucket.startElapsed) : "N/A",
+      bucket.count ?? "N/A",
+      Number.isFinite(Number(bucket.avgCycle)) ? `${Number(bucket.avgCycle).toFixed(3)}s` : "N/A",
+      Number.isFinite(Number(bucket.avgCatch)) ? `${Number(bucket.avgCatch).toFixed(3)}s` : "N/A"
     ])
     : [];
 }
@@ -9510,14 +9512,14 @@ function getCompletedRunSheepLogRows() {
       const markerLabel = getManualMarkersDisplayLabel(manualMarkers);
       const noteText = normalizeSheepNote(entry?.note);
       return [
-        entry?.number ?? "—",
+        entry?.number ?? "N/A",
         formatSheepLogClock(entry, "start"),
         formatSheepLogClock(entry, "end"),
         formatSeconds(entry?.catchDuration),
         formatSeconds(entry?.shearDuration),
         formatSeconds(entry?.fullCycle),
-        markerLabel || "—",
-        noteText || "—"
+        markerLabel || "N/A",
+        noteText || "N/A"
       ];
     })
     : [];
@@ -9525,11 +9527,11 @@ function getCompletedRunSheepLogRows() {
 
 function getCompletedRunQualityRows(index=appState.currentRunIndex) {
   return receipts(index).map((rating) => [
-    rating.periodNumber || "—",
-    rating.qualityRating || "—",
-    rating.officialCountForPeriod ?? "—",
-    rating.rejected ?? "—",
-    rating.officialWarning ? [rating.warningReason, rating.warningNotes].filter(Boolean).join(" — ") || "Yes" : "No",
+    rating.periodNumber || "N/A",
+    rating.qualityRating || "N/A",
+    rating.officialCountForPeriod ?? "N/A",
+    rating.rejected ?? "N/A",
+    rating.officialWarning ? [rating.warningReason, rating.warningNotes].filter(Boolean).join(": ") || "Yes" : "No",
     resultMeta(rating) + " " + rating.notes
   ]);
 }
@@ -9575,6 +9577,7 @@ function buildCompletedRunSnapshot() {
     timingNotes: cloneSnapshotValue((appState.timingNotes || []).filter(note => note.run === appState.currentRunIndex + 1), []),
     currentStats: cloneSnapshotValue(appState.currentStats, {}),
     target: cloneSnapshotValue(appState.target, {}),
+    reviewTarget: {cycle:calculateTargetMetrics().requiredCycle},
     targetPacePredictionSnapshot: cloneSnapshotValue(appState.targetPacePredictionSnapshot, null),
     sheep: cloneSnapshotValue(sheep, []),
     penFillEvents: cloneSnapshotValue(currentRunPenFillEvents, []),
@@ -9686,14 +9689,14 @@ function updateCompletedRunViewerButtonStates() {
 
 function formatReviewRunDateTime(value) {
   const timestamp = Number(value);
-  if (!Number.isFinite(timestamp)) return "—";
+  if (!Number.isFinite(timestamp)) return "N/A";
   return new Date(timestamp).toLocaleString();
 }
 
 function formatReviewRunSessionDate(sessionDate) {
-  if (typeof sessionDate !== "string") return "—";
+  if (typeof sessionDate !== "string") return "N/A";
   const match = sessionDate.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!match) return sessionDate.trim() || "—";
+  if (!match) return sessionDate.trim() || "N/A";
 
   const [, yearText, monthText, dayText] = match;
   const year = Number(yearText);
@@ -9721,7 +9724,7 @@ function formatReviewRunSessionDate(sessionDate) {
     && parsedDate.getUTCFullYear() === year
     && parsedDate.getUTCMonth() === monthIndex
     && parsedDate.getUTCDate() === day;
-  if (!isValidDate) return sessionDate.trim() || "—";
+  if (!isValidDate) return sessionDate.trim() || "N/A";
 
   return `${day} ${monthNames[monthIndex]} ${year}`;
 }
@@ -9736,7 +9739,7 @@ function getReviewRunDayClockSecondsFromTimestamp(timestamp, runStartTime, runSt
 
 function formatReviewRunDayClockSeconds(secondsFromMidnight) {
   const safeSeconds = getFiniteClockNumber(secondsFromMidnight);
-  return Number.isFinite(safeSeconds) ? formatSecondsFromMidnightClockAmPm(safeSeconds) : "—";
+  return Number.isFinite(safeSeconds) ? formatSecondsFromMidnightClockAmPm(safeSeconds) : "N/A";
 }
 
 function formatReviewRunSnapshotDayClock(snapshot, displayKey, secondsKey, timestampKey) {
@@ -9753,7 +9756,7 @@ function formatReviewRunSnapshotDayClock(snapshot, displayKey, secondsKey, times
   );
   if (Number.isFinite(fallbackSeconds)) return formatReviewRunDayClockSeconds(fallbackSeconds);
 
-  return "—";
+  return "N/A";
 }
 
 function getReviewRunNumberLabel(snapshot) {
@@ -9763,7 +9766,7 @@ function getReviewRunNumberLabel(snapshot) {
   const runIndex = getFiniteClockNumber(snapshot?.runIndex);
   if (Number.isFinite(runIndex) && runIndex >= 0) return `Run ${Math.floor(runIndex) + 1}`;
 
-  return "Run —";
+  return "Run N/A";
 }
 
 let reviewSectionId = 0;
@@ -9817,6 +9820,7 @@ function appendReviewRunSection(parent, title, options = {}) {
   collapse.setAttribute("aria-label", `Collapse ${title} section`);
 
   actions.append(moveUp, moveDown, collapse);
+  const initiallyCollapsed=installReviewPanelSizing(section,actions,title,options);
   header.append(heading, actions);
 
   const body = document.createElement("div");
@@ -9828,12 +9832,14 @@ function appendReviewRunSection(parent, title, options = {}) {
     collapse.textContent = isCollapsed ? "Expand" : "Collapse";
     collapse.setAttribute("aria-expanded", String(!isCollapsed));
     collapse.setAttribute("aria-label", `${isCollapsed ? "Expand" : "Collapse"} ${title} section`);
+    saveReviewPanelConfig(title,{collapsed:isCollapsed});
   });
 
   moveUp.addEventListener("click", () => {
     const previous = section.previousElementSibling;
     if (previous && previous.classList.contains("review-run-section")) {
       parent.insertBefore(section, previous);
+      persistReviewOrder(parent);
       updateReviewRunSectionMoveButtons(parent);
     }
   });
@@ -9842,6 +9848,7 @@ function appendReviewRunSection(parent, title, options = {}) {
     const next = section.nextElementSibling;
     if (next && next.classList.contains("review-run-section")) {
       parent.insertBefore(next, section);
+      persistReviewOrder(parent);
       updateReviewRunSectionMoveButtons(parent);
     }
   });
@@ -9849,7 +9856,7 @@ function appendReviewRunSection(parent, title, options = {}) {
   section.append(header, body);
   parent.appendChild(section);
 
-  if (options.collapsedByDefault) {
+  if (initiallyCollapsed) {
     section.classList.add("is-collapsed");
     collapse.textContent = "Expand";
     collapse.setAttribute("aria-expanded", "false");
@@ -9863,14 +9870,14 @@ function appendReviewRunSection(parent, title, options = {}) {
 function normalizeReviewRunCell(value) {
   if (value && typeof value === "object" && !Array.isArray(value)) {
     return {
-      text: value.text === undefined || value.text === null || value.text === "" ? "—" : String(value.text),
+      text: reviewText(value.text),
       className: value.className || "",
       title: value.title || "",
       node: value.node || null
     };
   }
   return {
-    text: value === undefined || value === null || value === "" ? "—" : String(value),
+    text: reviewText(value),
     className: "",
     title: "",
     node: null
@@ -9882,7 +9889,7 @@ function appendReviewRunCellContent(cellElement, cell) {
     cellElement.appendChild(cell.node);
     return;
   }
-  cellElement.textContent = cell?.text || "—";
+  cellElement.textContent = cell?.text || "N/A";
 }
 
 function appendReviewRunKeyValueTable(parent, rows) {
@@ -9948,19 +9955,7 @@ function appendReviewRunDataTable(parent, headers, rows, emptyText = "No data ca
 }
 
 function getReviewRunRequiredCycle(snapshot) {
-  const targetRequired = Number(snapshot?.target?.requiredCycle);
-  if (Number.isFinite(targetRequired) && targetRequired > 0) return targetRequired;
-
-  const targetRows = Array.isArray(snapshot?.display?.targetPaceRows) ? snapshot.display.targetPaceRows : [];
-  const requiredAverageRow = targetRows.find(([label]) => String(label).toLowerCase().includes("required average total time per sheep"));
-  const requiredAverageFromDisplay = parseReviewRunSecondsText(requiredAverageRow?.[1]);
-  if (Number.isFinite(requiredAverageFromDisplay) && requiredAverageFromDisplay > 0) return requiredAverageFromDisplay;
-
-  const targetSheep = Number(snapshot?.targetSheep || snapshot?.target?.sheep);
-  const runLengthSeconds = Number(snapshot?.runLengthSeconds || snapshot?.target?.runLengthSeconds);
-  return Number.isFinite(targetSheep) && targetSheep > 0 && Number.isFinite(runLengthSeconds) && runLengthSeconds > 0
-    ? runLengthSeconds / targetSheep
-    : NaN;
+  return reviewRequired(snapshot) ?? NaN;
 }
 
 function getReviewRunPaceClass(value, comparison) {
@@ -10018,9 +10013,9 @@ function getReviewRunBucketRange(snapshot, bucket) {
   const endElapsed = startElapsed + (bucketMinutes * 60);
   const runStartDayClockSeconds = Number(snapshot?.runStartDayClockSeconds);
   if (Number.isFinite(startElapsed) && Number.isFinite(runStartDayClockSeconds)) {
-    return `${formatReviewRunDayClockSecondsShort(runStartDayClockSeconds + startElapsed)} – ${formatReviewRunDayClockSecondsShort(runStartDayClockSeconds + endElapsed)}`;
+    return `${formatReviewRunDayClockSecondsShort(runStartDayClockSeconds + startElapsed)} to ${formatReviewRunDayClockSecondsShort(runStartDayClockSeconds + endElapsed)}`;
   }
-  return Number.isFinite(startElapsed) ? `${formatCountdown(startElapsed)} – ${formatCountdown(endElapsed)}` : "—";
+  return Number.isFinite(startElapsed) ? `${formatCountdown(startElapsed)} to ${formatCountdown(endElapsed)}` : "N/A";
 }
 
 function formatReviewRunDayClockSecondsShort(secondsFromMidnight) {
@@ -10124,7 +10119,7 @@ function getReviewRunSheepNumber(entry) {
 function getReviewRunEntryMarkerNoteContext(entry) {
   const markerLabel = getManualMarkersDisplayLabel(getConfirmedManualMarkersForEntry(entry));
   const noteText = normalizeSheepNote(entry?.note);
-  return [markerLabel, noteText].filter(Boolean).join(" — ");
+  return [markerLabel, noteText].filter(Boolean).join(": ");
 }
 
 function buildReviewRunDetailPanel(title, entries, requiredCycle, direction) {
@@ -10145,8 +10140,8 @@ function buildReviewRunDetailPanel(title, entries, requiredCycle, direction) {
       const fullCycle = Number(entry?.fullCycle);
       const delta = direction === "quicker" ? requiredCycle - fullCycle : fullCycle - requiredCycle;
       const context = direction === "slower" ? getReviewRunEntryMarkerNoteContext(entry) : "";
-      const sheepLabel = Number.isFinite(getReviewRunSheepNumber(entry)) ? getReviewRunSheepNumber(entry) : "—";
-      item.textContent = `Sheep ${sheepLabel} — ${formatSeconds(fullCycle)} total, ${Math.max(0, delta).toFixed(1)}s ${direction} than required${context ? ` — ${context}` : ""}`;
+      const sheepLabel = Number.isFinite(getReviewRunSheepNumber(entry)) ? getReviewRunSheepNumber(entry) : "N/A";
+      item.textContent = `Sheep ${sheepLabel}: ${formatSeconds(fullCycle)} total, ${Math.max(0, delta).toFixed(1)}s ${direction} than required${context ? `: ${context}` : ""}`;
       list.appendChild(item);
     });
   panel.appendChild(list);
@@ -10350,8 +10345,8 @@ function buildReviewRunBestWorstValue(snapshot, bucket, blockType = "block") {
 
   const summary = document.createElement("p");
   summary.textContent = Number.isFinite(avgCycle)
-    ? `${range} — ${count} sheep, ${avgCycle.toFixed(1)}s average Total Time Per Sheep, ${formatReviewRunRequiredDelta(avgCycle, requiredCycle)}.`
-    : `${range} — ${count} sheep.`;
+    ? `${range}: ${count} sheep, ${avgCycle.toFixed(1)}s average Total Time Per Sheep, ${formatReviewRunRequiredDelta(avgCycle, requiredCycle)}.`
+    : `${range}: ${count} sheep.`;
   wrapper.appendChild(summary);
 
   if (Number.isFinite(requiredCycle) && requiredCycle > 0) {
@@ -10441,7 +10436,7 @@ function buildReviewRunTimingBlockSummaryNode(entries, requiredCycle) {
   const summary = document.createElement("div");
   summary.className = `review-run-portion-summary ${getReviewRunRequiredDeltaClass(avgCycle, requiredCycle)}`.trim();
   const avg = Number.isFinite(avgCycle) ? `${avgCycle.toFixed(3)}s average Total Time Per Sheep` : "n/a average Total Time Per Sheep";
-  summary.textContent = `${entries.length} sheep — ${avg} — ${formatReviewRunRequiredDelta(avgCycle, requiredCycle)}`;
+  summary.textContent = `${entries.length} sheep: ${avg}: ${formatReviewRunRequiredDelta(avgCycle, requiredCycle)}`;
   return summary;
 }
 
@@ -10528,7 +10523,7 @@ function formatReviewRunSnapshotEntryClock(snapshot, entry, field) {
   if (Number.isFinite(storedSeconds)) return formatReviewRunDayClockSecondsShort(storedSeconds);
   const fallbackSeconds = getReviewRunDayClockSecondsFromTimestamp(entry?.[timestampKey], snapshot?.runStartTime, snapshot?.runStartDayClockSeconds);
   if (Number.isFinite(fallbackSeconds)) return formatReviewRunDayClockSecondsShort(fallbackSeconds);
-  return "—";
+  return "N/A";
 }
 
 function findReviewRunRefillEventSheep(snapshot, event) {
@@ -10592,7 +10587,7 @@ function formatReviewRunSnapshotEventClock(snapshot, event) {
   );
   if (Number.isFinite(fallbackSeconds)) return formatReviewRunDayClockSecondsShort(fallbackSeconds);
 
-  return "—";
+  return "N/A";
 }
 
 function buildReviewRunSheepLogRows(snapshot) {
@@ -10608,26 +10603,16 @@ function buildReviewRunSheepLogRows(snapshot) {
     const markerLabel = getManualMarkersDisplayLabel(manualMarkers);
     const noteText = normalizeSheepNote(entry?.note);
     return [
-      entry?.number ?? "—",
+      entry?.number ?? "N/A",
       formatReviewRunSnapshotEntryClock(snapshot, entry, "start"),
       formatReviewRunSnapshotEntryClock(snapshot, entry, "end"),
       buildReviewRunPaceCell(formatSeconds(catchDuration), catchDuration, avgCatch),
       buildReviewRunPaceCell(formatSeconds(shearDuration), shearDuration, avgShear),
       buildReviewRunPaceCell(formatSeconds(fullCycle), fullCycle, requiredCycle),
-      markerLabel || "—",
-      noteText || "—"
+      markerLabel || "N/A",
+      noteText || "N/A"
     ];
   });
-}
-
-function formatReviewRunTextForModal(text, snapshot) {
-  if (!text) return "";
-  const bucketLabel = getReviewRunTrendBucketLabel(snapshot);
-  return String(text)
-    .replace(/^First 25% of run:/gm, "First quarter of run:")
-    .replace(/^First 50% of run:/gm, "First half of run:")
-    .replace(/^Best:/gm, `Best ${bucketLabel} period:`)
-    .replace(/^Worst:/gm, `Worst ${bucketLabel} period:`);
 }
 
 const REVIEW_PANELS_KEY = "sheariq.completedReviewPanels.v1";
@@ -10636,41 +10621,10 @@ function readReviewPanelPreferences() {
   catch { return {}; }
 }
 function reviewQuarterRows(snapshot) {
-  const length = Math.max(0, Number(snapshot.effectiveElapsedSeconds) || 0);
-  const rows = [];
-  const sheep = snapshot.sheep || [];
-  const required = getReviewRunRequiredCycle(snapshot);
-  for (let start = 0; start < length; start += 900) {
-    const end = Math.min(start + 900, length);
-    const last = end === length;
-    const entries = sheep.filter(e => Number(e.effectiveElapsedSeconds) > start &&
-      (Number(e.effectiveElapsedSeconds) <= end || last));
-    const average = key => entries.length ? formatSeconds(entries.reduce((n,e) => n + Number(e[key] || 0), 0) / entries.length) : "—";
-    rows.push([formatCountdown(start) + "–" + formatCountdown(end), entries.length,
-      required > 0 ? (end-start)/required : null, average("catchDuration"), average("shearDuration"), average("fullCycle")]);
-  }
-  return rows;
+  return reviewRunModel(snapshot).intervals.map(q=>[q.range,q.count,q.target,
+    reviewNumber(q.catch),reviewNumber(q.shear),reviewNumber(q.cycle)]);
 }
-function appendReviewBars(parent, rows, unit) {
-  const numeric = rows.filter(r => Number.isFinite(r[1]) && r[1] >= 0);
-  if (!numeric.length) return;
-  const max = Math.max(1, ...numeric.map(r => r[1]));
-  const graph = document.createElement("div");
-  graph.className = "completed-review-bars";
-  graph.setAttribute("role", "group");
-  graph.setAttribute("aria-label", unit);
-  for (const [label,value] of numeric) {
-    const row = document.createElement("div");
-    row.className = "completed-review-bar-row";
-    const name = document.createElement("span"); name.textContent = label;
-    const track = document.createElement("div"); track.className = "completed-review-bar-track";
-    const fill = document.createElement("div"); fill.className = "completed-review-bar-fill";
-    fill.style.width = (100 * value / max) + "%"; track.appendChild(fill);
-    const amount = document.createElement("span"); amount.textContent = Number(value.toFixed(2)) + " " + unit;
-    row.append(name, track, amount); graph.appendChild(row);
-  }
-  parent.appendChild(graph);
-}
+
 function installReviewPanelControls(container, grid) {
   const prefs = readReviewPanelPreferences();
   const details = document.createElement("details");
@@ -10696,6 +10650,14 @@ function installReviewPanelControls(container, grid) {
     label.append(check, document.createTextNode(title));
     controls.appendChild(label);
   }
+  const reset=reviewElement("button","review-panel-size","Reset layout");reset.type="button";
+  reset.addEventListener("click",()=>{
+    reviewWrite(REVIEW_LAYOUT_KEY,{});reviewWrite(REVIEW_PANELS_KEY,{});
+    const state=reviewWindowState("runHistory");
+    if(state&&!state.overlay.hidden)renderRunHistoryModal(Number(state.selectedIndex));
+    else if(reviewWindowState("reviewRun")&&!reviewWindowState("reviewRun").overlay.hidden)renderReviewRunModal(reviewWindowState("reviewRun").snapshot);
+  });
+  controls.appendChild(reset);
   details.appendChild(controls); container.appendChild(details);
 }
 function renderCompletedRunReport(container, snapshot, options = {}) {
@@ -10709,8 +10671,9 @@ function renderCompletedRunReport(container, snapshot, options = {}) {
     return;
   }
 
+  const model=reviewRunModel(snapshot);
   const runLabel = getReviewRunNumberLabel(snapshot);
-  if (options.titleElement) options.titleElement.textContent = `${options.titlePrefix || "Review Run"} — ${runLabel}`;
+  if (options.titleElement) options.titleElement.textContent = `${options.titlePrefix || "Review Run"}: ${runLabel}`;
 
   const heading = document.createElement("div");
   heading.className = "review-run-heading status-box minimal-status";
@@ -10718,10 +10681,22 @@ function renderCompletedRunReport(container, snapshot, options = {}) {
   const headingParts = [
     runLabel,
     snapshot.farm || "",
-    formattedSessionDate !== "—" ? formattedSessionDate : ""
+    formattedSessionDate !== "N/A" ? formattedSessionDate : ""
   ].filter(Boolean);
-  heading.textContent = headingParts.join(" — ");
-  container.appendChild(heading);
+  heading.textContent = headingParts.join(": ");
+  const toolbar=reviewElement("div","review-report-heading");
+  toolbar.appendChild(heading);
+  const exportButton=reviewElement("button","review-primary","Export PDF");exportButton.type="button";
+  exportButton.addEventListener("click",()=>openReviewExport("run",snapshot));
+  toolbar.appendChild(exportButton);container.appendChild(toolbar);
+  const count=model.sheep.length, target=model.target;
+  const difference=Number.isFinite(target)?count-target:null;
+  appendReviewMetrics(container,[
+    {label:"Timed sheep",value:count,detail:Number.isFinite(target)?"Run target "+reviewNumber(target,1):"Run target not recorded"},
+    {label:"Timed vs target",value:difference===null?"N/A":(difference>0?"+":"")+reviewNumber(difference,1),tone:difference===null?"neutral":difference>=0?"good":"bad",detail:"Physical timing, not official tally"},
+    {label:"Average cycle",value:Number.isFinite(model.metrics[2].mean)?reviewNumber(model.metrics[2].mean)+" s":"N/A",detail:model.required>0?"Required "+reviewNumber(model.required)+" s":"No required pace"},
+    {label:"Accepted by referees",value:snapshot.tally?.reported?snapshot.tally.accepted:"Pending",detail:snapshot.tally?.reported?"Entered results":"No result entered"}
+  ]);
 
   const intro = document.createElement("div");
   intro.className = "review-run-intro status-box minimal-status";
@@ -10730,75 +10705,40 @@ function renderCompletedRunReport(container, snapshot, options = {}) {
 
   const grid = document.createElement("div");
   grid.className = "completed-review-grid";
-  const runInfo = appendReviewRunSection(grid, "Run Info");
-  appendReviewRunKeyValueTable(runInfo, buildCompletedRunKeyValueRows([
-    ["Run start", formatReviewRunSnapshotDayClock(snapshot, "runStartDayClockDisplay", "runStartDayClockSeconds", "runStartTime")],
-    ["Official scheduled run end", formatReviewRunSnapshotDayClock(snapshot, "officialScheduledRunEndDayClockDisplay", "officialScheduledRunEndDayClockSeconds", "officialScheduledRunEndTime")],
-    ["Actual last sheep end", formatReviewRunSnapshotDayClock(snapshot, "actualLastSheepEndDayClockDisplay", "actualLastSheepEndDayClockSeconds", "actualLastSheepEndTime")],
-    ["Elapsed at capture", Number.isFinite(Number(snapshot.effectiveElapsedSeconds)) ? formatCountdown(snapshot.effectiveElapsedSeconds) : "—"],
-    ["Timed sheep", snapshot.sheep?.length ?? 0],
-    ["Day target", snapshot.targetSheep || "—"],
-    ["Run length", Number.isFinite(Number(snapshot.runLengthSeconds)) ? formatCountdown(snapshot.runLengthSeconds) : "—"],
-    ["Accepted this run", snapshot.tally?.reported ? snapshot.tally.accepted : "—"],
-    ["Rejected this run", snapshot.tally?.reported ? snapshot.tally.rejected : "—"],
-  ]));
-
-  const performance = appendReviewRunSection(grid, "Performance / Run Summary");
-  const stats = snapshot.currentStats || {};
-  appendReviewRunKeyValueTable(performance, buildCompletedRunKeyValueRows([
-    ["Timed sheep", snapshot.sheep?.length || 0],
-    ["Average catch", snapshot.sheep?.length ? formatSeconds(stats.avgCatch) : "—"],
-    ["Average shear", snapshot.sheep?.length ? formatSeconds(stats.avgShear) : "—"],
-    ["Average cycle", snapshot.sheep?.length ? formatSeconds(stats.avgCycle) : "—"],
-    ["Sheep/hour", snapshot.sheep?.length ? Number(stats.sheepPerHour || 0).toFixed(2) : "—"]
-  ]));
-  const detail = appendReviewRunSection(grid, "Detailed performance", {collapsedByDefault:true});
-  appendReviewRunKeyValueTable(detail, buildReviewRunPerformanceRows(snapshot).filter(([label]) => !String(label).startsWith("Total sheep shorn")));
-  appendReviewRunPortionSelectors(detail, snapshot);
-  appendReviewRunKeyValueTable(detail, buildReviewRunPeriodRows(snapshot));
-  if (snapshot.runReviewText) {
-    const fullTextSummary = appendReviewRunSection(grid, "Full text summary", { collapsedByDefault: true });
-    const reviewText = document.createElement("pre");
-    reviewText.className = "review-run-text";
-    reviewText.textContent = formatReviewRunTextForModal(snapshot.runReviewText, snapshot);
-    fullTextSummary.appendChild(reviewText);
-  }
-
-  const targetPace = appendReviewRunSection(grid, "Target / Pace at capture");
-  appendReviewRunKeyValueTable(targetPace, filterRemovedDynamicTargetPaceRows(snapshot.display?.targetPaceRows || [])
-    .filter(([label]) => /^Required/.test(label)));
-  const required = getReviewRunRequiredCycle(snapshot);
-  const runTarget = Number(snapshot.runLengthSeconds) / required;
-  if (Number.isFinite(runTarget) && runTarget > 0) appendReviewRunKeyValueTable(targetPace, [
-    ["Timed vs required run total", (snapshot.sheep?.length || 0) + " / " + runTarget.toFixed(1)],
-    ["Timed pace difference", ((snapshot.sheep?.length || 0) - runTarget).toFixed(1) + " sheep"]
+  const performance=appendReviewRunSection(grid,"Performance / Run Summary",{span:2});
+  appendReviewComparison(performance,model);
+  const runInfo=appendReviewRunSection(grid,"Run Info");
+  appendReviewRunKeyValueTable(runInfo,[
+    ["Official start",formatReviewRunSnapshotDayClock(snapshot,"runStartDayClockDisplay","runStartDayClockSeconds","runStartTime")],
+    ["Scheduled end",formatReviewRunSnapshotDayClock(snapshot,"officialScheduledRunEndDayClockDisplay","officialScheduledRunEndDayClockSeconds","officialScheduledRunEndTime")],
+    ["Last sheep end",formatReviewRunSnapshotDayClock(snapshot,"actualLastSheepEndDayClockDisplay","actualLastSheepEndDayClockSeconds","actualLastSheepEndTime")],
+    ["Working time",formatCountdown(model.duration)],
+    ["Timed sheep / hour",model.duration>0?reviewNumber(model.sheep.length*3600/model.duration,1):"N/A"],
+    ["Day target",snapshot.targetSheep||"Not set"],
+    ["Official accepted",snapshot.tally?.reported?snapshot.tally.accepted:"Pending"],
+    ["Rejected",snapshot.tally?.reported?snapshot.tally.rejected:"Pending"]
   ]);
-
-  const timing = appendReviewRunSection(grid, "15-minute results");
-  const quarters = reviewQuarterRows(snapshot);
-  appendReviewRunDataTable(timing, ["Run time", "Timed", "Required", "Catch", "Shear", "Cycle"],
-    quarters.map(row => row.map((v,i) => i === 2 ? (Number.isFinite(v) ? v.toFixed(1) : "—") : v)), "No completed timing intervals.");
-  appendReviewBars(timing, quarters.map(r=>[r[0],r[1]]), "sheep");
-
-  const penPlanner = appendReviewRunSection(grid, "Pen Refill Planner");
-  appendReviewRunKeyValueTable(penPlanner, (snapshot.display?.penRefillPlannerRows || [])
-    .filter(([label]) => ["Pen count", "Last refill amount", "Average refill interval", "Last 3 refill intervals"].includes(label)));
-  appendReviewBars(penPlanner, (snapshot.penFillEvents || []).map((event,i) => [
-    "Refill " + (i+1), getFiniteClockNumber(event.actualFillAmount ?? event.fillAmount ?? event.refillAmount)
-  ]), "sheep");
-  appendReviewRunDataTable(
-    penPlanner,
-    ["Sheep", "Amount", "Source", "Time", "Note"],
-    (Array.isArray(snapshot.penFillEvents) ? snapshot.penFillEvents : []).map((event) => [
-      event.sheepNumber ?? event.physicalSheepTakenFromPen ?? "—",
-      event.actualFillAmount ?? event.fillAmount ?? event.refillAmount ?? "—",
-      event.source || "—",
-      formatReviewRunSnapshotEventClock(snapshot, event),
-      event.note || event.reason || "—"
-    ]),
-    "No pen refill events captured for this run."
-  );
-
+  const timing=appendReviewRunSection(grid,"15-minute results",{span:2});
+  appendReviewChart(timing,model.quarterChart);
+  const intervalDetail=reviewElement("details","review-detail");
+  intervalDetail.appendChild(reviewElement("summary","","View interval table"));
+  appendReviewRunDataTable(intervalDetail,["Block","Elapsed","Timed","Required","Catch (s)","Shear (s)","Cycle (s)"],
+    model.intervals.map(q=>[q.label,q.range,q.count,reviewNumber(q.target,1),reviewNumber(q.catch),reviewNumber(q.shear),reviewNumber(q.cycle)]),"No timing intervals.");
+  timing.appendChild(intervalDetail);
+  if(model.missing)timing.appendChild(reviewElement("p","review-caption",model.missing+" sheep have no elapsed timestamp; interval totals are incomplete."));
+  const targetPace=appendReviewRunSection(grid,"Target / Pace at capture");
+  appendReviewRunKeyValueTable(targetPace,filterRemovedDynamicTargetPaceRows(snapshot.display?.targetPaceRows||[]).filter(([label])=>/^Required/.test(label)));
+  const penPlanner=appendReviewRunSection(grid,"Pen Refill Planner",{span:2});
+  appendReviewPen(penPlanner,model);
+  const penDetail=reviewElement("details","review-detail");penDetail.appendChild(reviewElement("summary","","View refill and correction log"));
+  appendReviewRunDataTable(penDetail,["Sheep","Amount","Source","Time","Note"],model.penEvents.map(event=>[
+    event.sheepNumber??event.physicalSheepTakenFromPen??"N/A",event.actualFillAmount??event.fillAmount??event.refillAmount??"Correction",
+    event.source||"N/A",formatReviewRunSnapshotEventClock(snapshot,event),event.note||event.reason||"N/A"]),"No pen refill events captured.");
+  penPlanner.appendChild(penDetail);
+  const detail=appendReviewRunSection(grid,"Detailed performance",{collapsedByDefault:true});
+  appendReviewRunKeyValueTable(detail,buildReviewRunPerformanceRows(snapshot).filter(([label])=>!String(label).startsWith("Total sheep shorn")));
+  appendReviewRunPortionSelectors(detail,snapshot);
+  appendReviewRunKeyValueTable(detail,buildReviewRunPeriodRows(snapshot));
   const markers = appendReviewRunSection(grid, "Markers / activities");
   const markerGroups = new Map();
   for (const entry of snapshot.sheep || []) {
@@ -10817,13 +10757,12 @@ function renderCompletedRunReport(container, snapshot, options = {}) {
   const reviews = appendReviewRunSection(grid, "Detailed interval reviews", {collapsedByDefault:true});
   appendReviewRunDataTable(reviews, ["Range", "Sheep", "Avg cycle", "Delta", "Status"], buildReviewRunReviewRows(snapshot), "No 15-minute reviews captured.");
 
-  const buckets = appendReviewRunSection(grid, "Run pace graph");
-  appendReviewBars(buckets, (snapshot.trendBuckets || []).map(b=>[
-    formatCountdown(Number(b.startElapsed)||0), getFiniteClockNumber(b.avgCycle)
-  ]), "s / sheep");
-  appendReviewRunDataTable(buckets, ["Bucket", "Start", "Sheep", "Avg cycle", "Avg catch"], buildReviewRunTrendBucketRows(snapshot), "No trend bucket data captured.");
+  const buckets=appendReviewRunSection(grid,"Run pace graph",{span:2});
+  appendReviewChart(buckets,model.paceChart);
+  const paceDetail=reviewElement("details","review-detail");paceDetail.appendChild(reviewElement("summary","","View recorded trend buckets"));
+  appendReviewRunDataTable(paceDetail,["Bucket","Start","Sheep","Avg cycle","Avg catch"],buildReviewRunTrendBucketRows(snapshot),"No trend bucket data captured.");buckets.appendChild(paceDetail);
 
-  const sheepLog = appendReviewRunSection(grid, "Sheep Log", {collapsedByDefault:true});
+  const sheepLog = appendReviewRunSection(grid, "Sheep Log", {collapsedByDefault:true,span:3});
   appendReviewRunDataTable(sheepLog, ["Sheep", "Start", "End", "Catch", "Shear", "Total", "Markers", "Notes"], buildReviewRunSheepLogRows(snapshot), "No sheep captured for this run.");
 
   const qualityRows = snapshot.display?.qualityRows || [];
@@ -10834,8 +10773,9 @@ function renderCompletedRunReport(container, snapshot, options = {}) {
 
   const audit = appendReviewRunSection(grid, "Timing audit", {collapsedByDefault:true});
   appendReviewRunDataTable(audit, ["Official clock", "Event"], (snapshot.timingNotes || []).map(n=>[
-    Number.isFinite(n.clock) ? formatSecondsFromMidnightClock(n.clock) : "—", n.message
+    Number.isFinite(n.clock) ? formatSecondsFromMidnightClock(n.clock) : "N/A", n.message
   ]), "No saved timing notes for this run.");
+  applyReviewOrder(grid);
   installReviewPanelControls(container, grid);
   container.appendChild(grid);
   updateReviewRunSectionMoveButtons(grid);
@@ -10861,11 +10801,11 @@ function getHistoricalRunSummary(snapshot, index) {
   const stats = snapshot?.currentStats || {};
   return {
     runLabel,
-    sheepCount: sheepCount !== null ? sheepCount : "—",
+    sheepCount: sheepCount !== null ? sheepCount : "N/A",
     start: formatReviewRunSnapshotDayClock(snapshot, "runStartDayClockDisplay", "runStartDayClockSeconds", "runStartTime"),
     end: formatReviewRunSnapshotDayClock(snapshot, "actualLastSheepEndDayClockDisplay", "actualLastSheepEndDayClockSeconds", "actualLastSheepEndTime"),
-    sheepPerHour: Number.isFinite(Number(stats.sheepPerHour)) ? Number(stats.sheepPerHour).toFixed(2) : "—",
-    avgCycle: Number.isFinite(Number(stats.avgCycle)) ? formatSeconds(Number(stats.avgCycle)) : "—"
+    sheepPerHour: Number.isFinite(Number(stats.sheepPerHour)) ? Number(stats.sheepPerHour).toFixed(2) : "N/A",
+    avgCycle: Number.isFinite(Number(stats.avgCycle)) ? formatSeconds(Number(stats.avgCycle)) : "N/A"
   };
 }
 
@@ -10912,6 +10852,7 @@ function renderRunHistoryModal(selectedIndex = null) {
   }
 
   const safeIndex = Number.isInteger(selectedIndex) && selectedIndex >= 0 && selectedIndex < runs.length ? selectedIndex : runs.length - 1;
+  const state=reviewWindowState("runHistory");if(state)state.selectedIndex=safeIndex;
   const layout = document.createElement("div");
   layout.className = "run-history-layout";
   const listPanel = document.createElement("aside");
@@ -10926,22 +10867,33 @@ function renderRunHistoryModal(selectedIndex = null) {
 
 function openReviewRunModal() {
   if (!hasCompletedRunSnapshot() || !elements.reviewRunModalOverlay) return;
+  closeRunHistoryModal();
+  const state=reviewWindowState("reviewRun");
+  if(state?.minimized){showReviewWindow("reviewRun",true);return;}
+  if(state)state.snapshot=appState.latestCompletedRunSnapshot;
   renderReviewRunModal(appState.latestCompletedRunSnapshot);
   elements.reviewRunModalOverlay.hidden = false;
+  showReviewWindow("reviewRun");
 }
 
 function closeReviewRunModal() {
+  hideReviewWindow("reviewRun");
   if (elements.reviewRunModalOverlay) elements.reviewRunModalOverlay.hidden = true;
   if (elements.reviewRunModalTitle) elements.reviewRunModalTitle.textContent = "Review Run";
 }
 
 function openRunHistoryModal() {
   if (!elements.runHistoryModalOverlay) return;
+  closeReviewRunModal();
+  const state=reviewWindowState("runHistory");
+  if(state?.minimized){showReviewWindow("runHistory",true);return;}
   renderRunHistoryModal();
   elements.runHistoryModalOverlay.hidden = false;
+  showReviewWindow("runHistory");
 }
 
 function closeRunHistoryModal() {
+  hideReviewWindow("runHistory");
   if (elements.runHistoryModalOverlay) elements.runHistoryModalOverlay.hidden = true;
   if (elements.runHistoryModalTitle) elements.runHistoryModalTitle.textContent = "Run History";
 }
@@ -11569,7 +11521,7 @@ function updateTrendFlags() {
     return `
       <div class="trend-flag">
         <div class="trend-flag-title">${title}</div>
-        <div class="trend-flag-meta">Sheep ${meta.sheepStart}–${meta.sheepEnd} • ${meta.timeStart}–${meta.timeEnd} • Window: last ${meta.windowSize}</div>
+        <div class="trend-flag-meta">Sheep ${meta.sheepStart} to ${meta.sheepEnd} • ${meta.timeStart} to ${meta.timeEnd} • Window: last ${meta.windowSize}</div>
         <div class="trend-flag-lines">
           <div><span class="k">Latest block average</span>: <span class="v">${formatSeconds(latestAverage)}</span></div>
           <div><span class="k">Run avg before block</span>: <span class="v">${formatSeconds(comparisonAverage)}</span></div>
@@ -11666,7 +11618,7 @@ function updateTrendFlags() {
 
 function formatRunPaceGraphSeconds(seconds) {
   const value = Number(seconds);
-  return Number.isFinite(value) && value >= 0 ? formatSeconds(value) : "—";
+  return Number.isFinite(value) && value >= 0 ? formatSeconds(value) : "N/A";
 }
 
 function parseRunPaceRangeTime(value) {
@@ -12027,14 +11979,14 @@ function formatRunPaceGraphClock(point) {
     if (Number.isFinite(elapsedSecondsFromRunStart)) {
       return formatSecondsFromMidnightClockAmPm(appState.dayClockStartSecondsFromMidnight + elapsedSecondsFromRunStart);
     }
-    return "—";
+    return "N/A";
   }
-  return "—";
+  return "N/A";
 }
 
 function formatRunPaceGraphElapsedTime(totalSeconds) {
   const numericSeconds = Number(totalSeconds);
-  if (!Number.isFinite(numericSeconds)) return "—";
+  if (!Number.isFinite(numericSeconds)) return "N/A";
   const safeSeconds = Math.max(Math.floor(numericSeconds), 0);
   const hours = Math.floor(safeSeconds / 3600);
   const minutes = Math.floor((safeSeconds % 3600) / 60);
@@ -12054,7 +12006,7 @@ function formatRunPaceGraphStatus(entry) {
 }
 
 function formatRunPaceGraphPaceCount(count, total) {
-  if (!Number.isFinite(Number(count))) return "—";
+  if (!Number.isFinite(Number(count))) return "N/A";
   const safeTotal = Number.isFinite(Number(total)) && Number(total) > 0 ? Number(total) : 0;
   const percentage = safeTotal ? (Number(count) / safeTotal) * 100 : 0;
   return `${count} (${percentage.toFixed(1)}%)`;
@@ -12074,11 +12026,11 @@ function formatRunPaceGraphSummary(points, requiredCycle) {
   };
   const summaryItems = [
     ["Total Sheep", String(total)],
-    ["On/faster", onPaceCount === null ? "—" : formatRunPaceGraphPaceCount(onPaceCount, total)],
-    ["Slower", slowerCount === null ? "—" : formatRunPaceGraphPaceCount(slowerCount, total)],
-    ["Avg catch", total ? formatRunPaceGraphSeconds(average("catchDuration")) : "—"],
-    ["Avg shear", total ? formatRunPaceGraphSeconds(average("shearDuration")) : "—"],
-    ["Avg total", total ? formatRunPaceGraphSeconds(average("fullCycle")) : "—"]
+    ["On/faster", onPaceCount === null ? "N/A" : formatRunPaceGraphPaceCount(onPaceCount, total)],
+    ["Slower", slowerCount === null ? "N/A" : formatRunPaceGraphPaceCount(slowerCount, total)],
+    ["Avg catch", total ? formatRunPaceGraphSeconds(average("catchDuration")) : "N/A"],
+    ["Avg shear", total ? formatRunPaceGraphSeconds(average("shearDuration")) : "N/A"],
+    ["Avg total", total ? formatRunPaceGraphSeconds(average("fullCycle")) : "N/A"]
   ];
   return summaryItems
     .map(([label, value]) => `<span><strong>${escapeTrendFlagHtml(label)}:</strong> ${escapeTrendFlagHtml(value)}</span>`)
@@ -12169,7 +12121,7 @@ function updateRunPaceCompareControls() {
 function formatRunPaceCompareDifference(periodBValue, periodAValue) {
   const b = Number(periodBValue);
   const a = Number(periodAValue);
-  if (!Number.isFinite(b) || !Number.isFinite(a)) return "—";
+  if (!Number.isFinite(b) || !Number.isFinite(a)) return "N/A";
   const delta = b - a;
   if (Math.abs(delta) < 0.0005) return `${formatRunPaceGraphSeconds(0)} same`;
   return `${formatRunPaceGraphSeconds(Math.abs(delta))} ${delta < 0 ? "faster" : "slower"}`;
@@ -12182,11 +12134,11 @@ function setRunPaceCompareSummary(result) {
     elements.runPaceCompareSummary.innerHTML = "";
     return;
   }
-  const formatCount = (value) => value === null ? "—" : String(value);
+  const formatCount = (value) => value === null ? "N/A" : String(value);
   const rows = [
-    ["Total Sheep", String(result.periodA.total), String(result.periodB.total), "—"],
-    ["On/faster", formatCount(result.periodA.onPaceCount), formatCount(result.periodB.onPaceCount), "—"],
-    ["Slower", formatCount(result.periodA.slowerCount), formatCount(result.periodB.slowerCount), "—"],
+    ["Total Sheep", String(result.periodA.total), String(result.periodB.total), "N/A"],
+    ["On/faster", formatCount(result.periodA.onPaceCount), formatCount(result.periodB.onPaceCount), "N/A"],
+    ["Slower", formatCount(result.periodA.slowerCount), formatCount(result.periodB.slowerCount), "N/A"],
     ["Avg catch", formatRunPaceGraphSeconds(result.periodA.avgCatch), formatRunPaceGraphSeconds(result.periodB.avgCatch), formatRunPaceCompareDifference(result.periodB.avgCatch, result.periodA.avgCatch)],
     ["Avg shear", formatRunPaceGraphSeconds(result.periodA.avgShear), formatRunPaceGraphSeconds(result.periodB.avgShear), formatRunPaceCompareDifference(result.periodB.avgShear, result.periodA.avgShear)],
     ["Avg total", formatRunPaceGraphSeconds(result.periodA.avgTotal), formatRunPaceGraphSeconds(result.periodB.avgTotal), formatRunPaceCompareDifference(result.periodB.avgTotal, result.periodA.avgTotal)]
@@ -12233,14 +12185,14 @@ function formatRunPacePointDetail(point, requiredCycle) {
     ? (Math.abs(delta) < 0.0005
       ? `${formatRunPaceGraphSeconds(0)} on target`
       : `${formatRunPaceGraphSeconds(Math.abs(delta))} ${delta > 0 ? "slower" : "faster"}`)
-    : "—";
+    : "N/A";
   const markerText = getSheepLogDisplayMarkersLabel(getSheepLogDisplayMarkersForEntry(entry));
   const noteText = normalizeSheepNote(entry?.note);
   const mergedNumbers = Array.isArray(entry?.mergedFromNumbers) ? entry.mergedFromNumbers.filter((number) => Number.isFinite(Number(number))) : [];
   const rows = [
     ["Time of Day", formatRunPaceGraphClock(point)],
     ["Run time", formatRunPaceGraphElapsedTime(point.elapsed)],
-    ["Target", Number.isFinite(requiredCycle) && requiredCycle > 0 ? formatRunPaceGraphSeconds(requiredCycle) : "—"],
+    ["Target", Number.isFinite(requiredCycle) && requiredCycle > 0 ? formatRunPaceGraphSeconds(requiredCycle) : "N/A"],
     ["Difference vs Target", differenceText],
     ["Catch Duration", formatRunPaceGraphSeconds(Number(entry?.catchDuration))],
     ["Shear Duration", formatRunPaceGraphSeconds(Number(entry?.shearDuration))],
@@ -12343,7 +12295,7 @@ function drawActivityChart(points, mode) {
     return (i === types.length ? "<strong>Combined markers</strong>" : "") +
       `<div class="catch-bar"><span>${escapeTrendFlagHtml(label)}</span>
         <div aria-hidden="true"><i style="width:${width}%;background:${color}"></i></div>
-        <b>${avg === null ? "—" : avg.toFixed(1)+" s"}</b>
+        <b>${avg === null ? "N/A" : avg.toFixed(1)+" s"}</b>
         <small>${count} ${count === 1 ? "catch" : "catches"}</small></div>`;
   }).join("");
   const html = `<strong>Drink, Cutter &amp; Comb Averages</strong>
@@ -12364,7 +12316,7 @@ function drawRunPaceGraph() {
   if (elements.runPaceTargetChip) {
     elements.runPaceTargetChip.textContent = Number.isFinite(requiredCycle) && requiredCycle > 0
       ? `Target: ${formatRunPaceGraphSeconds(requiredCycle)}`
-      : "Target: —";
+      : "Target: N/A";
   }
 
   updateRunPaceGraphLegend();
@@ -13197,7 +13149,7 @@ function getMarkerAverageCatchSeconds(bucket) {
 
 function formatMarkerAverageCatch(bucket) {
   const averageCatchSeconds = getMarkerAverageCatchSeconds(bucket);
-  if (!Number.isFinite(averageCatchSeconds)) return "—";
+  if (!Number.isFinite(averageCatchSeconds)) return "N/A";
   return `${averageCatchSeconds.toFixed(1)}s avg`;
 }
 
@@ -13424,7 +13376,7 @@ function syncFinalFillTargetControls() {
   const timingWindow = getFinalFillTimingWindow(appState.recordType);
   setText(
     elements.penFillFinalRefillTargetWindow,
-    `${formatPenFillCountdownDisplay(timingWindow.minBeforeEndSeconds)}–${formatPenFillCountdownDisplay(timingWindow.maxBeforeEndSeconds)} before end (±${timingWindow.toleranceSeconds}s)`
+    `${formatPenFillCountdownDisplay(timingWindow.minBeforeEndSeconds)} to ${formatPenFillCountdownDisplay(timingWindow.maxBeforeEndSeconds)} before end (±${timingWindow.toleranceSeconds}s)`
   );
 }
 
@@ -14133,13 +14085,13 @@ function getQuarterSheepPaceClass(quarterElapsedSeconds = null, actualQuarterShe
 
 function getQuarterTargetCompletionTime(quarterElapsedSeconds = null, actualQuarterSheep = getCurrentQuarterSheepCount()) {
   const quarterTargetSheep = getCurrentQuarterTargetSheepCount();
-  if (!Number.isFinite(quarterTargetSheep) || quarterTargetSheep <= 0 || actualQuarterSheep <= 0) return "—";
+  if (!Number.isFinite(quarterTargetSheep) || quarterTargetSheep <= 0 || actualQuarterSheep <= 0) return "N/A";
 
   const elapsedSeconds = getQuarterElapsedSeconds(quarterElapsedSeconds);
-  if (!Number.isFinite(elapsedSeconds) || elapsedSeconds <= 0) return "—";
+  if (!Number.isFinite(elapsedSeconds) || elapsedSeconds <= 0) return "N/A";
 
   const currentQuarterSecondsPerSheep = elapsedSeconds / actualQuarterSheep;
-  if (!Number.isFinite(currentQuarterSecondsPerSheep) || currentQuarterSecondsPerSheep <= 0) return "—";
+  if (!Number.isFinite(currentQuarterSecondsPerSheep) || currentQuarterSecondsPerSheep <= 0) return "N/A";
 
   const { startSeconds } = getCurrentQuarterWindow();
   const estimatedSecondsToReachTargetFromQuarterStart = quarterTargetSheep * currentQuarterSecondsPerSheep;
@@ -14148,7 +14100,7 @@ function getQuarterTargetCompletionTime(quarterElapsedSeconds = null, actualQuar
 
   return Number.isFinite(estimatedClockSeconds)
     ? formatSecondsFromMidnightClockAmPm(estimatedClockSeconds)
-    : "—";
+    : "N/A";
 }
 
 function updateQuarterSheepPaceClass(className) {
@@ -14160,7 +14112,7 @@ function updateQuarterSheepPaceClass(className) {
 }
 
 function updateQuarterTargetSheepCountLabel(quarterTargetSheep = getCurrentQuarterTargetSheepCount()) {
-  setText(elements.quarterTargetSheepCount, Number.isFinite(quarterTargetSheep) ? String(quarterTargetSheep) : "—");
+  setText(elements.quarterTargetSheepCount, Number.isFinite(quarterTargetSheep) ? String(quarterTargetSheep) : "N/A");
 }
 
 function getActiveQuarterPartialSheep(elapsedSeconds, window = getCurrentQuarterWindow()) {
@@ -14197,7 +14149,7 @@ function getLockedQuarterProjection(quarterWindow, quarterLengthSeconds, require
     || !Number.isFinite(quarterLengthSeconds)
     || quarterLengthSeconds <= 0
   ) {
-    return { text: "—", className: "quarter-sheep-neutral" };
+    return { text: "N/A", className: "quarter-sheep-neutral" };
   }
 
   const completedSheepInQuarter = appState.sheep
@@ -14209,13 +14161,13 @@ function getLockedQuarterProjection(quarterWindow, quarterLengthSeconds, require
 
   const completedSheepCount = completedSheepInQuarter.length;
   if (completedSheepCount <= 0) {
-    return { text: "—", className: "quarter-sheep-neutral" };
+    return { text: "N/A", className: "quarter-sheep-neutral" };
   }
 
   const lastCompletedElapsedSeconds = completedSheepInQuarter[completedSheepCount - 1];
   const elapsedSecondsInsideQuarter = lastCompletedElapsedSeconds - startSeconds;
   if (!Number.isFinite(elapsedSecondsInsideQuarter) || elapsedSecondsInsideQuarter <= 0) {
-    return { text: "—", className: "quarter-sheep-neutral" };
+    return { text: "N/A", className: "quarter-sheep-neutral" };
   }
 
   if (elapsedSecondsInsideQuarter < 60) {
@@ -14224,12 +14176,12 @@ function getLockedQuarterProjection(quarterWindow, quarterLengthSeconds, require
 
   const elapsedRatioAtLastCompletion = elapsedSecondsInsideQuarter / quarterLengthSeconds;
   if (!Number.isFinite(elapsedRatioAtLastCompletion) || elapsedRatioAtLastCompletion <= 0) {
-    return { text: "—", className: "quarter-sheep-neutral" };
+    return { text: "N/A", className: "quarter-sheep-neutral" };
   }
 
   const projectedQuarterResult = completedSheepCount / elapsedRatioAtLastCompletion;
   if (!Number.isFinite(projectedQuarterResult)) {
-    return { text: "—", className: "quarter-sheep-neutral" };
+    return { text: "N/A", className: "quarter-sheep-neutral" };
   }
 
   return { text: `${projectedQuarterResult.toFixed(3)} sheep`, className: "quarter-sheep-neutral" };
@@ -14242,16 +14194,16 @@ function updateQuarterDisplay() {
   const hasRunStarted = appState.runStartTime !== null || appState.runActive || appState.effectiveElapsedBeforePauseMs > 0;
   const quarterTargetSheep = Number.isFinite(quarterTotals.required) && quarterTotals.required > 0 ? quarterTotals.required : null;
   updateQuarterTargetSheepCountLabel(quarterTargetSheep);
-  setText(elements.quarterRequiredAverage, quarterTotals.requiredExact === null ? "—" : `${quarterTotals.requiredExact.toFixed(3)} sheep`);
+  setText(elements.quarterRequiredAverage, quarterTotals.requiredExact === null ? "N/A" : `${quarterTotals.requiredExact.toFixed(3)} sheep`);
 
   if (!hasRunStarted) {
-    setText(elements.currentQuarter, "—");
+    setText(elements.currentQuarter, "N/A");
     setText(elements.quarterClock, "00:00");
     setText(elements.quarterSheepCount, "0");
-    setText(elements.quarterCurrentProgress, "—");
-    setText(elements.quarterProgressStatus, "—");
+    setText(elements.quarterCurrentProgress, "N/A");
+    setText(elements.quarterProgressStatus, "N/A");
     updateQuarterSheepPaceClass("quarter-sheep-neutral");
-    setText(elements.quarterTargetCompletionTime, "—");
+    setText(elements.quarterTargetCompletionTime, "N/A");
     return;
   }
 
@@ -14277,7 +14229,7 @@ function updateQuarterDisplay() {
   setText(elements.quarterCurrentProgress, `${currentQuarterProgress.toFixed(3)} sheep`);
   setText(elements.quarterProgressStatus, quarterStatus.text);
   updateQuarterSheepPaceClass(quarterStatus.className);
-  setText(elements.quarterTargetCompletionTime, "—");
+  setText(elements.quarterTargetCompletionTime, "N/A");
 }
 
 const TIMING_ALERT_GRACE_SECONDS = 10;
@@ -14398,7 +14350,7 @@ function updateNextDrinkCountdownDisplay() {
         ? "Drink due now"
         : countdownState.mode === "complete"
           ? "No more scheduled drinks"
-          : "—";
+          : "N/A";
 
   setText(elements.nextDrinkCountdown, countdownText);
 }
@@ -14426,7 +14378,7 @@ function updateTimingAlertDisplay() {
 
   if (!hasRunStarted) {
     clearTimingCadenceAlertLatches();
-    setTimingAlertDisplay("none", "—");
+    setTimingAlertDisplay("none", "N/A");
     return;
   }
 
@@ -14436,7 +14388,7 @@ function updateTimingAlertDisplay() {
   const runComplete = runDurationSeconds > 0 && elapsedSeconds >= runDurationSeconds;
   if (runComplete) {
     clearTimingCadenceAlertLatches();
-    setTimingAlertDisplay("none", "—");
+    setTimingAlertDisplay("none", "N/A");
     return;
   }
 
@@ -14516,7 +14468,7 @@ function updateTimingAlertDisplay() {
   } else if (inLastQuarter) {
     setTimingAlertDisplay("last-quarter", "Last quarter");
   } else {
-    setTimingAlertDisplay("none", "—");
+    setTimingAlertDisplay("none", "N/A");
   }
 }
 
@@ -14648,7 +14600,7 @@ function formatPenRefillNowAlertText(penState, rule, physicalSheepTakenFromPen) 
   });
   const recommendedFillAmount = Number(instructionModel?.recommendedFillAmount);
   return Number.isInteger(recommendedFillAmount) && recommendedFillAmount > 0
-    ? `Refill now — add ${recommendedFillAmount}`
+    ? `Refill now: add ${recommendedFillAmount}`
     : "Refill now";
 }
 
@@ -14673,14 +14625,14 @@ function updatePenRefillAlertDisplay() {
   const rule = getPenRule(appState.recordType);
   if (!rule) {
     clearPenRefillAlertLatch();
-    setPenRefillAlertDisplay("none", "—");
+    setPenRefillAlertDisplay("none", "N/A");
     return;
   }
 
   const sheepTakenFromPen = getPhysicalSheepTakenFromPen();
   if (!Number.isFinite(sheepTakenFromPen) || sheepTakenFromPen <= 0) {
     clearPenRefillAlertLatch();
-    setPenRefillAlertDisplay("none", "—");
+    setPenRefillAlertDisplay("none", "N/A");
     return;
   }
 
@@ -14691,7 +14643,7 @@ function updatePenRefillAlertDisplay() {
   });
   if (!penState) {
     clearPenRefillAlertLatch();
-    setPenRefillAlertDisplay("none", "—");
+    setPenRefillAlertDisplay("none", "N/A");
     return;
   }
 
@@ -14711,25 +14663,25 @@ function updatePenRefillAlertDisplay() {
     return;
   }
 
-  setPenRefillAlertDisplay("none", "—");
+  setPenRefillAlertDisplay("none", "N/A");
 }
 
 function formatPenFillForecastPoint(point) {
   const label = point?.label || "Next refill";
-  if (point?.isCurrentFill) return `${label} — Refill now`;
+  if (point?.isCurrentFill) return `${label}: Refill now`;
 
   const effectiveElapsedSeconds = Number(point?.effectiveElapsedSeconds);
   const currentEffectiveElapsedSeconds = Number(getEffectiveElapsedSeconds());
   if (Number.isFinite(effectiveElapsedSeconds) && Number.isFinite(currentEffectiveElapsedSeconds)) {
     const overdueSeconds = currentEffectiveElapsedSeconds - effectiveElapsedSeconds;
     if (overdueSeconds >= 1) {
-      return `${label} — overdue by ${formatPenFillCountdownDisplay(overdueSeconds)}`;
+      return `${label}: overdue by ${formatPenFillCountdownDisplay(overdueSeconds)}`;
     }
   }
 
   const secondsFromNow = Number(point?.secondsFromNow);
   const clockText = formatPenFillDueClock(point);
-  return `${label} — Next refill in ${formatPenFillCountdownDisplay(secondsFromNow)}${clockText ? ` — about ${clockText}` : ""}`;
+  return `${label}: Next refill in ${formatPenFillCountdownDisplay(secondsFromNow)}${clockText ? `: about ${clockText}` : ""}`;
 }
 
 function formatPenFillCountdownDisplay(totalSeconds) {
@@ -14770,8 +14722,8 @@ function formatFinalPenFillForecastPoint(point) {
   const clockText = Number.isFinite(appState.dayClockStartSecondsFromMidnight) && Number.isFinite(effectiveElapsedSeconds)
     ? formatPenFillClockAmPm(appState.dayClockStartSecondsFromMidnight + effectiveElapsedSeconds)
     : "";
-  if (secondsBeforeRunEnd <= 0) return `${point.label} — at end${clockText ? ` — about ${clockText}` : ""}`;
-  return `${point.label} — ${formatPenFillCountdownDisplay(secondsBeforeRunEnd)} before end${clockText ? ` — about ${clockText}` : ""}`;
+  if (secondsBeforeRunEnd <= 0) return `${point.label}: at end${clockText ? `: about ${clockText}` : ""}`;
+  return `${point.label}: ${formatPenFillCountdownDisplay(secondsBeforeRunEnd)} before end${clockText ? `: about ${clockText}` : ""}`;
 }
 
 
@@ -14793,7 +14745,7 @@ function getFastestCompletedCycleSeconds(entries = appState.sheep) {
 
 function formatLastCatchRequiredSeconds(seconds) {
   const value = Number(seconds);
-  return Number.isFinite(value) ? `${value.toFixed(1)}s` : "—";
+  return Number.isFinite(value) ? `${value.toFixed(1)}s` : "N/A";
 }
 
 function shouldShowLastCatchForwardSheep(sheepToComplete) {
@@ -14884,7 +14836,7 @@ function buildLastCatchOpportunityModel(options = {}) {
     return {
       ...resultBase,
       status: "onPace",
-      message: showForwardSheep ? "On pace for last-catch chance" : `On pace — hold under ${requiredText}`,
+      message: showForwardSheep ? "On pace for last-catch chance" : `On pace: hold under ${requiredText}`,
       reason: "Current pace leaves time to catch/start one more before the horn."
     };
   }
@@ -14955,7 +14907,7 @@ function analyzeFinalFillWindow(forecastPoints, options = {}) {
   if (!Number.isFinite(secondsBeforeRunEnd)) {
     return {
       status: "waiting",
-      message: "—",
+      message: "N/A",
       secondsBeforeRunEnd: null,
       finalFill: null
     };
@@ -14989,7 +14941,7 @@ function analyzeFinalFillWindow(forecastPoints, options = {}) {
 
 function formatPenStateCurrentCount(penState) {
   const rawCurrentPenCount = Number(penState?.currentPenCount);
-  if (!Number.isFinite(rawCurrentPenCount)) return "—";
+  if (!Number.isFinite(rawCurrentPenCount)) return "N/A";
   const currentPenCount = Math.max(Math.floor(rawCurrentPenCount), 0);
   const refillTriggerLeft = Number(penState?.rule?.refillTriggerLeft);
   return Number.isFinite(refillTriggerLeft) && currentPenCount <= refillTriggerLeft
@@ -15007,19 +14959,19 @@ function formatPenStateRefillStatus(penState) {
 
 function formatPenStateLastConfirmedFill(penState) {
   const lastFillEvent = penState?.lastFillEvent;
-  if (!lastFillEvent) return "—";
+  if (!lastFillEvent) return "N/A";
   const sheepNumber = getPenFillDisplaySheepNumber(lastFillEvent);
-  if (!Number.isFinite(sheepNumber)) return "—";
+  if (!Number.isFinite(sheepNumber)) return "N/A";
   if (isManualCurrentPenCountCorrectionEvent(lastFillEvent)) {
     const correctedCount = Number(lastFillEvent.correctedCurrentPenCount);
     return Number.isFinite(correctedCount)
-      ? `Sheep ${sheepNumber} — current pen count corrected to ${correctedCount}`
-      : "—";
+      ? `Sheep ${sheepNumber}: current pen count corrected to ${correctedCount}`
+      : "N/A";
   }
   const fillAmount = Number(lastFillEvent.actualFillAmount);
   const adjustedText = lastFillEvent.manuallyAdjusted ? " · adjusted" : "";
-  if (!Number.isFinite(fillAmount)) return "—";
-  return `Sheep ${sheepNumber} — added ${fillAmount}${adjustedText}`;
+  if (!Number.isFinite(fillAmount)) return "N/A";
+  return `Sheep ${sheepNumber}: added ${fillAmount}${adjustedText}`;
 }
 
 function formatPenStateModel(penState) {
@@ -15035,24 +14987,24 @@ function updatePenFillIntervalDisplay(refillEvents = getCurrentRunPenFillEvents(
 
   setText(
     elements.penFillAverageInterval,
-    averageInterval ? formatPenFillCountdownDisplay(averageInterval.averageSeconds) : "—"
+    averageInterval ? formatPenFillCountdownDisplay(averageInterval.averageSeconds) : "N/A"
   );
   setText(
     elements.penFillRecentIntervals,
     recentIntervals.length
       ? recentIntervals.map((interval) => formatPenFillCountdownDisplay(interval.seconds)).join(", ")
-      : "—"
+      : "N/A"
   );
 }
 
 function formatPenFullnessCatchSeconds(value) {
   const seconds = Number(value);
-  return Number.isFinite(seconds) && seconds >= 0 ? formatDurationValue(seconds) : "—";
+  return Number.isFinite(seconds) && seconds >= 0 ? formatDurationValue(seconds) : "N/A";
 }
 
 function formatPenFullnessCatchDifference(value) {
   const seconds = Number(value);
-  if (!Number.isFinite(seconds)) return "—";
+  if (!Number.isFinite(seconds)) return "N/A";
   if (seconds < -0.25) {
     return `Catch time was ${Math.abs(seconds).toFixed(2)}s faster after refill.`;
   }
@@ -15212,19 +15164,19 @@ function formatPenFillForecastCountdownTarget(target, point = null) {
   const label = target?.label || "Next refill";
   const targetEffectiveElapsedSeconds = Number(target?.targetEffectiveElapsedSeconds);
   const currentEffectiveElapsedSeconds = Number(getEffectiveElapsedSeconds());
-  if (!Number.isFinite(targetEffectiveElapsedSeconds) || !Number.isFinite(currentEffectiveElapsedSeconds)) return `${label} — Waiting for pace data`;
+  if (!Number.isFinite(targetEffectiveElapsedSeconds) || !Number.isFinite(currentEffectiveElapsedSeconds)) return `${label}: Waiting for pace data`;
 
   const remainingSeconds = targetEffectiveElapsedSeconds - currentEffectiveElapsedSeconds;
   if (remainingSeconds <= 0) {
     const overdueSeconds = Math.abs(remainingSeconds);
-    if (overdueSeconds < 1) return `${label} — Refill now`;
-    return `${label} — overdue by ${formatPenFillCountdownDisplay(overdueSeconds)}`;
+    if (overdueSeconds < 1) return `${label}: Refill now`;
+    return `${label}: overdue by ${formatPenFillCountdownDisplay(overdueSeconds)}`;
   }
-  if (point?.isCurrentFill) return `${label} — Refill now`;
+  if (point?.isCurrentFill) return `${label}: Refill now`;
 
   const dueClockSeconds = Number(target?.dueClockSeconds);
   const clockText = Number.isFinite(dueClockSeconds) ? formatPenFillClockAmPm(dueClockSeconds) : "";
-  return `${label} — Next refill in ${formatPenFillCountdownDisplay(remainingSeconds)}${clockText ? ` — about ${clockText}` : ""}`;
+  return `${label}: Next refill in ${formatPenFillCountdownDisplay(remainingSeconds)}${clockText ? `: about ${clockText}` : ""}`;
 }
 
 function updatePenStateDisplay() {
@@ -15248,9 +15200,9 @@ function updatePenStateDisplay() {
   };
 
   const setUnavailableDisplay = (modelText) => {
-    setText(elements.penStateCurrentCount, "—");
-    setRefillStatus("—");
-    setText(elements.penStateLastConfirmedFill, "—");
+    setText(elements.penStateCurrentCount, "N/A");
+    setRefillStatus("N/A");
+    setText(elements.penStateLastConfirmedFill, "N/A");
     updatePenFillAdjustButton(null);
     updatePenFillIntervalDisplay([]);
     setModel(modelText);
@@ -15274,7 +15226,7 @@ function updatePenStateDisplay() {
   });
 
   if (!penState) {
-    setUnavailableDisplay("—");
+    setUnavailableDisplay("N/A");
     return;
   }
 
@@ -15339,14 +15291,14 @@ function updatePenFillForecastDisplay() {
       const statusClass = statusClassByType[analysis?.status];
       if (statusClass) elements.penFillForecastStatus.classList.add(statusClass);
     }
-    setText(elements.penFillForecastStatus, analysis?.message || "—");
+    setText(elements.penFillForecastStatus, analysis?.message || "N/A");
   };
 
-  const setLastCatchOpportunity = (model = { status: "waiting", message: "—" }) => {
-    setText(elements.penFillLastCatchOpportunity, model?.message || "—");
+  const setLastCatchOpportunity = (model = { status: "waiting", message: "N/A" }) => {
+    setText(elements.penFillLastCatchOpportunity, model?.message || "N/A");
   };
 
-  const setFillStrategy = (planner = { status: "waiting", message: "—" }) => {
+  const setFillStrategy = (planner = { status: "waiting", message: "N/A" }) => {
     if (elements.penFillStrategyRecommendation) {
       elements.penFillStrategyRecommendation.classList.remove(...strategyClassNames);
       const strategyClassByStatus = {
@@ -15362,7 +15314,7 @@ function updatePenFillForecastDisplay() {
       const strategyClass = strategyClassByStatus[planner?.status] || "pen-fill-strategy-neutral";
       elements.penFillStrategyRecommendation.classList.add(strategyClass);
     }
-    setText(elements.penFillStrategyRecommendation, planner?.message || "—");
+    setText(elements.penFillStrategyRecommendation, planner?.message || "N/A");
   };
 
   const buildPlanner = (forecastPoints = [], remainingRunSeconds = null) => planFinalFillStrategy({
@@ -15377,24 +15329,24 @@ function updatePenFillForecastDisplay() {
     forecastPoints
   });
 
-  const setForecastDisplay = (nextText, finalText, assumptionText, analysis = { status: "waiting", message: "—" }, planner = buildPlanner(), options = {}) => {
+  const setForecastDisplay = (nextText, finalText, assumptionText, analysis = { status: "waiting", message: "N/A" }, planner = buildPlanner(), options = {}) => {
     if (options.resetCountdownTarget !== false) resetPenFillForecastCountdownTarget();
     setText(elements.penFillForecastNext, nextText);
     setText(elements.penFillForecastFinal, finalText);
     setText(elements.penFillForecastAssumption, assumptionText);
     setForecastStatus(analysis);
-    setLastCatchOpportunity(options.lastCatchOpportunity || { status: "waiting", message: "—" });
+    setLastCatchOpportunity(options.lastCatchOpportunity || { status: "waiting", message: "N/A" });
     setFillStrategy(planner);
     updatePenFillPlannerStrategyDetails({ planner });
   };
 
   if (!appState.recordType || appState.recordType === "none" || !getPenRule(appState.recordType)) {
-    setForecastDisplay("—", "—", "Select record type");
+    setForecastDisplay("N/A", "N/A", "Select record type");
     return;
   }
 
   if (!appState.runActive) {
-    setForecastDisplay("—", "—", "Start run");
+    setForecastDisplay("N/A", "N/A", "Start run");
     return;
   }
 
@@ -15402,9 +15354,9 @@ function updatePenFillForecastDisplay() {
   if (!Number.isFinite(avgCycleSeconds) || avgCycleSeconds <= 0) {
     setForecastDisplay(
       "Waiting for pace data",
-      "—",
+      "N/A",
       "Waiting for pace data",
-      { status: "waiting", message: "—" },
+      { status: "waiting", message: "N/A" },
       buildPlanner(),
       { lastCatchOpportunity: { status: "waiting", message: "Waiting for pace data" } }
     );
@@ -15414,7 +15366,7 @@ function updatePenFillForecastDisplay() {
   const rawElapsedSeconds = Number(getEffectiveElapsedSeconds());
   const rawRunDurationSeconds = Number(getCurrentRunDurationSeconds());
   if (!Number.isFinite(rawElapsedSeconds) || rawElapsedSeconds < 0 || !Number.isFinite(rawRunDurationSeconds) || rawRunDurationSeconds <= 0) {
-    setForecastDisplay("—", "—", "Waiting for valid run timing");
+    setForecastDisplay("N/A", "N/A", "Waiting for valid run timing");
     return;
   }
 
@@ -15514,7 +15466,7 @@ function updateCurrentSheepTimeLeft(requiredCycle, displayNowMs = getLiveDisplay
 
   const currentSheepRuntime = getCurrentSheepRuntimeSeconds(displayNowMs);
   if (!Number.isFinite(requiredCycle) || requiredCycle <= 0 || !Number.isFinite(currentSheepRuntime)) {
-    setText(elements.currentSheepTimeLeft, "—");
+    setText(elements.currentSheepTimeLeft, "N/A");
     elements.currentSheepTimeLeft.classList.add("on-pace-neutral");
     return;
   }
@@ -15555,7 +15507,7 @@ function updateTotalSheepTimeDisplay(requiredCycle, displayNowMs = getLiveDispla
   const lastSheep = appState.sheep.length ? appState.sheep[appState.sheep.length - 1] : null;
   const totalSheepTime = Number.isFinite(liveSheepRuntime) ? liveSheepRuntime : Number(lastSheep?.fullCycle);
   if (!Number.isFinite(totalSheepTime)) {
-    setText(elements.currentTotalSheepTime, "—");
+    setText(elements.currentTotalSheepTime, "N/A");
     elements.currentTotalSheepTime.classList.add("on-pace-neutral");
     return;
   }
@@ -15591,8 +15543,8 @@ function updateLivePanel() {
   setText(elements.motorState, getMotorStateDisplay());
   updateModeStatusUI();
   const uncertain=appState.runActive && !appState.simulationMode && appState.lastMotorState===null;
-  setText(elements.currentShear, uncertain ? "—" : formatSeconds(shearCurrent));
-  setText(elements.currentCatch, uncertain || appState.awaitingCatchBaseline ? "—" : formatSeconds(catchCurrent));
+  setText(elements.currentShear, uncertain ? "N/A" : formatSeconds(shearCurrent));
+  setText(elements.currentCatch, uncertain || appState.awaitingCatchBaseline ? "N/A" : formatSeconds(catchCurrent));
   updateTotalSheepTimeDisplay(calculateTargetMetrics().requiredCycle, liveDisplayNowMs);
   setText(elements.runClock, formatCountdown(preparedForNextRunBreak ? 0 : getEffectiveElapsedSeconds()));
   setText(elements.runCountdown, formatCountdown(countdownSeconds));
@@ -15631,7 +15583,7 @@ function updateStatsPanel() {
   setText(elements.totalSheep, String(appState.daySheep.length));
   const progress = dayProgress();
   setText(document.getElementById("dayOutlook"),outlookText());
-  setText(elements.officialSheepCount, progress.reported ? String(progress.accepted) : "—");
+  setText(elements.officialSheepCount, progress.reported ? String(progress.accepted) : "N/A");
   setText(elements.rejectedSheepCount, String(getRejectedDaySheepCount()));
   setText(elements.qualityRatingSummary, formatQualityRatingSummary());
   setText(elements.avgShear, formatSeconds(appState.currentStats.avgShear));
@@ -15639,8 +15591,8 @@ function updateStatsPanel() {
   setText(elements.avgCycle, formatSeconds(appState.currentStats.avgCycle));
   setText(elements.sheepPerHour, appState.currentStats.sheepPerHour.toFixed(2));
   updateMarkerAverageDisplays();
-  setText(elements.fastestSheepToday, fastest ? `#${fastest.number} — ${fastest.fullCycle.toFixed(3)}s` : "—");
-  setText(elements.slowestSheepToday, slowest ? `#${slowest.number} — ${slowest.fullCycle.toFixed(3)}s` : "—");
+  setText(elements.fastestSheepToday, fastest ? `#${fastest.number}: ${fastest.fullCycle.toFixed(3)}s` : "N/A");
+  setText(elements.slowestSheepToday, slowest ? `#${slowest.number}: ${slowest.fullCycle.toFixed(3)}s` : "N/A");
   const lastSheepNumberText = last ? ` (Sheep ${last.number})` : "";
   if (elements.lastCatchTimeLabel) {
     setText(elements.lastCatchTimeLabel, `Last catch time${lastSheepNumberText}:`);
@@ -15660,20 +15612,20 @@ function updateStatsPanel() {
     && Number.isFinite(target.requiredCycleRemaining)
     && target.requiredCycleRemaining > 0
     ? formatSeconds(target.requiredCycleRemaining)
-    : "—";
+    : "N/A";
   setText(elements.requiredCycleRemaining, requiredRemainingAverage);
   setText(elements.requiredRate, target.requiredRate.toFixed(2));
-  setText(elements.requiredDayTotalSheep, requiredDayTotalSheep === null ? "—" : String(requiredDayTotalSheep));
-  setText(elements.requiredRunTotalSheep, requiredRunTotalSheep === null ? "—" : String(requiredRunTotalSheep));
+  setText(elements.requiredDayTotalSheep, requiredDayTotalSheep === null ? "N/A" : String(requiredDayTotalSheep));
+  setText(elements.requiredRunTotalSheep, requiredRunTotalSheep === null ? "N/A" : String(requiredRunTotalSheep));
   const quarterTotals = calculateQuarterTotals(target);
-  setText(elements.requiredQuarterTotal, quarterTotals.requiredExact === null ? "—" : `${quarterTotals.requiredExact.toFixed(3)} sheep`);
+  setText(elements.requiredQuarterTotal, quarterTotals.requiredExact === null ? "N/A" : `${quarterTotals.requiredExact.toFixed(3)} sheep`);
   const livePredictions = getLiveTargetPacePredictions(target, quarterTotals);
   const displayPredictions = appState.currentCycle.motorOn && appState.targetPacePredictionSnapshot
     ? appState.targetPacePredictionSnapshot
     : buildTargetPacePredictionSnapshot(livePredictions);
-  setText(elements.predictedQuarterTotal, displayPredictions.predictedQuarterTotal === null ? "—" : String(displayPredictions.predictedQuarterTotal));
-  setText(elements.predictedHourTotal, displayPredictions.predictedHourTotal === null ? "—" : String(displayPredictions.predictedHourTotal));
-  setText(elements.projectedTotal, displayPredictions.projectedTotal === null ? "—" : String(displayPredictions.projectedTotal));
+  setText(elements.predictedQuarterTotal, displayPredictions.predictedQuarterTotal === null ? "N/A" : String(displayPredictions.predictedQuarterTotal));
+  setText(elements.predictedHourTotal, displayPredictions.predictedHourTotal === null ? "N/A" : String(displayPredictions.predictedHourTotal));
+  setText(elements.projectedTotal, displayPredictions.projectedTotal === null ? "N/A" : String(displayPredictions.projectedTotal));
   setText(elements.estimatedLastCatchTime, displayPredictions.estimatedLastCatchTime);
   setText(elements.timeSpareToBell, target.timeSpareText);
   setText(elements.maxCatchTime, livePredictions.maxCatchTime);
@@ -17400,7 +17352,7 @@ function createManualSaveSummary(payload, name) {
     status,
     sessionIdentity: getSessionIdentity(payload),
     runType: getTimeSystemLabel(payload?.runType),
-    dayClock: Number.isFinite(dayClockSeconds) ? formatSecondsFromMidnightClock(dayClockSeconds) : "—"
+    dayClock: Number.isFinite(dayClockSeconds) ? formatSecondsFromMidnightClock(dayClockSeconds) : "N/A"
   };
 }
 
@@ -17412,13 +17364,13 @@ function generateSuggestedManualSaveName(payload = getAutosavePayload()) {
   if (summary.runType) parts.push(summary.runType);
   parts.push(`Run ${summary.runNumber || 1}`);
   parts.push(`Day ${summary.dayClock || "00:00:00"}`);
-  return parts.join(" — ") || "Session — Run 1 — Day 00:00:00";
+  return parts.join(": ") || "Session: Run 1: Day 00:00:00";
 }
 
 function updateManualSessionStatus(message) {
   updateAutosaveUI();
   if (!elements.autosaveStatus || !message) return;
-  elements.autosaveStatus.textContent = `${elements.autosaveStatus.textContent} — ${message}`;
+  elements.autosaveStatus.textContent = `${elements.autosaveStatus.textContent}: ${message}`;
 }
 
 function getSessionExportFilename(exportedAt = new Date()) {
@@ -17460,15 +17412,15 @@ const PDF_EXPORT_MARGIN = 10;
 let pdfExportCursorY = PDF_EXPORT_MARGIN;
 let pdfExportGeneratedAtLabel = "";
 
-function getSafeText(elementOrId, fallback = "—") {
+function getSafeText(elementOrId, fallback = "N/A") {
   const element = typeof elementOrId === "string" ? document.getElementById(elementOrId) : elementOrId;
   if (!element) return fallback;
   const text = String(element.textContent || "").replace(/\s+/g, " ").trim();
-  return text || fallback;
+  return text === "\u2014" ? "N/A" : text || fallback;
 }
 
 function getPdfRunStatusLabel() {
-  const parts = [getSafeText("runStatus", "Idle"), getSafeText("runBadge", "")].filter((part) => part && part !== "—");
+  const parts = [getSafeText("runStatus", "Idle"), getSafeText("runBadge", "")].filter((part) => part && part !== "N/A");
   return parts.length ? parts.join(" • ") : "Idle";
 }
 
@@ -17479,7 +17431,7 @@ function isElementVisibleForPdf(elementOrId) {
   return true;
 }
 
-function getVisibleSafeText(elementOrId, fallback = "—") {
+function getVisibleSafeText(elementOrId, fallback = "N/A") {
   if (!isElementVisibleForPdf(elementOrId)) return fallback;
   return getSafeText(elementOrId, fallback);
 }
@@ -17541,12 +17493,12 @@ function clonePdfArray(value) {
 
 function formatPdfNumber(value, digits = 3) {
   const numberValue = Number(value);
-  return Number.isFinite(numberValue) ? numberValue.toFixed(digits) : "—";
+  return Number.isFinite(numberValue) ? numberValue.toFixed(digits) : "N/A";
 }
 
 function formatPdfDateTime(ms) {
   const numberValue = Number(ms);
-  if (!Number.isFinite(numberValue) || numberValue <= 0) return "—";
+  if (!Number.isFinite(numberValue) || numberValue <= 0) return "N/A";
   return formatClock(numberValue);
 }
 
@@ -17575,7 +17527,7 @@ function getPdfExportSnapshot() {
     sessionDate: elements.sessionDate?.value || appState.sessionDate || "",
     farm: elements.farmInput?.value || appState.farm || "",
     runNumber: Number(appState.currentRunIndex) + 1,
-    runType: elements.runType?.value || "—",
+    runType: elements.runType?.value || "N/A",
     recordType: getRecordTypeLabel(appState.recordType),
     runStatus: getPdfRunStatusLabel(),
     live: {
@@ -17629,7 +17581,7 @@ function addPdfSectionTitle(doc, title) {
 }
 
 function addPdfKeyValueTable(doc, rows) {
-  const body = rows.map((row) => [row[0] || "—", row[1] === undefined || row[1] === null || row[1] === "" ? "—" : String(row[1])]);
+  const body = rows.map((row) => [row[0] || "N/A", row[1] === undefined || row[1] === null || row[1] === "" ? "N/A" : String(row[1])]);
   addPdfDataTable(doc, ["Item", "Value"], body, { styles: { fontSize: 8 } });
 }
 
@@ -17702,8 +17654,8 @@ function exportPdf() {
 
   addPdfSectionTitle(doc, "1. Header / Report Info");
   addPdfKeyValueTable(doc, [
-    ["Session date", snapshot.sessionDate || "—"],
-    ["Event", snapshot.farm || "—"],
+    ["Session date", snapshot.sessionDate || "N/A"],
+    ["Event", snapshot.farm || "N/A"],
     ["Run number", snapshot.runNumber],
     ["Time system", snapshot.runType],
     ["Record type", snapshot.recordType],
@@ -17714,7 +17666,7 @@ function exportPdf() {
   addPdfKeyValueTable(doc, [
     ["Run sheep", snapshot.sheep.length],
     ["Day sheep", snapshot.daySheep.length],
-    ["Run accepted",receipts(appState.currentRunIndex).length ? getOfficialRunSheepCount() : "—"],
+    ["Run accepted",receipts(appState.currentRunIndex).length ? getOfficialRunSheepCount() : "N/A"],
     ["Run rejected",getRejectedRunSheepCount()],
     ["Motor", snapshot.live.motorState],
     ["Run clock", snapshot.live.runClock],
@@ -17754,14 +17706,14 @@ function exportPdf() {
     ["Refill events", snapshot.penFillEvents.length]
   ]);
   addPdfDataTable(doc, ["Sheep", "Amount", "Source", "Time", "Note"], snapshot.penFillEvents.map((event) => [
-    event.sheepNumber ?? event.physicalSheepTakenFromPen ?? "—",
-    event.actualFillAmount ?? event.fillAmount ?? event.refillAmount ?? "—",
-    event.source || "—",
+    event.sheepNumber ?? event.physicalSheepTakenFromPen ?? "N/A",
+    event.actualFillAmount ?? event.fillAmount ?? event.refillAmount ?? "N/A",
+    event.source || "N/A",
     formatReviewRunSnapshotEventClock({
       sheep:snapshot.sheep, runStartTime:appState.runStartTime,
       runStartDayClockSeconds:appState.dayClockStartSecondsFromMidnight
     },event),
-    event.note || event.reason || "—"
+    event.note || event.reason || "N/A"
   ]));
 
   addPdfSectionTitle(doc, "7. Trend Flags");
@@ -17773,18 +17725,18 @@ function exportPdf() {
 
   addPdfSectionTitle(doc, "8. 15-Minute Reviews");
   addPdfDataTable(doc, ["Range", "Sheep", "Avg cycle", "Delta", "Status"], snapshot.reviewBlocks.map((block) => [
-    block.range || "—",
-    block.count ?? "—",
-    Number.isFinite(Number(block.avgCycle)) ? `${Number(block.avgCycle).toFixed(3)}s` : "—",
-    block.deltaText || "—",
-    block.status || "—"
+    block.range || "N/A",
+    block.count ?? "N/A",
+    Number.isFinite(Number(block.avgCycle)) ? `${Number(block.avgCycle).toFixed(3)}s` : "N/A",
+    block.deltaText || "N/A",
+    block.status || "N/A"
   ]));
 
   addPdfSectionTitle(doc, "9. Trend Graph Data");
   addPdfDataTable(doc, ["Bucket", "Start", "Sheep", "Avg cycle", "Avg catch"], snapshot.trendBuckets.map((bucket) => [
-    bucket.key ?? "—",
-    Number.isFinite(Number(bucket.startElapsed)) ? formatCountdown(bucket.startElapsed) : "—",
-    bucket.count ?? "—",
+    bucket.key ?? "N/A",
+    Number.isFinite(Number(bucket.startElapsed)) ? formatCountdown(bucket.startElapsed) : "N/A",
+    bucket.count ?? "N/A",
     `${formatPdfNumber(bucket.avgCycle)}s`,
     `${formatPdfNumber(bucket.avgCatch)}s`
   ]));
@@ -17792,27 +17744,27 @@ function exportPdf() {
   if (snapshot.qualityRatings.length) {
     addPdfSectionTitle(doc, "10. Quality Ratings");
     addPdfDataTable(doc, ["Period", "Rating", "Official", "Rejected", "Warning", "Notes"], snapshot.qualityRatings.map((rating) => [
-      rating.periodNumber || "—",
-      rating.qualityRating || "—",
-      rating.officialCountForPeriod ?? "—",
-      rating.rejected ?? "—",
-      rating.officialWarning ? [rating.warningReason, rating.warningNotes].filter(Boolean).join(" — ") || "Yes" : "No",
+      rating.periodNumber || "N/A",
+      rating.qualityRating || "N/A",
+      rating.officialCountForPeriod ?? "N/A",
+      rating.rejected ?? "N/A",
+      rating.officialWarning ? [rating.warningReason, rating.warningNotes].filter(Boolean).join(": ") || "Yes" : "No",
       resultMeta(rating) + " " + rating.notes
     ]));
   }
 
   addPdfSectionTitle(doc, "11. Sheep Log");
   addPdfDataTable(doc, ["#", "Day #", "Status", "Start", "End", "Catch", "Shear", "Total", "Markers", "Notes"], snapshot.sheep.map((entry) => [
-    entry.number ?? "—",
-    entry.dayNumber ?? "—",
+    entry.number ?? "N/A",
+    entry.dayNumber ?? "N/A",
     "Timed",
     Number.isFinite(getFiniteClockNumber(entry.startDayClockSeconds)) ? formatSecondsFromMidnightClock(entry.startDayClockSeconds) : formatPdfDateTime(entry.startTime),
     Number.isFinite(getFiniteClockNumber(entry.endDayClockSeconds)) ? formatSecondsFromMidnightClock(entry.endDayClockSeconds) : formatPdfDateTime(entry.endTime),
     `${formatPdfNumber(entry.catchDuration)}s`,
     `${formatPdfNumber(entry.shearDuration)}s`,
     `${formatPdfNumber(entry.fullCycle)}s`,
-    getManualMarkersDisplayLabel(entry.manualMarkers || (entry.manualMarker ? [entry.manualMarker] : [])) || "—",
-    entry.note || entry.rejectedReason || "—"
+    getManualMarkersDisplayLabel(entry.manualMarkers || (entry.manualMarker ? [entry.manualMarker] : [])) || "N/A",
+    entry.note || entry.rejectedReason || "N/A"
   ]), { styles: { fontSize: 6 } });
 
   addPdfPageFooters(doc);
@@ -18421,6 +18373,7 @@ function restoreSessionPayload(raw, options = {}) {
       !raw.state.currentCycle || typeof raw.state.currentCycle!=="object" ||
       !raw.state.target || typeof raw.state.target!=="object" ||
       (raw.state.runActive && !Number.isFinite(raw.state.runStartTime))) return false;
+  resetReviewWindows();
   recordOrigin = savedAtMs - performance.now();
   const restoreTimeMs = savedAtMs;
   pollGeneration++;
@@ -20261,6 +20214,7 @@ function bindEvents() {
       closeAutosaveSettingsModal();
       closeShortcutSettingsModal();
       closeReviewRunModal();
+      closeRunHistoryModal();
     }
   }, { capture: true });
   if (elements.autosaveSettingsBtn) elements.autosaveSettingsBtn.addEventListener("click", openAutosaveSettingsModal);
@@ -20772,6 +20726,7 @@ function initialize() {
 initialize();
 if (isDashboardPage()) {
   bindAnalysis();
+  bindReviewUI();
   document.getElementById("eventsBtn").onclick=openEventReview;
   document.getElementById("eventRun").onchange=()=>listEventRows();
   document.getElementById("eventSheep").onchange=fillEventEditor;
