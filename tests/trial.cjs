@@ -112,6 +112,45 @@ async function test(){
     assert.equal(JSON.stringify(appState.sheep),before);
   `);
   fresh()(`
+    elements.recordType.value="strongWoolEwes";appState.recordType="strongWoolEwes";begin();
+    for(let i=0;i<5;i++)cycle();
+    const [a,b,c,d,e]=appState.sheep;
+    a.manualMarkers=[{type:"drink"},{type:"cutter"}];
+    b.manualMarkers=[{type:"comb"},{type:"cutter"}];b.note="Drink";
+    c.manualMarkers=[{type:"custom",label:"Awkward catch"}];
+    appState.penFillEvents=[
+      {id:"confirmed",sheepId:b.id,physicalSheepTakenFromPen:2,resultingPenCount:10,actualFillAmount:8,source:"full",runIndex:0},
+      {id:"assumed",sheepId:d.id,physicalSheepTakenFromPen:4,resultingPenCount:10,actualFillAmount:8,source:"assumedFull",runIndex:0},
+      {id:"undone",sheepId:e.id,physicalSheepTakenFromPen:5,resultingPenCount:10,actualFillAmount:8,source:"full",runIndex:0,undone:true}
+    ];
+    let alertClass="cutter";
+    elements.timingAlert.closest=()=>({classList:{contains:k=>k==="timing-alert-"+alertClass,add(){},remove(){}}});
+    let tv=liveTvSnapshot();
+    assert.deepEqual(Array.from(tv.rows[0].events),["drink","cutter"]);
+    assert.deepEqual(Array.from(tv.rows[1].events),["drink","comb","penRefill"]);
+    assert.deepEqual(Array.from(tv.rows[2].events),[]);
+    assert.deepEqual(Array.from(tv.rows[3].events),[]);
+    assert.deepEqual(Array.from(tv.rows[4].events),[]);
+    assert.equal(tv.alertType,"cutter");assert.equal("simulation" in tv,false);
+    alertClass="comb";assert.equal(liveTvSnapshot().alertType,"comb");
+    alertClass="drink";assert.equal(liveTvSnapshot().alertType,"drink");
+    elements.penRefillAlert.textContent="Refill now: add 8";
+    assert.equal(liveTvSnapshot().penAlert,"now"); // assumed fill may have already moved forecast
+    elements.penRefillAlert.textContent="N/A";
+    assert.equal(tvPenAlert({nextRefillAllowedInSheep:1}),"soon");
+    assert.equal(tvPenAlert({nextRefillAllowedInSheep:2}),"soon");
+    assert.equal(tvPenAlert({nextRefillAllowedInSheep:3}),"");
+    assert.equal(tvPenAlert({refillAllowedNow:true,nextRefillAllowedInSheep:0}),"now");
+    assert.equal(tvPenAlert(null),"");
+    const before=JSON.stringify(appState.sheep);
+    advance(240); // 410 s elapsed, next planned drink at 450 s
+    assert.equal(liveTvSnapshot().drinkSoon,true);
+    assert.equal(JSON.stringify(appState.sheep),before);
+    setPaused(true);tv=liveTvSnapshot();
+    assert.equal(tv.penAlert,"");assert.equal(tv.alertType,"");assert.ok(!tv.drinkSoon);
+  `);
+  console.log("TV activity icons, confirmed refill attribution, dashboard reminder cues and pause passed");
+  fresh()(`
     elements.targetSheepInput.value="720";
     begin();
     for(let i=0;i<5;i++)cycle(5,30);

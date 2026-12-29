@@ -1051,6 +1051,26 @@ function tvRecentTrend(rows,key){
   const change=paceChange(rows,key);
   return change && change.sustained ? {delta:change.delta,tone:change.delta<0?"good":"bad"} : null;
 }
+// TV uses the same confirmed marker associations as the sheep log. Full gear
+// changes already include a cutter; an exact legacy Drink note beside gear is
+// treated the same way as the Run Review. No suggested/inferred refill icons.
+function tvSheepEvents(entry,penEventsByRow){
+  const types=new Set(getSheepLogDisplayMarkersForEntry(entry,penEventsByRow).map(m=>m.type));
+  if((types.has("comb")||types.has("cutter"))&&/^drink$/i.test(String(entry.note||"").trim()))types.add("drink");
+  if(types.has("comb"))types.delete("cutter");
+  return ["drink","cutter","comb","penRefill"].filter(type=>types.has(type));
+}
+function tvTimingAlertType(){
+  const row=elements.timingAlert?.closest(".timing-alert-row");
+  return ["drink","cutter","comb","last-quarter"].find(type=>row?.classList.contains("timing-alert-"+type))||"";
+}
+function tvPenAlert(penState){
+  if(!penState)return "";
+  // The dashboard can latch "refill now" while an assumed fill updates its
+  // estimated pen count. Honour that reminder without mutating its latch.
+  if(penState.refillAllowedNow||/^refill now/i.test(tvRead("penRefillAlert")))return "now";
+  return [1,2].includes(penState.nextRefillAllowedInSheep)?"soon":"";
+}
 function liveTvSnapshot(){
   const m=calculateTargetMetrics(),outlook=dayOutlook(),progress=outlook.progress;
   const inRun=appState.runActive&&!appState.breakActive&&!appState.dayComplete;
@@ -1059,7 +1079,8 @@ function liveTvSnapshot(){
   const breakInfo=getBreakDisplayDetails();
   const quality=reviewQualitySummary({qualityRatings:appState.qualityRatings});
   const state=appState.dayComplete?"Day finished":appState.breakActive?(breakInfo.label||"Break"):appState.paused?"Paused":active?"Live":"Waiting to start";
-  const rows=appState.sheep.map((e,i)=>({number:e.number??i+1,catch:e.catchDuration,shear:e.shearDuration,total:e.fullCycle,elapsed:e.effectiveElapsedSeconds,marked:reviewObservedEntry(e)}));
+  const penEventsByRow=getPenFillMarkerEventsBySheepRow();
+  const rows=appState.sheep.map((e,i)=>({number:e.number??i+1,catch:e.catchDuration,shear:e.shearDuration,total:e.fullCycle,elapsed:e.effectiveElapsedSeconds,events:i>=appState.sheep.length-5?tvSheepEvents(e,penEventsByRow):[]}));
   const tod=getCurrentDayClockSeconds();
   const havePace=rows.length>0&&m.requiredCycle>0&&appState.currentStats.avgCycle>0;
   const runTarget=m.requiredRunSheep||null;
@@ -1079,7 +1100,8 @@ function liveTvSnapshot(){
   const penCount=penState&&Number.isFinite(penState.currentPenCount)?Math.max(0,Math.floor(penState.currentPenCount)):null;
   const assumed=penState&&(penState.source==="assumedFull"||penState.lastFillEvent?.source===PEN_FILL_EVENT_SOURCE.ASSUMED_FULL);
   const penSource=penState?(assumed?"Based on assumed refills":penState.source==="manualCorrection"?"Based on corrected count":"Based on recorded refills"):"—";
-  return {event:getCurrentEventName()||"Record event",state,simulation:appState.simulationMode,active,run:appState.currentRunIndex+1,runs:getScheduleSeconds().length,
+  const drinkState=active?getNextPlannedDrinkCountdownState():null;
+  return {event:getCurrentEventName()||"Record event",state,active,run:appState.currentRunIndex+1,runs:getScheduleSeconds().length,
     phase:appState.dayComplete?"finished":appState.breakActive?"break":appState.paused?"paused":active?"live":"waiting",
     breakLabel:appState.breakActive&&appState.paused?(breakInfo.label||"Break")+" · Paused":breakInfo.label,breakRemaining:breakInfo.remaining,breakNext:breakInfo.nextRun,breakStarts:breakInfo.nextRunStarts,breakWarning:breakInfo.warningText,
     clock:tod==null?"—":formatSecondsFromMidnightClockAmPm(tod),duration,elapsed,
@@ -1099,7 +1121,9 @@ function liveTvSnapshot(){
     pen:penCount,penSource,penUntil:penState&&Number.isFinite(penState.nextRefillAllowedInSheep)?Math.max(0,penState.nextRefillAllowedInSheep):null,penDue:!!penState?.refillAllowedNow,lastRefill:lastRefillText,penStatus:penState?(penState.refillAllowedNow?(active?"Refill now":"Refill due"):(penState.nextRefillAllowedInSheep+" sheep until refill")):"—",
     nextFill:penState?tvRead("penFillForecastNext").replace("Next refill in ","in "):"—",
     refill:active?tvRead("penFillEarlyReminder"):"—",
-    drink:active?tvRead("nextDrinkCountdown"):"—",alert:active?tvRead("timingAlert"):"—",rows};
+    penAlert:active?tvPenAlert(penState):"",
+    drink:active?tvRead("nextDrinkCountdown"):"—",drinkSoon:drinkState?.mode==="due-now"||drinkState?.mode==="countdown"&&drinkState.secondsUntilNextDrink<=60,
+    alert:active?tvRead("timingAlert"):"—",alertType:active?tvTimingAlertType():"",rows};
 }
 // Pull updates from the visible TV. This does not rely on a timer in the
 // background operator window; a reloaded dashboard can answer again.

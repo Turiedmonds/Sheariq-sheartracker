@@ -4,8 +4,8 @@ const screenEl=$("screen");
 let lastUpdate=null,lastData=null,lastGraphKey="",lastLogKey="";
 function applyTheme(mode){
  document.documentElement.dataset.theme=mode;
- $("theme").textContent=mode==="light"?"Dark mode":"Light mode";
- $("theme").setAttribute("aria-label",mode==="light"?"Switch to dark mode":"Switch to light mode");
+ const label=mode==="light"?"Switch to dark mode":"Switch to light mode";
+ $("theme").setAttribute("aria-label",label);$("theme").setAttribute("title",label);
  if(lastData)graph(lastData);
 }
 let theme="dark";try{if(localStorage.getItem("sheariq-tv-theme")==="light")theme="light";}catch{}
@@ -15,7 +15,15 @@ const num=(n,d=0)=>typeof n==="number"&&Number.isFinite(n)?n.toFixed(d):"—";
 const sec=n=>num(n,2)==="—"?"—":num(n,2)+" s";
 function resize(){screenEl.style.setProperty("--scale",Math.min(innerWidth/1600,innerHeight/900));if(lastData)graph(lastData);}
 addEventListener("resize",resize);resize();
-$("fullscreen").addEventListener("click",()=>document.documentElement.requestFullscreen?.().catch(()=>{}));
+$("fullscreen").addEventListener("click",()=>{
+ if(document.fullscreenElement)document.exitFullscreen?.().catch(()=>{});
+ else document.documentElement.requestFullscreen?.().catch(()=>{});
+});
+document.addEventListener("fullscreenchange",()=>{
+ const active=!!document.fullscreenElement,label=active?"Exit full screen":"Full screen";
+ $("fullscreen").setAttribute("aria-label",label);$("fullscreen").setAttribute("title",label);
+ $("fullscreenIcon").setAttribute("href",active?"#tv-icon-exit":"#tv-icon-fullscreen");
+});
 function put(id,value,tone=""){const el=$(id);el.textContent=value==null||value===""?"—":value;el.classList.remove("good","bad","due","paused","live");if(tone)el.classList.add(tone);}
 function timeDifference(n){
  if(!Number.isFinite(n))return {text:"—",tone:""};
@@ -58,12 +66,37 @@ function graph(d){
  g.lineWidth=1.6;g.strokeStyle=color("graph-line");g.beginPath();rows.forEach((r,i)=>i?g.lineTo(x(r.elapsed),y(r.total)):g.moveTo(x(r.elapsed),y(r.total)));g.stroke();
  for(const r of rows){g.fillStyle=d.required>0?(r.total<=d.required?color("good"):color("bad")):color("muted");g.beginPath();g.arc(x(r.elapsed),y(r.total),3.4,0,Math.PI*2);g.fill();}
 }
+const EVENT_LABELS=Object.freeze({drink:"Drink",cutter:"Cutter change",comb:"Comb / handpiece change",penRefill:"Pen refill","last-quarter":"Last quarter"});
+function createEventIcon(type){
+ const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg"),use=document.createElementNS(ns,"use"),title=document.createElementNS(ns,"title");
+ svg.setAttribute("class","event-icon icon-"+type);svg.setAttribute("role","img");svg.setAttribute("aria-label",EVENT_LABELS[type]);
+ title.textContent=EVENT_LABELS[type];use.setAttribute("href","#tv-icon-"+type);svg.append(title,use);return svg;
+}
+function renderRefillCue(d){
+ const due=!!d.penDue||d.penAlert==="now";
+ const soon=d.penAlert==="soon";
+ put("penUntil",due?(d.active?"REFILL NOW":"Due"):num(d.penUntil));
+ $("penUntilLabel").textContent=due?"Refill due":"Sheep until refill";
+ const box=$("penUntil").parentElement;
+ box.classList.toggle("refill-due",due&&d.active);
+ box.classList.toggle("refill-soon",soon&&d.active&&!due);
+ box.classList.toggle("refill-compact",due);
+ const reminder=d.active&&d.refill!=="—"&&!due?d.refill:"";
+ $("refill").textContent=reminder||"";
+}
+function renderActivityCues(d){
+ const type=d.active&&EVENT_LABELS[d.alertType]&&d.alertType!=="penRefill"?d.alertType:"";
+ const icon=$("alertIcon");
+ icon.hidden=!type;icon.setAttribute("class","event-icon"+(type?" icon-"+type:""));
+ $("alertIconUse").setAttribute("href",type?"#tv-icon-"+type:"");
+ $("alertBox").classList.toggle("activity-active",!!type);
+ $("drinkBox").classList.toggle("activity-active",!!d.active&&!!d.drinkSoon);
+}
 function render(d){
  lastData=d;
  const isBreak=d.phase==="break"||d.phase==="finished";
  screenEl.classList.toggle("break-mode",isBreak);
  document.querySelector(".break-panel").hidden=!isBreak;
- $("simulation").hidden=!d.simulation;
  const status="Run "+d.run+(d.phase==="paused"||d.phase==="break"||d.phase==="finished"||d.phase==="waiting"?" · "+d.state:"");
  put("event",d.event);put("clock",d.clock);put("state",status);
  put("timed",d.timed,isBreak&&Number.isFinite(d.runTarget)?(d.timed>=d.runTarget?"good":"bad"):"");
@@ -76,13 +109,9 @@ function render(d){
  for(const id of ["countdownLabel","countdown","catchNow","shearNow","currentLeft","pen","nextFill","lastRefill","drink","alert"])put(id,d[id]);
  put("current",Number.isFinite(d.current)?d.current.toFixed(3)+"s":"—",d.currentTone);
  put("currentLeft",d.currentLeft,d.currentTone);
- put("penUntil",d.penDue?"REFILL NOW":num(d.penUntil),d.penDue?"bad":"");
- $("penUntilLabel").textContent=d.penDue?"Refill due":"Sheep until refill";
- $("penUntil").parentElement.classList.toggle("due",d.penDue);
- if(d.penDue&&!d.active){put("penUntil","Due");$("penUntil").parentElement.classList.remove("due");}
- $("refill").textContent=d.active&&d.refill!=="—"&&!d.penDue?d.refill:"";
+ renderRefillCue(d);
  const alertText=d.alert==="—"?(d.active?"No timing alerts":"—"):d.alert;put("alert",alertText);
- for(const id of ["drink","alert"]){const val=String(d[id]);$(id).parentElement.classList.toggle("due",/due|now|last quarter|delay|in [0-9]+s/i.test(val));}
+ renderActivityCues(d);
  for(const id of ["avgCatch","avgShear","avgTotal","required"])put(id,sec(d[id]),id==="avgTotal"&&d.avgTotal!=null&&d.required>0?(d.avgTotal<=d.required?"good":"bad"):"");
  trend("catchTrend",d.catchTrend);trend("shearTrend",d.shearTrend);
  put("hourly",num(d.hourly,1));
@@ -104,9 +133,19 @@ function render(d){
  }
  const recent=d.rows.slice(-5).reverse(), logKey=JSON.stringify([recent,d.required]);
  if(logKey!==lastLogKey){
-  const log=$("log");log.replaceChildren();for(const r of recent){const tr=document.createElement("tr");for(const v of [r.number,num(r.catch,2),num(r.shear,2),num(r.total,2)]){const td=document.createElement("td");td.textContent=v;tr.append(td);}if(d.required>0&&Number.isFinite(r.total))tr.lastElementChild.className=r.total<=d.required?"good":"bad";log.append(tr);}lastLogKey=logKey;
+  const log=$("log");log.replaceChildren();
+  for(const r of recent){
+   const tr=document.createElement("tr"),number=document.createElement("td"),group=document.createElement("span");
+   group.className="sheep-id";const sheep=document.createElement("span");sheep.textContent=r.number;group.append(sheep);
+   const icons=document.createElement("span");icons.className="sheep-events";
+   for(const type of (r.events||[])){if(EVENT_LABELS[type])icons.append(createEventIcon(type));}
+   group.append(icons);number.append(group);tr.append(number);
+   for(const v of [num(r.catch,2),num(r.shear,2),num(r.total,2)]){const td=document.createElement("td");td.textContent=v;tr.append(td);}
+   if(d.required>0&&Number.isFinite(r.total))tr.lastElementChild.className=r.total<=d.required?"good":"bad";log.append(tr);
+  }
+  lastLogKey=logKey;
  }
- const graphKey=JSON.stringify([d.run,d.rows,d.required,d.duration]);
+ const graphKey=JSON.stringify([d.run,d.rows.map(r=>[r.elapsed,r.total]),d.required,d.duration]);
  if(graphKey!==lastGraphKey){updatePaceCounts(d.rows,d.required);graph(d);lastGraphKey=graphKey;}
 
 }

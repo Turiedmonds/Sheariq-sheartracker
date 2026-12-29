@@ -108,7 +108,12 @@ async function main(){
     const tv=await popupPromise;
     await tv.setViewportSize({width:1920,height:1080});
     await tv.waitForFunction(()=>!document.getElementById("screen").classList.contains("stale"));
-    assert.equal(await tv.locator("#simulation").isVisible(),true);
+    assert.equal(await tv.locator("#simulation").count(),0);
+    assert.equal(await tv.locator("#theme svg use").getAttribute("href"),"#tv-icon-theme");
+    assert.equal(await tv.locator("#fullscreen svg use").getAttribute("href"),"#tv-icon-fullscreen");
+    await page.evaluate(()=>{const last=appState.sheep.at(-1);if(last){last.manualMarkers=[{type:"drink"},{type:"cutter"}];}});
+    await tv.waitForFunction(()=>document.querySelectorAll("#log .icon-drink,#log .icon-cutter").length>=2);
+    assert.equal(await tv.locator("#log .icon-drink").first().getAttribute("aria-label"),"Drink");
     await tv.locator("#theme").click();
     assert.equal(await tv.locator("html").getAttribute("data-theme"),"light");
     await tv.locator("#theme").click();

@@ -1,11 +1,22 @@
 <!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SHEAR iQ – Live TV</title><link rel="stylesheet" href="tv.css"></head>
-<body><main id="screen" class="stale">
+<body>
+<svg class="icon-library" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="tv-icon-theme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor"/></symbol>
+  <symbol id="tv-icon-fullscreen" viewBox="0 0 24 24"><path d="M9 3H3v6M15 3h6v6M3 15v6h6m12-6v6h-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="tv-icon-exit" viewBox="0 0 24 24"><path d="M3 9h6V3m12 6h-6V3M9 21v-6H3m12 6v-6h6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="tv-icon-drink" viewBox="0 0 32 32"><path d="M16 2C12 9 5 16 5 21a11 11 0 0 0 22 0C27 16 20 9 16 2Z" fill="currentColor"/><path d="M10 20q-1 6 5 8" fill="none" stroke="white" stroke-width="1.5" stroke-linecap="round"/></symbol>
+  <symbol id="tv-icon-cutter" viewBox="0 0 80 64"><path d="M4 5L22 27 28 6 40 28 52 6 58 27 76 5 70 40Q67 55 55 52L40 47 25 52Q13 55 10 40Z" fill="currentColor" fill-rule="evenodd"/><path d="M4 5l18 22-6 7Zm24 1 12 22-7 8ZM52 6l6 21-12 9ZM76 5l-6 35-7-6Z" fill="var(--icon-detail)"/><circle cx="25" cy="42" r="5.5" fill="var(--card)"/><circle cx="55" cy="42" r="5.5" fill="var(--card)"/></symbol>
+  <symbol id="tv-icon-comb" viewBox="0 0 80 64"><path d="M2 5H78L69 45Q63 49 63 59H50V46H30V59H17Q17 49 11 45Z" fill="currentColor"/><path d="M5 4l2.4 26 2.8-26m.7 0 2.4 26 2.8-26m.7 0 2.4 26 2.8-26m.7 0 2.4 26 2.8-26m.7 0 2.4 26 2.8-26m.7 0 2.4 26 2.8-26m.7 0 2.4 26 2.8-26m.7 0 2.4 26 2.8-26m.7 0 2.4 26 2.8-26m.7 0 2.4 26 2.8-26m.7 0 2.4 26 2.8-26m.7 0 2.4 26 2.8-26" fill="var(--card)"/><path d="M12 36Q40 42 68 36" fill="none" stroke="var(--icon-detail)" stroke-width="2"/></symbol>
+  <symbol id="tv-icon-penRefill" viewBox="0 0 64 56"><g fill="currentColor"><circle cx="15" cy="24" r="10"/><circle cx="25" cy="16" r="11"/><circle cx="38" cy="20" r="11"/><circle cx="20" cy="34" r="12"/><circle cx="35" cy="33" r="12"/><ellipse cx="49" cy="27" rx="10" ry="12"/><ellipse cx="53" cy="17" rx="7" ry="3" transform="rotate(-25 53 17)"/></g><path d="M15 39v11m9-11v11m11-11v11m7-13v13" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><circle cx="53" cy="25" r="2" fill="var(--card)"/></symbol>
+  <symbol id="tv-icon-last-quarter" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 3v9H3A9 9 0 0 1 12 3Z" fill="currentColor"/></symbol>
+</svg>
+<main id="screen" class="stale">
 <header>
-  <div class="event-block"><div id="event">Record event</div><div class="status-row"><span id="state">Connecting</span><span id="simulation" hidden>SIMULATION</span></div></div>
+  <div class="event-block"><div id="event">Record event</div><div class="status-row"><span id="state">Connecting</span></div></div>
   <div class="clock-block"><label>Official time</label><strong id="clock">—</strong></div>
-  <div class="controls"><button id="theme" type="button" aria-label="Switch to light mode">Light mode</button><button id="fullscreen" type="button" aria-label="Full screen">Full screen</button></div>
+  <div class="controls"><button id="theme" type="button" aria-label="Switch to light mode" title="Switch to light mode"><svg aria-hidden="true"><use href="#tv-icon-theme"/></svg></button><button id="fullscreen" type="button" aria-label="Full screen" title="Full screen"><svg aria-hidden="true"><use id="fullscreenIcon" href="#tv-icon-fullscreen"/></svg></button></div>
 </header>
 <section id="connection" role="status"><div><strong id="connectionTitle">Connecting to dashboard…</strong><small id="connectionDetail">Waiting for live figures.</small></div><button id="reconnect" type="button">Retry now</button></section>
 <section class="summary">
@@ -43,7 +54,7 @@
   <div><label id="breakNext">Next run</label><strong id="breakStarts">—</strong><small id="breakStatus"></small></div>
   <div><label>Completed run</label><strong id="breakCount">—</strong><small id="breakResult">—</small></div>
 </section>
-<section class="reminders"><div class="notice"><label>Timing alert</label><strong id="alert">—</strong></div><div class="drink"><label>Next drink</label><strong id="drink">—</strong></div></section>
+<section class="reminders"><div class="notice" id="alertBox"><svg id="alertIcon" class="event-icon" hidden aria-hidden="true"><use id="alertIconUse"/></svg><label>Timing alert</label><strong id="alert">—</strong></div><div class="drink" id="drinkBox"><svg class="event-icon icon-drink" aria-hidden="true"><use href="#tv-icon-drink"/></svg><label>Next drink</label><strong id="drink">—</strong></div></section>
 <section class="bottom">
   <article class="graph"><h2>Run pace <small>Seconds / sheep <i class="good">● <b id="paceFast">—</b> on / under</i><i class="bad">● <b id="paceSlow">—</b> over</i><i class="reference">– – Required</i></small></h2><canvas id="pace" width="1050" height="235" aria-label="Run pace graph"></canvas></article>
   <article class="log"><h2>Latest sheep <small>Seconds</small></h2><table><thead><tr><th>Sheep</th><th>Catch</th><th>Shear</th><th>Total</th></tr></thead><tbody id="log"></tbody></table></article>

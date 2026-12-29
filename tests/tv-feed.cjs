@@ -56,4 +56,17 @@ vm.runInContext("updatePaceCounts([],44)",ctx);
 assert.equal(node("paceFast").textContent,0);assert.equal(node("paceSlow").textContent,0);
 vm.runInContext("updatePaceCounts([],null)",ctx);
 assert.equal(node("paceFast").textContent,"—");assert.equal(node("paceSlow").textContent,"—");
-console.log("TV requests, late replies, disconnection/recovery, opener closure and graph counts passed.");
+// Receiver visual cue state: only pen refill pulses; paused or recovered counts do not.
+node("penUntil").parentElement=node("refillBox");
+function cue(d){scope.sample=d;vm.runInContext("renderRefillCue(sample);renderActivityCues(sample)",ctx);}
+cue({active:true,penUntil:3,penAlert:"",refill:"—",alertType:"",drinkSoon:false});
+assert.equal(node("penUntil").textContent,"3");assert.ok(!node("refillBox").classList.contains("refill-soon"));
+cue({active:true,penUntil:2,penAlert:"soon",refill:"—",alertType:"cutter",drinkSoon:true});
+assert.ok(node("refillBox").classList.contains("refill-soon"));assert.ok(node("alertBox").classList.contains("activity-active"));assert.ok(node("drinkBox").classList.contains("activity-active"));
+cue({active:true,penUntil:8,penAlert:"now",refill:"—",alertType:"comb"});
+assert.equal(node("penUntil").textContent,"REFILL NOW");assert.ok(node("refillBox").classList.contains("refill-due"));assert.ok(!node("refillBox").classList.contains("refill-soon"));
+cue({active:false,penUntil:0,penDue:true,penAlert:"",refill:"—",alertType:"drink",drinkSoon:true});
+assert.equal(node("penUntil").textContent,"Due");assert.ok(!node("refillBox").classList.contains("refill-due"));assert.ok(!node("alertBox").classList.contains("activity-active"));
+cue({active:true,penUntil:8,penAlert:"",refill:"—"});
+assert.equal(node("penUntil").textContent,"8");assert.ok(!node("refillBox").classList.contains("refill-due"));
+console.log("TV requests, late replies, disconnection/recovery, opener closure, graph counts and activity/refill cues passed.");
