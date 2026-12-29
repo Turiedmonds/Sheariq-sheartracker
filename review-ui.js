@@ -1047,11 +1047,15 @@ function tvPaceDifference(text){
   if(match) return {text:match[1]+" s "+(match[2]==="spare"?"faster":"slower"),tone:match[2]==="spare"?"good":"bad"};
   return /^On target/i.test(text)?{text:"On target",tone:"good"}:{text:"—",tone:""};
 }
+function tvRecentTrend(rows,key){
+  const change=paceChange(rows,key);
+  return change && change.sustained ? {delta:change.delta,tone:change.delta<0?"good":"bad"} : null;
+}
 function liveTvSnapshot(){
   const m=calculateTargetMetrics(),outlook=dayOutlook(),progress=outlook.progress;
   const inRun=appState.runActive&&!appState.breakActive&&!appState.dayComplete;
   const active=inRun&&!appState.paused;
-  const duration=getCurrentRunDurationSeconds(),elapsed=Math.max(0,getEffectiveElapsedSeconds());
+  const duration=getCurrentRunDurationSeconds(),elapsed=appState.breakActive||appState.dayComplete?duration:Math.max(0,getEffectiveElapsedSeconds());
   const breakInfo=getBreakDisplayDetails();
   const quality=reviewQualitySummary({qualityRatings:appState.qualityRatings});
   const state=appState.dayComplete?"Day finished":appState.breakActive?(breakInfo.label||"Break"):appState.paused?"Paused":active?"Live":"Waiting to start";
@@ -1062,29 +1066,38 @@ function liveTvSnapshot(){
   // Copy the actual operator predictions, including its held target prediction
   // during a shear and its independently updating final-catch prediction.
   const projectedText=tvRead("projectedTotal");
-  const runProjected=havePace&&/^\d+$/.test(projectedText)?Number(projectedText):null;
+  const runProjected=(appState.breakActive||appState.dayComplete)?m.paceSheepDoneThisRun:havePace&&/^\d+$/.test(projectedText)?Number(projectedText):null;
   const pace=havePace?tvPaceDifference(tvRead("catchPrediction")):{text:"—",tone:""};
   const runAhead=havePace?m.paceSheepDoneThisRun-Math.min(elapsed,duration)/m.requiredCycle:null;
+  const runAheadSeconds=runAhead===null?null:runAhead*m.requiredCycle;
+  const currentKnown=active&&!appState.awaitingCatchBaseline&&!appState.recoveryPending&&!appState.uncertainRecoveryActive
+    &&(appState.simulationMode||appState.lastMotorState!==null);
+  const currentSeconds=currentKnown?getCurrentSheepRuntimeSeconds():null;
+  const currentTone=Number.isFinite(currentSeconds)&&m.requiredCycle>0?(currentSeconds<=m.requiredCycle?"good":"bad"):"";
+  const lastRefill=getLatestPenFillEvent(getActivePenFillMarkerEventsForCurrentRun());
+  const lastRefillText=lastRefill?("Sheep "+getPenFillDisplaySheepNumber(lastRefill)+" · +"+lastRefill.actualFillAmount):"—";
   const penState=inRun?getCurrentPenStateFromEvents():null;
   const penCount=penState&&Number.isFinite(penState.currentPenCount)?Math.max(0,Math.floor(penState.currentPenCount)):null;
   const assumed=penState&&(penState.source==="assumedFull"||penState.lastFillEvent?.source===PEN_FILL_EVENT_SOURCE.ASSUMED_FULL);
   const penSource=penState?(assumed?"Based on assumed refills":penState.source==="manualCorrection"?"Based on corrected count":"Based on recorded refills"):"—";
   return {event:getCurrentEventName()||"Record event",state,simulation:appState.simulationMode,active,run:appState.currentRunIndex+1,runs:getScheduleSeconds().length,
+    phase:appState.dayComplete?"finished":appState.breakActive?"break":appState.paused?"paused":active?"live":"waiting",
+    breakLabel:appState.breakActive&&appState.paused?(breakInfo.label||"Break")+" · Paused":breakInfo.label,breakRemaining:breakInfo.remaining,breakNext:breakInfo.nextRun,breakStarts:breakInfo.nextRunStarts,breakWarning:breakInfo.warningText,
     clock:tod==null?"—":formatSecondsFromMidnightClockAmPm(tod),duration,elapsed,
     countdown:appState.breakActive?breakInfo.remaining:inRun?formatCountdown(getRunCountdownSeconds()):"—",
     countdownLabel:appState.breakActive?"Break remaining":"Run remaining",
     timed:m.physicalSheepDoneThisRun,dayTimed:getPhysicalDaySheepCount(),official:progress.reported?progress.accepted:null,rejected:progress.reported?progress.rejected:null,
     rating:quality.latest?quality.latest.r.qualityRating:null,dayRating:quality.mean,warnings:quality.warnings,
-    current:active?tvRead("currentTotalSheepTime"):"—",catchNow:active?tvRead("currentCatch"):"—",shearNow:active?tvRead("currentShear"):"—",
-    currentLeft:active?tvRead("currentSheepTimeLeft").replace(/^(Over time by )(.+)$/,"$2 over").replace(/ remaining$/," left"):"—",
+    current:Number.isFinite(currentSeconds)?currentSeconds:null,currentTone,catchNow:active?tvRead("currentCatch"):"—",shearNow:active?tvRead("currentShear"):"—",
+    currentLeft:Number.isFinite(currentSeconds)&&m.requiredCycle>0?Math.abs(m.requiredCycle-currentSeconds).toFixed(2)+" s "+(currentSeconds<=m.requiredCycle?"left":"over"):"—",
     avgCatch:rows.length?appState.currentStats.avgCatch:null,avgShear:rows.length?appState.currentStats.avgShear:null,avgTotal:rows.length?appState.currentStats.avgCycle:null,
     hourly:rows.length?appState.currentStats.sheepPerHour:null,
     runTarget,dayTarget:m.requiredDaySheep||null,required:m.requiredCycle||null,
-    runAhead,runProjected,projected:outlook.projected,paceDifference:pace.text,paceTone:pace.tone,
+    runAhead,runAheadSeconds,runProjected,catchTrend:tvRecentTrend(appState.sheep,"catchDuration"),shearTrend:tvRecentTrend(appState.sheep,"shearDuration"),projected:outlook.projected,paceDifference:pace.text,paceTone:pace.tone,
     targetCatch:havePace?tvRead("estimatedLastCatchTime").replace("Not reachable before end of run","Not reachable"):"—",finalCatch:rows.length?tvRead("maxCatchTime"):"—",
     targetMargin:havePace?tvRead("timeSpareToBell").replace(/^Projected to catch target sheep /,"").replace(/end of run/,"the bell"):"—",
     marginTone:havePace&&m.timeSpareIsAhead!==null?(m.timeSpareIsAhead?"good":"bad"):"",
-    pen:penCount,penSource,penStatus:penState?(penState.refillAllowedNow?(active?"Refill now":"Refill due"):(penState.nextRefillAllowedInSheep+" sheep until refill")):"—",
+    pen:penCount,penSource,penUntil:penState&&Number.isFinite(penState.nextRefillAllowedInSheep)?Math.max(0,penState.nextRefillAllowedInSheep):null,penDue:!!penState?.refillAllowedNow,lastRefill:lastRefillText,penStatus:penState?(penState.refillAllowedNow?(active?"Refill now":"Refill due"):(penState.nextRefillAllowedInSheep+" sheep until refill")):"—",
     nextFill:penState?tvRead("penFillForecastNext").replace("Next refill in ","in "):"—",
     refill:active?tvRead("penFillEarlyReminder"):"—",
     drink:active?tvRead("nextDrinkCountdown"):"—",alert:active?tvRead("timingAlert"):"—",rows};

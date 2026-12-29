@@ -108,7 +108,12 @@ async function main(){
     const tv=await popupPromise;
     await tv.setViewportSize({width:1920,height:1080});
     await tv.waitForFunction(()=>!document.getElementById("screen").classList.contains("stale"));
-    assert.ok((await tv.locator("#state").textContent()).includes("SIMULATION"));
+    assert.equal(await tv.locator("#simulation").isVisible(),true);
+    await tv.locator("#theme").click();
+    assert.equal(await tv.locator("html").getAttribute("data-theme"),"light");
+    await tv.locator("#theme").click();
+    assert.equal(await tv.locator("html").getAttribute("data-theme"),"dark");
+    assert.equal(await tv.locator(".graph h2").textContent().then(t=>t.includes("Event")),false);
     assert.equal(await tv.locator("header img").count(),0);
     assert.equal(await tv.locator("#official").textContent(),"—");
     assert.ok((await tv.locator("#countdown").getAttribute("class")).includes("hero"));
@@ -120,6 +125,10 @@ async function main(){
       await tv.setViewportSize({width,height});
       await tv.waitForFunction(()=>{const r=document.getElementById("screen").getBoundingClientRect();return r.left>=-1&&r.top>=-1&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1;});
     }
+    await page.evaluate(()=>finishRunAndEnterBreak());
+    await tv.waitForFunction(()=>document.getElementById("screen").classList.contains("break-mode"));
+    assert.equal(await tv.locator(".break-panel").isVisible(),true);
+    assert.equal(await tv.locator(".reminders").isVisible(),false);
     await page.evaluate(()=>clearInterval(liveTvInterval));
     await tv.waitForFunction(()=>document.getElementById("screen").classList.contains("stale"));
     assert.match(await tv.locator("#connection").textContent(),/disconnected/i);

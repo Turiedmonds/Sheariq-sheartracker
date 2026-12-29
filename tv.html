@@ -3,44 +3,49 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SHEAR iQ – Live TV</title><link rel="stylesheet" href="tv.css"></head>
 <body><main id="screen" class="stale">
 <header>
-  <div class="event-block"><div id="event">Record event</div><div class="status-row"><span id="state">Connecting</span></div></div>
+  <div class="event-block"><div id="event">Record event</div><div class="status-row"><span id="state">Connecting</span><span id="simulation" hidden>SIMULATION</span></div></div>
   <div class="clock-block"><label>Official time</label><strong id="clock">—</strong></div>
-  <button id="fullscreen" type="button" aria-label="Full screen">Full screen</button>
+  <div class="controls"><button id="theme" type="button" aria-label="Switch to light mode">Light mode</button><button id="fullscreen" type="button" aria-label="Full screen">Full screen</button></div>
 </header>
 <section id="connection" role="status">Connecting to operator dashboard…</section>
 <section class="summary">
   <article><label>Sheep shorn this run</label><strong id="timed">—</strong><small id="runTarget">—</small></article>
-  <article><label>Total sheep shorn today</label><strong id="dayTimed">—</strong><small id="dayTarget">—</small></article>
+  <article><label>Total sheep shorn today</label><strong id="dayTimed">—</strong><small id="dayTarget">—</small><small id="dayProjectionLine">Predicted today: <b id="projected">—</b></small></article>
   <article><label>Official count today</label><strong id="official">—</strong><small id="rejected">Rejects: —</small></article>
   <article><label>Latest quality rating</label><strong id="rating">—</strong><small id="dayRating">Day average: —</small></article>
 </section>
 <section class="panels">
   <article class="timing"><h2>Timing</h2><label id="countdownLabel">Run remaining</label><strong class="hero" id="countdown">—</strong>
-    <div class="line"><span>Current sheep time</span><b id="current">—</b></div>
+    <div class="current-time"><label>Current sheep time</label><strong id="current">—</strong><small id="currentLeft">—</small></div>
     <div class="line"><span>Catch time</span><b id="catchNow">—</b></div>
     <div class="line"><span>Shear time</span><b id="shearNow">—</b></div>
-    <div class="line"><span>Time left on sheep</span><b id="currentLeft">—</b></div>
   </article>
   <article class="performance"><h2>Performance</h2><label>Average time per sheep</label><strong class="hero" id="avgTotal">—</strong>
-    <div class="line"><span>Average catch</span><b id="avgCatch">—</b></div>
-    <div class="line"><span>Average shear</span><b id="avgShear">—</b></div>
+    <div class="line required-line"><span>Required per sheep</span><b id="required">—</b></div>
+    <div class="trend-row"><div class="line"><span>Average catch</span><b id="avgCatch">—</b></div><small id="catchTrend" class="trend">—</small></div>
+    <div class="trend-row"><div class="line"><span>Average shear</span><b id="avgShear">—</b></div><small id="shearTrend" class="trend">—</small></div>
     <div class="line"><span>Sheep per hour</span><b id="hourly">—</b></div>
-    <div class="line"><span>Required per sheep</span><b id="required">—</b></div>
   </article>
   <article class="target"><h2>Run target &amp; pace</h2>
-    <div class="target-top"><div><label>Position against target</label><strong id="runAhead">—</strong></div><div class="projected-block"><label>Predicted run total</label><strong id="runProjected">—</strong><small id="projectedStatus">—</small></div></div>
+    <div class="target-top"><div><label>Time ahead / behind target</label><strong id="runAhead">—</strong></div><div class="projected-block"><label>Predicted run total</label><strong id="runProjected">—</strong><small id="projectedStatus">—</small></div></div>
     <div class="catch-predictions"><div><label>Predicted target catch</label><strong id="targetCatch">—</strong><small id="targetMargin">—</small></div><div><label>Predicted final catch</label><strong id="finalCatch">—</strong></div></div>
-    <div class="line"><span>Pace difference per sheep</span><b id="paceDifference">—</b></div>
-    <div class="line"><span>Predicted total today</span><b id="projected">—</b></div>
+    <div class="line pace-line"><span>Average pace vs required</span><b id="paceDifference">—</b></div>
   </article>
-  <article class="pen"><h2>Pen refill</h2><label>Sheep in pen</label><div class="pen-count"><strong id="pen">—</strong><b id="penStatus">—</b></div><small id="penSource">—</small>
+  <article class="pen"><h2>Pen refill</h2>
+    <div class="pen-count"><div><label>Estimated sheep in pen</label><strong id="pen">—</strong></div><div class="refill-count"><label id="penUntilLabel">Sheep until refill</label><strong id="penUntil">—</strong></div></div>
     <div class="next-refill"><label>Next refill</label><strong id="nextFill">—</strong></div>
-    <div id="refill" class="refill-notice">—</div>
+    <div id="refill" class="refill-notice"></div>
+    <div class="line last-refill"><span>Last refill</span><b id="lastRefill">—</b></div>
   </article>
+</section>
+<section class="break-panel" hidden>
+  <div><label id="breakLabel">Break</label><strong id="breakRemaining">—</strong><small id="breakWarning"></small></div>
+  <div><label id="breakNext">Next run</label><strong id="breakStarts">—</strong><small id="breakStatus"></small></div>
+  <div><label>Completed run</label><strong id="breakCount">—</strong><small id="breakResult">—</small></div>
 </section>
 <section class="reminders"><div class="notice"><label>Timing alert</label><strong id="alert">—</strong></div><div class="drink"><label>Next drink</label><strong id="drink">—</strong></div></section>
 <section class="bottom">
-  <article class="graph"><h2>Run pace <small>Seconds / sheep <i class="good">● Faster / on target</i><i class="bad">● Slower</i><i class="reference">– – Required</i><i>◇ Event</i></small></h2><canvas id="pace" width="1050" height="235" aria-label="Run pace graph"></canvas></article>
+  <article class="graph"><h2>Run pace <small>Seconds / sheep <i class="good">● Faster / on target</i><i class="bad">● Slower</i><i class="reference">– – Required</i></small></h2><canvas id="pace" width="1050" height="235" aria-label="Run pace graph"></canvas></article>
   <article class="log"><h2>Latest sheep <small>Seconds</small></h2><table><thead><tr><th>Sheep</th><th>Catch</th><th>Shear</th><th>Total</th></tr></thead><tbody id="log"></tbody></table></article>
 </section>
 </main><script src="tv-display.js"></script></body></html>

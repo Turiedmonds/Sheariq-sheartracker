@@ -111,6 +111,41 @@ async function test(){
     assert.equal(paused.targetCatch,tvRead("estimatedLastCatchTime"));
     assert.equal(JSON.stringify(appState.sheep),before);
   `);
+  fresh()(`
+    elements.targetSheepInput.value="720";
+    begin();
+    for(let i=0;i<5;i++)cycle(5,30);
+    for(let i=0;i<5;i++)cycle(7,28);
+    updateStatsPanel();
+    const live=liveTvSnapshot();
+    assert.equal(live.phase,"live");
+    assert.equal(live.catchTrend.tone,"bad");assert.equal(live.shearTrend.tone,"good");
+    assert.ok(Math.abs(live.catchTrend.delta-2)<0.01);
+    assert.equal(tvRecentTrend(appState.sheep.slice(0,9),"catchDuration"),null);
+    advance(1);handleMotorOn();advance(1);
+    let tv=liveTvSnapshot();
+    assert.equal(tv.currentTone,"good");assert.ok(tv.current<tv.required);
+    advance(60);tv=liveTvSnapshot();
+    assert.equal(tv.currentTone,"bad");assert.ok(tv.current>tv.required);
+    handleMotorOff();
+    const completed=appState.sheep.length;
+    advance(getCurrentRunDurationSeconds()-getEffectiveElapsedSeconds()+1);
+    tv=liveTvSnapshot();
+    assert.equal(tv.phase,"break");assert.equal(tv.elapsed,tv.duration);
+    assert.equal(tv.timed,completed);assert.equal(tv.dayTimed,completed);
+    assert.ok(Math.abs(tv.runAhead-(completed-tv.runTarget))<1e-8);
+    assert.equal(tv.runProjected,completed);assert.equal(tv.current,null);
+    assert.equal(tv.alert,"—");assert.equal(tv.drink,"—");
+    appState.autoStartRuns=false;
+    advance(getBreakDisplayDetails().remainingSeconds+1);
+    assert.equal(liveTvSnapshot().breakWarning,"Waiting for manual start");
+    assert.equal(liveTvSnapshot().dayTimed,completed);
+    appState.autoStartRuns=true;advance(1);
+    tv=liveTvSnapshot();assert.equal(tv.run,2);assert.equal(tv.phase,"live");
+    assert.equal(tv.timed,0);assert.equal(tv.dayTimed,completed);
+    assert.equal(tv.rows.length,0);assert.equal(tv.catchTrend,null);
+  `);
+  console.log("TV live current cycle, sustained change, break accuracy and next-run reset passed");
   console.log("TV operator predictions, pen count, unavailable results and paused feed passed");
 
   fresh()(`
