@@ -120,7 +120,19 @@ async function test(){
     assert.equal(sanitizeFinalFillTargetBeforeEndSeconds(120),120);
     begin();appState.recordType="strongWoolEwes";appState.sheep=sheep;appState.penFillEvents=events;
     appState.currentStats.avgCycle=42;appState.currentStats.avgShear=35;appState.currentStats.avgCatch=7;
-    advance(6100);updatePenFillForecastDisplay();
+    // Actual dashboard and TV agree on visibility and advice at the
+    // screenshot countdowns; underlying sheep data are synthetic.
+    appState.finalFillTargetByRecordType.strongWoolEwes=120;
+    advance(getCurrentRunDurationSeconds()-2588);updatePenFillForecastDisplay();
+    assert.equal(tvRead("penFillForecastFinal"),"To be determined");
+    assert.equal(liveTvSnapshot().finalRefill,"To be determined");
+    assert.equal(liveTvSnapshot().refillAdvice,"Normal refills");
+    advance(2588-686);updatePenFillForecastDisplay();
+    assert.equal(liveTvSnapshot().finalRefill,tvRead("penFillForecastFinal"));
+    assert.equal(liveTvSnapshot().refillAdvice,tvRead("penFillCrewAdvice"));
+    assert.equal(liveTvSnapshot().nextFillAmount,tvRead("penFillNextAmount"));
+    appState.finalFillTargetByRecordType.strongWoolEwes=0;
+    updatePenFillForecastDisplay();
     const tv=liveTvSnapshot();
     assert.equal(tv.nextFillAmount,tvRead("penFillNextAmount"));
     assert.match(tv.nextFillAmount,/sheep/);
@@ -147,10 +159,79 @@ async function test(){
     setPaused(false);
     appState.penFillEvents=[];updatePenFillForecastDisplay();
     assert.equal(tvRead("finalCatchBasis"),"Average pace estimate");
+    assert.equal(liveTvSnapshot().finalRefill,"Waiting for catch data");
+    assert.equal(liveTvSnapshot().refillAdvice,"Normal refills");
     assert.equal(liveTvSnapshot().finalCatch,tvRead("maxCatchTime"));
     const correctedInput={...input,penState:{physicalSheepTakenFromPen:125,currentPenCount:4,sheepTakenSinceLastFill:4}};
     assert.equal(simulateRefillSequence(correctedInput).points[0].sheepNumber,127);
     assert.equal(simulateRefillSequence({...input,runDurationSeconds:input.effectiveElapsedSeconds}).points.length,0);
+    // The screenshot specifies 11:26 remaining, stock 5 and sheep #125
+    // on board. The profile below is synthetic, not the original session.
+    const shot={...input,effectiveElapsedSeconds:5614,shearElapsed:9.555,
+      avgCycleSeconds:45.134,profile:{available:true,useful:1,gain:.535,shear:37.836,
+        catchAt:stock=>stock===10?6.299:6.834}};
+    for(const target of [0,120]){
+      appState.finalFillTargetByRecordType.strongWoolEwes=target;
+      const forecast=planFinalFillStrategy({...shot,recordType:"strongWoolEwes",runActive:true});
+      const normalShot=simulateRefillSequence(shot);
+      assert.equal(forecast.forecastPoints[0].sheepNumber,128);
+      assert.ok(forecast.finalCatchMargin>=10);
+      assert.ok(forecast.afterCount>0);
+      assert.equal(forecast.forecastPoints.at(-1).reduction,0);
+      assert.ok(chooseRefillSequence(shot,target).result.safeCount>=normalShot.safeCount);
+      assert.match(forecast.crewAdvice,/Normal|Reduced/);
+      if(target)assert.match(forecast.forecastStatus,/manual target/i);
+      const early=planFinalFillStrategy({...shot,effectiveElapsedSeconds:6300-2588,recordType:"strongWoolEwes",runActive:true});
+      assert.equal(early.planning,false);
+      assert.equal(early.projectedFinalFillEffectiveElapsedSeconds,null);
+      assert.equal(early.crewAdvice,"Normal refills");
+      assert.equal(early.reductionAmount,0);
+      assert.equal(planFinalFillStrategy({...shot,effectiveElapsedSeconds:4500,recordType:"strongWoolEwes",runActive:true}).planning,true);
+    }
+    // Reaching the refill threshold after the last safe door opportunity
+    // must not create a fictitious final refill.
+    const phantom={...boundary,penState:{physicalSheepTakenFromPen:127,currentPenCount:3,sheepTakenSinceLastFill:7},
+      runDurationSeconds:boundary.effectiveElapsedSeconds+20};
+    const noPhantom=simulateRefillSequence(phantom);
+    assert.equal(noPhantom.safeCount,1);
+    assert.equal(noPhantom.points.length,0);
+    // Count useful catches even if the final opportunity lies beyond them.
+    const beyond={...due,activeShear:false,shearElapsed:0,runDurationSeconds:due.effectiveElapsedSeconds+160};
+    const afterWindow=simulateRefillSequence(beyond);
+    assert.equal(afterWindow.usefulUsed,3);
+    assert.equal(afterWindow.afterCount,4);
+    assert.equal(afterWindow.finalCatchInUsefulWindow,false);
+    // Enumerate all vectors independently for the 11:26 fixture. With
+    // these cycle times there can be at most three future refills.
+    for(const target of [0,120]){
+      const chosen=chooseRefillSequence(shot,target);
+      const all=[];
+      for(let i=0;i<=2;i++)for(let j=0;j<=2;j++)for(let k=0;k<=2;k++){
+        const candidate=simulateRefillSequence(shot,[i,j,k]);
+        if(candidate.points.length&&candidate.points.at(-1).reduction===0&&candidate.afterCount)all.push(candidate);
+      }
+      const highest=Math.max(...all.map(x=>x.safeCount));
+      assert.equal(chosen.result.safeCount,highest);
+      if(target){
+        const closest=Math.min(...all.filter(x=>x.safeCount===highest).map(x=>Math.abs(x.points.at(-1).secondsBeforeRunEnd-target)));
+        assert.equal(Math.abs(chosen.result.points.at(-1).secondsBeforeRunEnd-target),closest);
+      }
+    }
+    // Confirmed actual quantity (not recommendation) controls next trigger.
+    const confirmed={runIndex:0,recordType:"strongWoolEwes",physicalSheepTakenFromPen:120,
+      resultingPenCount:9,actualFillAmount:7,recommendedFillAmount:8,source:"custom"};
+    const actualPen=getCurrentPenStateFromEvents({recordType:"strongWoolEwes",physicalSheepTakenFromPen:125,events:[confirmed]});
+    assert.equal(actualPen.currentPenCount,4);
+    assert.equal(simulateRefillSequence({...shot,penState:actualPen}).points[0].sheepNumber,127);
+    // Stress more than six refill positions; include shortened cycles creating new fills.
+    const oracleInput={...input,profile:{...profile,shear:23},avgCycleSeconds:30,
+      runDurationSeconds:input.effectiveElapsedSeconds+1700};
+    const selected=chooseRefillSequence(oracleInput);
+    const baseline=simulateRefillSequence(oracleInput);
+    assert.ok(baseline.points.length>6);
+    assert.ok(selected.evaluations>1);
+    assert.ok(selected.result.safeCount>=baseline.safeCount);
+    assert.ok(selected.evaluations<=MAX_REFILL_PLAN_EVALUATIONS);
     const manual=chooseRefillSequence(input,120);
     assert.ok(manual.result.safeCount>=manual.base.safeCount);
     console.log("Refill anchor, reductions, full final fill, safe catch margin, confirmed samples, automatic/manual and TV parity passed");

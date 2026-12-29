@@ -106,7 +106,7 @@ function render(d){
  $("dayProjectionLine").hidden=d.phase==="finished";
  put("official",d.official);put("rejected","Rejects: "+(d.rejected??"—"));
  put("rating",d.rating);put("dayRating","Day average: "+num(d.dayRating,2)+(d.warnings?" · Warnings: "+d.warnings:""));
- for(const id of ["countdownLabel","countdown","catchNow","shearNow","currentLeft","pen","nextFill","finalRefill","drink","alert"])put(id,d[id]);
+ for(const id of ["countdownLabel","countdown","catchNow","shearNow","currentLeft","pen","nextFill","refillAdvice","finalRefill","drink","alert"])put(id,d[id]);
  put("nextFillAmount",String(d.nextFillAmount??"—").replace(/ · (\d+) less than normal$/, " (−$1)"));
  put("current",Number.isFinite(d.current)?d.current.toFixed(3)+"s":"—",d.currentTone);
  put("currentLeft",d.currentLeft,d.currentTone);
