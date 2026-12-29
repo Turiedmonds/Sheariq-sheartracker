@@ -5,8 +5,8 @@ self.applyPlugin(self.jspdf.jsPDF);
 
 function buildDayPdf(report) {
   const pdf=new self.jspdf.jsPDF({unit:"mm",format:"a4",compress:true});
-  const ink=[31,43,57],muted=[82,98,113],red=[165,48,62],blue=[72,120,166];
-  const colors={blue,good:[35,128,95],bad:[192,68,68],amber:[198,154,64],slate:[135,151,170],teal:[37,131,119],neutral:blue};
+  const ink=[41,38,36],muted=[104,97,93],red=[165,48,62],charcoal=[98,90,84];
+  const colors={charcoal,blue:charcoal,good:[35,128,95],bad:[192,68,68],amber:[173,118,31],slate:[170,161,154],burgundy:[134,60,71],teal:[134,60,71],neutral:charcoal};
   const text=value=>String(value??"N/A").replace(/^—$/,"N/A").replaceAll("−","-").replace(/\s*—\s*/g,": ").replace(/\s*–\s*/g," to ")
     .normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^\x20-\xff\n‘’“”•…]/g,"?");
   let y=30;
@@ -29,7 +29,7 @@ function buildDayPdf(report) {
         room(24);const width=(182-4*(highlights.length-1))/highlights.length;
         highlights.forEach(([label,value],i)=>{
           const x=14+i*(width+4),parts=text(value).split(" (");
-          pdf.setFillColor(240,244,248).roundedRect(x,y,width,22,2,2,"F");
+          pdf.setFillColor(245,242,239).roundedRect(x,y,width,22,2,2,"F");
           pdf.setFont("helvetica","normal").setFontSize(7.5).setTextColor(...muted);pdf.text(text(label),x+3,y+5);
           pdf.setFont("helvetica","bold").setFontSize(14).setTextColor(...(label==="Run Target Status"&&parts[0].startsWith("+")?colors.good:label==="Run Target Status"&&parts[0].startsWith("-")?colors.bad:ink));
           pdf.text(pdf.splitTextToSize(parts[0],width-6),x+3,y+12);
@@ -44,24 +44,25 @@ function buildDayPdf(report) {
     const left=25,w=170,top=y+5,h=44,bottom=top+h;
     const min=chart.domain.min,max=chart.domain.max;
     const px=t=>left+t/chart.end*w,py=v=>bottom-(v-min)/(max-min)*h;
-    for(let i=0;i<=4;i++){const v=min+(max-min)*i/4,p=py(v);pdf.setDrawColor(220,227,234).setLineWidth(.2).line(left,p,left+w,p);pdf.setFontSize(7).setTextColor(...muted).text(v.toFixed(1),23,p+1,{align:"right"});}
-    for(let i=0;i<=4;i++){const t=chart.end*i/4;pdf.setTextColor(...muted).text(Math.floor(t/60)+":"+String(Math.floor(t%60)).padStart(2,"0"),px(t),bottom+4,{align:"center"});}
+    for(let i=0;i<=4;i++){const v=min+(max-min)*i/4,p=py(v);pdf.setDrawColor(229,225,220).setLineWidth(.2).line(left,p,left+w,p);pdf.setFontSize(7).setTextColor(...muted).text(v.toFixed(1),23,p+1,{align:"right"});}
+    const step=[60,300,900,1800,3600].find(n=>chart.end/n<=6)||7200;for(let t=0;t<=chart.end;t+=step){pdf.setTextColor(...muted).text(Math.floor(t/60)+":"+String(Math.floor(t%60)).padStart(2,"0"),px(t),bottom+4,{align:"center"});}
     if(chart.required>0){pdf.setDrawColor(...colors.amber).setLineDashPattern([1.5,1],0).line(left,py(chart.required),left+w,py(chart.required)).setLineDashPattern([],0);}
     chart.rows.forEach((r,i)=>{
-      const color=colors[r.tone]||blue;
+      const color=colors[r.tone]||charcoal;
       if(i){const prev=chart.rows[i-1];pdf.setDrawColor(...color).setLineWidth(.18).line(px(prev.elapsed),py(prev.values[0]),px(r.elapsed),py(r.values[0]));}
-      pdf.setFillColor(r.markerColor||("#"+color.map(n=>n.toString(16).padStart(2,"0")).join(""))).circle(px(r.elapsed),py(r.values[0]),chart.rows.length>120?.48:.7,"F");
+      pdf.setFillColor(...color).circle(px(r.elapsed),py(r.values[0]),chart.rows.length>120?.48:.7,"F");if(r.markers)pdf.setDrawColor(...ink).setLineWidth(.15).circle(px(r.elapsed),py(r.values[0]),1,"S");
     });
     pdf.setFontSize(8).setTextColor(...colors.good).text("On / faster",left,bottom+9);
     pdf.setTextColor(...colors.bad).text("Slower",left+29,bottom+9);
     pdf.setTextColor(...colors.amber).text("Required",left+49,bottom+9);
+    pdf.setTextColor(...ink).text("Event marker (ring)",left+73,bottom+9);
     y=bottom+15;
   }
   function drawChart(chart) {
     if(chart.kind==="line"){drawPace(chart);return;}
     const values=chart.rows.flatMap(row=>row.values).filter(Number.isFinite);
     if(!values.length){line(chart.title+": No measured data available.",9,false,muted);return;}
-    const maximum=Math.max(1,...values);
+    const maximum=Math.max(1,...values)*1.12;
     const perPage=chart.kind==="targetBars"?12:chart.series.length>1?10:20;
     for(let offset=0;offset<chart.rows.length;offset+=perPage) {
       const chunk=chart.rows.slice(offset,offset+perPage);
@@ -71,15 +72,16 @@ function buildDayPdf(report) {
       const startX=25,plotWidth=170,top=y+5,plotHeight=36,bottom=top+plotHeight;
       let legendX=25;
       pdf.setFontSize(8);
-      for(const series of chart.series) {
-        pdf.setFillColor(...(colors[series.color]||blue)).rect(legendX,y-1,3,3,"F");
-        const legendLabel=chart.kind==="targetBars"&&series.label==="Required"&&chunk.every(r=>r.values[1]===chunk[0].values[1])&&Number.isFinite(chunk[0].values[1])?"Required: "+chunk[0].values[1].toFixed(3):series.label;
-        pdf.setTextColor(...muted).text(text(legendLabel),legendX+5,y+1);
-        legendX+=pdf.getTextWidth(text(legendLabel))+14;
+      const legend=chart.kind==="targetBars"?[{label:"On / above target",color:"good"},{label:"Below target",color:"bad"},{label:"Required"+(chunk.every(r=>r.values[1]===chunk[0].values[1])&&Number.isFinite(chunk[0].values[1])?": "+chunk[0].values[1].toFixed(3):""),color:"amber"},...(chunk.some(r=>r.tone==="neutral")?[{label:"No target",color:"charcoal"}]:[])]:chart.series;
+      for(const series of legend) {
+        if(series.color==="amber"&&chart.kind==="targetBars")pdf.setDrawColor(...colors.amber).setLineDashPattern([1.5,1],0).line(legendX,y,legendX+4,y).setLineDashPattern([],0);
+        else pdf.setFillColor(...(colors[series.color]||charcoal)).rect(legendX,y-1,3,3,"F");
+        pdf.setTextColor(...muted).text(text(series.label),legendX+5,y+1);
+        legendX+=pdf.getTextWidth(text(series.label))+10;
       }
       for(const fraction of [0,.5,1]){
         const pos=bottom-fraction*plotHeight;
-        pdf.setDrawColor(220,227,234).setLineWidth(.2).line(startX,pos,startX+plotWidth,pos);
+        pdf.setDrawColor(229,225,220).setLineWidth(.2).line(startX,pos,startX+plotWidth,pos);
         pdf.setFontSize(7).setTextColor(...muted).text((maximum*fraction).toFixed(1),23,pos+1,{align:"right"});
       }
       const col=plotWidth/chunk.length;
@@ -94,7 +96,7 @@ function buildDayPdf(report) {
           const color=j===0&&row.tone?colors[row.tone]:colors[chart.series[j].color];
           if(Number.isFinite(value)) {
             const height=Math.max(0,value/maximum*plotHeight);
-            if(height>0)pdf.setFillColor(...(color||blue)).rect(x+.4,bottom-height,bw-.8,height,"F");
+            if(height>0)pdf.setFillColor(...(color||charcoal)).rect(x+.4,bottom-height,bw-.8,height,"F");
             pdf.setFontSize(6.5).setTextColor(...ink).text(chart.digits!=null?value.toFixed(chart.digits):String(Number(value.toFixed(1))),x+bw/2,bottom-height-1,{align:"center"});
           } else pdf.setFontSize(6).setTextColor(...muted).text("N/A",x+bw/2,bottom-1,{align:"center"});
         }
@@ -116,7 +118,7 @@ function buildDayPdf(report) {
         body:section.body.length?section.body.filter(row=>section!==report.sections.find(s=>s.title.includes("Performance overview"))||!["Total Sheep Shorn","Run Target Status","Official Count","Rejects"].includes(row[0])).map(row=>row.map(text)):[["No recorded data",...Array(section.columns.length-1).fill("")]],
         margin:{top:27,left:14,right:14,bottom:18},theme:"striped",rowPageBreak:"avoid",
         styles:{fontSize:8.5,cellPadding:1.8,overflow:"linebreak",textColor:ink},
-        alternateRowStyles:{fillColor:[242,246,249]},headStyles:{fillColor:ink,textColor:255},
+        alternateRowStyles:{fillColor:[248,246,243]},headStyles:{fillColor:ink,textColor:255},
         columnStyles:section.columns.length===2?{0:{cellWidth:55,fontStyle:"bold"}}:{},
         didParseCell(data){
           if(data.section!=="body")return;
@@ -124,6 +126,12 @@ function buildDayPdf(report) {
           // Direction only when explicitly reported as a measured timing change.
           if(/^[\d.]+ s faster$/.test(value))data.cell.styles.textColor=colors.good;
           if(/^[\d.]+ s slower$/.test(value))data.cell.styles.textColor=colors.bad;
+          const header=section.columns[data.column.index],row=data.row.raw;
+          const number=Number(value),ref=Number(row[2]);
+          let tone=section.cellTones?.[data.row.index]?.[data.column.index]||null;
+          if(section.title.includes("15-Minute Results")&&header==="Difference"&&value!=="N/A"&&Number.isFinite(number))tone=number>=0?"good":"bad";
+          if(section.title.includes("Performance Averages")&&header==="Average (s)"&&Number.isFinite(number)&&row[2]!=="N/A"&&ref>0)tone=number<=ref?"good":"bad";
+          if(tone==="good"||tone==="bad"){data.cell.styles.textColor=colors[tone];data.cell.styles.fontStyle="bold";data.cell.styles.fillColor=tone==="good"?[225,240,231]:[250,231,229];}
         }
       });
       y=pdf.lastAutoTable.finalY+10;
@@ -138,7 +146,7 @@ function buildDayPdf(report) {
     pdf.setFont("helvetica","normal").setFontSize(8);
     pdf.text(text(report.event).slice(0,72),14,15);
     pdf.text(text(report.date),196,15,{align:"right"});
-    pdf.setDrawColor(210,219,226).line(14,282,196,282);
+    pdf.setDrawColor(222,217,212).line(14,282,196,282);
     pdf.setTextColor(...muted);pdf.text("Shear Tracker | Official record clock | N/A means unavailable",14,288);
     pdf.text("Page "+i+" of "+pages,196,288,{align:"right"});
   }

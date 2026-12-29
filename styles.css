@@ -5108,3 +5108,93 @@ td.pace-neutral {
 .review-pace-range[hidden],.review-pace-range label[hidden]{display:none}
 .review-pace-canvas{width:100%;height:auto;max-height:340px;display:block;cursor:crosshair}
 .review-pace-summary,.review-pace-detail{font-size:12px;line-height:1.4;margin:6px 0;color:#334155}
+
+/* SHEAR iQ review: neutral surfaces, red brand accent, performance colour only. */
+.review-workspace.connection-help-modal{--review-ink:#292624;--review-muted:#68615d;--review-line:#ded9d4;background:#f1efec;color:var(--review-ink);font-family:"Segoe UI Variable","Segoe UI",system-ui,sans-serif;font-size:13px; border-color:#77716c}
+.review-workspace .connection-help-modal-header{background:#292624;border-bottom:3px solid #a73442;padding:7px 12px;gap:6px}
+.review-workspace .connection-help-modal-header h3{font-size:15px;font-weight:600;letter-spacing:.02em}
+.review-workspace .connection-help-modal-header button{background:#393532;border-color:#635d58;min-height:28px;padding:4px 9px}
+.review-workspace .connection-help-modal-header button:hover{background:#514946}
+.review-live-status{color:#f6e8d5;font-size:12px;margin-right:8px}
+body.review-window-visible #breakBadge{display:none!important}
+.review-workspace .connection-help-modal-content{padding:12px}
+.review-report-heading{gap:8px;margin-bottom:9px;flex-wrap:wrap;position:relative}
+.review-workspace .review-run-heading{font-family:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;font-size:clamp(16px,2cqw,24px);font-weight:650;letter-spacing:-.035em;color:#292624;min-width:190px}
+.review-workspace .review-primary{background:#a73442;border-color:#a73442;font-weight:600}
+.review-metrics{gap:7px;margin-bottom:9px;grid-template-columns:repeat(auto-fit,minmax(115px,1fr))}
+.review-metric{border:1px solid var(--review-line);border-left:3px solid #aca39b;border-radius:5px;padding:8px 10px;gap:3px}
+.review-metric.neutral{border-left-color:#aba19a}
+.review-metric-label,.review-metric-detail{color:var(--review-muted);font-size:11px;line-height:1.3}
+.review-metric-value{font:650 clamp(17px,1.8cqw,25px)/1.15 "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.025em}
+.review-metric-value:has(+.review-metric-detail){margin-bottom:1px}
+.review-workspace .completed-review-grid{gap:9px;align-items:stretch}
+.review-workspace .review-run-section{border-color:var(--review-line);border-radius:6px;padding:0;box-shadow:0 1px 3px #29262408;overflow:visible}
+.review-workspace .review-run-section-header{padding:7px 10px;background:#e8e4e0;border-bottom:1px solid var(--review-line);border-radius:5px 5px 0 0;gap:5px;margin:0;color:#292624}
+.review-workspace .review-run-section h4{font-size:13px;font-weight:650;letter-spacing:.01em}
+.review-workspace .review-run-section-body{padding:9px 10px}
+.review-workspace .review-run-section-control,.review-panel-size,.review-panel-menu summary{color:#38322f;border-color:#cbc3bc;background:#fff}
+.review-workspace .review-run-section-control{font-size:12px;min-width:24px;min-height:24px;padding:3px 6px}
+.review-panel-menu[open]{display:inline-block;position:relative}
+.review-panel-menu[open]>:not(summary){position:relative;display:block;width:100%;max-width:none;margin-top:5px}
+.review-panel-menu[open]{min-width:120px}
+.review-panel-help[open] p{background:#f6f3ef;color:#38322f;min-width:160px}
+.review-workspace .review-run-table-wrap{max-height:none;overflow:auto}
+.review-workspace [data-panel-title="Sheep Log"] .review-run-table-wrap{max-height:440px}
+.review-workspace [data-panel-title="Trend Flags"] .review-run-section-body{max-height:400px;overflow:auto}
+.review-workspace .review-run-table{font-size:12px;font-variant-numeric:tabular-nums;line-height:1.35}
+.review-workspace .review-run-table th,.review-workspace .review-run-table td{padding:6px 7px;border-bottom-color:#e7e2dd}
+.review-workspace .review-run-table th{background:#eeebe7;color:#514944}
+.review-workspace .review-run-table tr:nth-child(even) td{background:#faf8f6}
+.review-workspace .review-run-table td.review-run-good{background:#e1f0e7;color:#176344}
+.review-workspace .review-run-table td.review-run-bad{background:#fae7e5;color:#a52c2c}
+.review-detail{border-color:#ded9d4;background:#fff;border-radius:4px;padding:7px 9px;margin-top:6px}
+.review-detail summary{font-size:12px;color:#443c37;margin-bottom:0}
+.review-detail[open] summary{margin-bottom:8px}
+.review-chart{border:none;padding:3px 0;margin:3px 0}
+.review-chart figcaption{font-size:12px;color:#504843}
+.review-chart-legend{color:#625a54;flex-wrap:wrap;gap:10px;margin-bottom:5px}
+.review-chart-legend span::before,.review-chart-bar,.review-chart-bar.neutral,.review-chart-bar.charcoal{background:#625a54}
+.review-chart-legend span[data-color="slate"]::before,.review-chart-bar.slate{background:#aaa19a}
+.review-chart-legend span[data-color="burgundy"]::before,.review-chart-bar.burgundy{background:#863c47}
+.review-chart-legend span[data-color="amber"]::before{background:transparent;border-top:2px dashed #ad761f;border-radius:0;height:0;width:14px;vertical-align:middle}
+.review-chart-legend span[data-color="good"]::before,.review-chart-bar.good{background:#23805f}
+.review-chart-legend span[data-color="bad"]::before,.review-chart-bar.bad{background:#c04444}
+.review-chart-bar-group{height:112px;background:repeating-linear-gradient(to top,#e7e2dd 0 1px,transparent 1px 25%);border-color:#ccc5be}
+.review-chart-scale{height:112px;color:#716962}
+.review-chart-value,.review-chart-label{color:#514944}
+.review-pace-controls{margin:0 0 6px;gap:10px}
+.review-pace-controls select{width:auto!important;flex:none}
+.review-pace-controls label{width:auto!important;white-space:nowrap;flex:none}
+.review-pace-controls input[type=checkbox]{width:auto!important;min-width:0;margin:0;accent-color:#a73442}
+.review-pace-canvas{width:100%;height:clamp(200px,25cqw,330px);max-height:none}
+.review-pace-summary,.review-pace-detail,.review-caption{color:#68615d}
+.review-workspace .completed-review-options{position:relative;margin:0;padding:0;background:#fff;border:1px solid #d6cfc7;border-radius:5px;flex:none}
+.review-workspace .completed-review-options summary{padding:7px 10px;font-weight:600;list-style:none;font-size:12px}
+.review-workspace .completed-review-options[open]{flex-basis:100%;padding:8px 12px}
+.review-settings-row{display:flex;gap:12px;align-items:center;padding:6px 0;border-bottom:1px solid #ded9d4}
+.review-settings-label{display:block;padding-top:8px}
+.review-zoom button{background:#f5f2ef;border:1px solid #d6cfc7;color:#292624;border-radius:4px;cursor:pointer}
+.review-alert{border-left:3px solid #a29a92;padding:7px 9px;margin-bottom:6px;background:#f7f5f3;border-radius:3px}
+.review-alert.good{border-color:#23805f}.review-alert.bad{border-color:#c04444}
+.review-alert summary{cursor:pointer;display:grid;gap:3px;list-style:none}
+.review-alert small{color:#68615d;font-size:11px}
+.review-alert-change{font-weight:650}.review-alert.good .review-alert-change{color:#176344}.review-alert.bad .review-alert-change{color:#a52c2c}
+.review-alert p{font-size:12px;line-height:1.4;color:#514944;margin-top:7px}
+.review-workspace .status-box.minimal-status{border-color:#ded9d4;color:#68615d;background:#faf8f6}
+.review-workspace .review-run-heading.status-box{border:0;background:transparent;color:#292624}
+.review-workspace input[type=checkbox]{accent-color:#a73442}
+.review-workspace .run-history-item{background:#fff;border-color:#ded9d4;color:#292624}
+.review-workspace .run-history-item.is-selected{background:#f7e8e8;border-color:#a73442}
+.review-window-dock button{background:#292624;border-color:#635d58}
+.review-metric-value{font-family:"Bahnschrift","Segoe UI Variable Display","Segoe UI",system-ui,sans-serif}
+.review-workspace .review-run-section.is-collapsed{align-self:start}
+.review-workspace .review-run-section-control:hover,.review-panel-menu summary:hover{background:#f2efeb;border-color:#a99e94}
+.review-workspace .review-run-table-wrap:has(tbody tr:nth-child(16)){max-height:420px}
+.review-workspace .review-run-section[data-height="tall"] .review-run-table-wrap{max-height:550px}
+.review-workspace .review-run-section[data-height="compact"] .review-run-table-wrap{max-height:150px}
+.review-workspace .review-run-section[data-height="compact"]:not(.is-collapsed) .review-run-section-body{max-height:245px}
+.review-workspace .review-run-section h4{color:#292624}
+.review-workspace .review-run-section{gap:0;align-content:start}
+.review-workspace .review-run-section-body{align-content:start;min-width:0}
+.review-workspace .review-metric-value{overflow-wrap:normal}
+.review-workspace .review-run-section[data-span="1"] .review-metric-value{font-size:clamp(16px,1.5cqw,22px)}

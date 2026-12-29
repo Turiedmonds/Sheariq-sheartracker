@@ -308,6 +308,20 @@ async function test(){
     assert.equal(activity.other[0].label,"Note");
     assert.equal(activity.routine[0].entries[1].start,"5:00:52 AM");
     assert.equal(activity.routine[0].entries[1].average,10);
+    assert.equal(activity.routine[0].entries[1].clock,"5:01:22 AM");
+    assert.equal(activity.routine[0].entries[1].clockSource,"Sheep finish");
+    const markedAt=reviewActivityModel({sheep:[{...marked.sheep[0],manualMarkers:[{type:"drink",recordedOfficialClock:18045}]}]});
+    assert.equal(markedAt.routine[0].entries[0].clock,"5:00:45 AM");
+    assert.equal(markedAt.routine[0].entries[0].clockSource,"Marked");
+    assert.equal(reviewTone(43.429,44.172),"good");
+    assert.equal(reviewTone(44.199,44.172),"bad");
+    assert.equal(reviewTone(20.348,20.375,false),"bad");
+    assert.equal(reviewTone(null,20.375,false),"neutral");
+    assert.equal(reviewRunModel({runLengthSeconds:7200,effectiveElapsedSeconds:7200,display:{targetPaceRows:[["Required average total time per sheep","44.172 s"]]}}).target,163);
+    assert.notEqual(reviewRunModel({runLengthSeconds:7200,effectiveElapsedSeconds:7200,reviewTarget:{cycle:44.172}}).target,163);
+    assert.equal(reviewAlert(["Catch time Sheep 162 to 166 : 1.384s faster per sheep Block net : gained about 6.919 seconds"]).tone,"good");
+    assert.equal(reviewAlert(["Shear time Sheep 1 to 5 : 1.384s slower per sheep"]).tone,"bad");
+
     assert.equal(model.target,6);assert.equal(model.intervals[0].target,3);
     assert.equal(model.metrics[0].label,"Average Catch Time");
     assert.equal(model.metrics[0].tone,"good");assert.equal(model.metrics[0].first,6.5);
@@ -322,6 +336,18 @@ async function test(){
     assert.equal(reviewPanelConfig("Performance / Run Summary").collapsed,true);
     const rect=clampReviewGeometry({x:10000,y:-200,w:10000,h:10000},{w:800,h:600});
     assert.ok(rect.x>=0&&rect.y>=0&&rect.x+rect.w<=800&&rect.y+rect.h<=600);
+  `);
+  fresh()(`
+    begin();cycle();const entry=appState.sheep[0];const markedTime=getCurrentDayClockSeconds();
+    assert.ok(updateSheepEntryMarkerNoteById(entry.id,[buildManualMarker("drink")],"Test note"));
+    assert.equal(entry.manualMarkers[0].recordedOfficialClock,markedTime);
+    assert.equal(entry.noteRecordedOfficialClock,markedTime);
+    advance(3);
+    updateSheepEntryMarkerNoteById(entry.id,[buildManualMarker("drink"),buildManualMarker("cutter")],"Test note");
+    assert.equal(entry.manualMarkers[0].recordedOfficialClock,markedTime);
+    assert.equal(entry.manualMarkers[1].recordedOfficialClock,getCurrentDayClockSeconds());
+    assert.equal(entry.noteRecordedOfficialClock,markedTime);
+    assert.equal(sanitizeManualMarker(entry.manualMarkers[0]).recordedOfficialClock,markedTime);
   `);
   console.log("Review metrics, late final sheep, explicit target, confirmed refill pairs, missing data and preferences passed");
 
@@ -492,7 +518,7 @@ async function test(){
     assert.ok(result.sections.some(s=>s.title.includes("Individual sheep log")));
     assert.ok(result.sections.some(s=>s.charts?.some(c=>c.kind==="line")));
     assert.ok(result.sections.some(s=>s.charts?.some(c=>c.kind==="targetBars")));
-    assert.ok(result.sections.some(s=>s.columns.includes("Progress")));
+    assert.ok(result.sections.some(s=>s.columns.includes("Sheep (incl. part)")));
     assert.ok(result.sections.some(s=>s.body.some(row=>row[0]==="Total Sheep Shorn")));
     assert.ok(!result.sections.some(s=>s.title.includes("Refereeing")));
     assert.equal(JSON.stringify(appState.completedRuns),beforeExport);
