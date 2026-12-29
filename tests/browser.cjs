@@ -35,6 +35,8 @@ async function main(){
     const win=page.locator("#reviewRunModalOverlay .review-workspace");
     await win.waitFor({state:"visible"});
     assert.ok((await win.boundingBox()).width>1300);
+    const quality=win.locator(".review-metric").filter({hasText:"Latest Quality Rating"});
+    assert.equal(await quality.locator(".review-metric-value").textContent(),"Not confirmed");
     const rate=win.getByRole("combobox",{name:"Average sheep period"});
     await rate.selectOption("15");
     assert.equal(await rate.locator("..").locator(".review-metric-value").textContent(),"0.13");

@@ -201,17 +201,50 @@ function reviewOtherRow(e,model=null){
   return [e.label==="Observation"?e.note:e.label,e.sheep,e.clock||e.end,e.clockSource||"Sheep finish",cell(e.duration,model?.metrics[0].mean),cell(e.shear,model?.metrics[1].mean),cell(e.total,model?.required),e.label==="Observation"?"":e.note||""];
 }
 const REVIEW_EVENT_COLUMNS=["Sheep #","Official time","Recorded as","Catch (s)","Run Catch Avg (s)","Since previous*","Notes"];
-function reviewEventRow(e){return [e.sheep,e.clock||e.end,e.clockSource||"Sheep finish",reviewNumber(e.duration),reviewNumber(e.average),reviewInterval(e.interval),[e.shared?e.labels.join(" + "):"",e.note].filter(Boolean).join(" / ")];}
+function reviewEventRow(e){
+  const combination=e.shared?e.labels.join(" + "):"";
+  const note=combination&&e.labels.includes("Drink")&&/^drink$/i.test(String(e.note||"").trim())?"":e.note;
+  return [e.sheep,e.clock||e.end,e.clockSource||"Sheep finish",reviewNumber(e.duration),reviewNumber(e.average),reviewInterval(e.interval),[combination,note].filter(Boolean).join(" / ")];
+}
 const REVIEW_ACTIVITY_SUMMARY_COLUMNS=["Event","Count","Solo catches","Avg catch (s)","Avg interval","Planned interval","Avg sheep between"];
 const REVIEW_SHARED_SUMMARY_COLUMNS=["Combination","Count","Measured catches","Avg catch (s)","Avg interval","Planned interval","Avg sheep between"];
 function reviewActivityRows(groups){return groups.map(g=>[g.label,g.entries.length,g.measured,reviewNumber(g.average),reviewInterval(g.spacing.average),reviewInterval(g.planned),reviewNumber(g.sheepSpacing.average,1)]);}
-function reviewQualityRows(snapshot){
-  const ratings=snapshot.qualityRatings||[];
-  return ratings.map(r=>[r.periodNumber??"N/A",formatReviewRunDayClockSeconds(r.enteredClock),
-    snapshot.tally?.reported?r.officialCountForPeriod??"N/A":"N/A",snapshot.tally?.reported?r.rejected??"N/A":"N/A",
-    r.qualityRating??"N/A",[!snapshot.tally?.reported&&r.officialCountForPeriod!=null?"Saved count: "+r.officialCountForPeriod+" (unconfirmed)":"",rejectionText(r),r.officialWarning?"Warning: "+[r.warningReason,r.warningNotes].filter(Boolean).join(" / "):"",r.notes].filter(Boolean).join(" / ")]);
+// Receipt order is not a measured judging boundary. Legacy scores are visible
+// in the history but do not count as a confirmed liaison result.
+function reviewConfirmedReceipt(r){
+  return r?.manualResult===true && [r.runIndex,r.officialCountForPeriod,r.rejected].every(v=>Number.isSafeInteger(v)&&v>=0);
 }
-const REVIEW_QUALITY_COLUMNS=["Period","Entered","Official Count","Rejects","Quality","Notes"];
+function reviewQualitySummary(snapshot){
+  const all=Array.isArray(snapshot.qualityRatings)?snapshot.qualityRatings:[];
+  const confirmed=all.filter(reviewConfirmedReceipt);
+  const rated=confirmed.map(r=>({r,value:getFiniteClockNumber(r.qualityRating)}))
+    .filter(x=>Number.isFinite(x.value)&&x.value>=0)
+    .sort((a,b)=>(Number(a.r.periodNumber)||0)-(Number(b.r.periodNumber)||0));
+  const latest=rated.at(-1);
+  const mean=rated.length?rated.reduce((sum,x)=>sum+x.value,0)/rated.length:null;
+  return {latest,mean,rated:rated.length,reported:confirmed.length,warnings:confirmed.filter(r=>r.officialWarning===true).length,legacy:all.length-confirmed.length};
+}
+function reviewQualityCard(snapshot){
+  const q=reviewQualitySummary(snapshot);
+  return {label:"Latest Quality Rating",value:q.latest?String(q.latest.r.qualityRating).trim():"Not confirmed",
+    detail:q.latest?["Period "+(q.latest.r.periodNumber??"N/A"),"Mean "+reviewNumber(q.mean,2),q.rated+"/"+q.reported+" rated"].join(" · "):q.legacy?"Older ratings unconfirmed":"No liaison rating entered"};
+}
+function reviewQualityRows(snapshot){
+  const ratings=Array.isArray(snapshot.qualityRatings)?snapshot.qualityRatings:[];
+  return ratings.map(r=>{
+    const confirmed=reviewConfirmedReceipt(r);
+    return [r.periodNumber??"N/A",formatReviewRunDayClockSeconds(r.enteredClock),
+      confirmed?r.officialCountForPeriod:"N/A",confirmed?r.rejected:"N/A",
+      reviewText(r.qualityRating),[!confirmed?"Legacy entry (unconfirmed)":"",!confirmed&&r.officialCountForPeriod!=null?"Saved count: "+r.officialCountForPeriod:"",
+        rejectionText(r),r.officialWarning?(confirmed?"Official warning: ":"Saved warning (unconfirmed): ")+[r.warningReason,r.warningNotes].filter(Boolean).join(" / "):"",r.notes].filter(Boolean).join(" / ")];
+  });
+}
+const REVIEW_QUALITY_COLUMNS=["Period","Result entered","Official Count","Rejects","Quality Rating","Notes"];
+const REVIEW_QUALITY_EXPLANATION="Judging normally starts every 30 minutes; results may arrive later. Period numbers follow entered results, not measured judging boundaries. Mean is the unweighted average of numeric liaison ratings, not an official combined score. Legacy entries are unconfirmed.";
+function reviewQualityContext(snapshot){
+  const q=reviewQualitySummary(snapshot);
+  return q.reported?q.reported+" referee result"+(q.reported===1?"":"s")+" entered · "+q.rated+" rated · "+q.warnings+" official warning"+(q.warnings===1?"":"s")+(q.mean==null?"":" · Mean rating "+reviewNumber(q.mean,2)+" (unweighted)"):"No confirmed referee results entered.";
+}
 function reviewObservedEntry(e){return getConfirmedManualMarkersForEntry(e).length>0||Boolean(String(e.note||"").trim());}
 function reviewIncidentRows(sheep,snapshot){
   const baseline=medianTiming(sheep.filter(e=>!reviewObservedEntry(e)).map(e=>getFiniteClockNumber(e.fullCycle)).filter(n=>n>0));
@@ -367,6 +400,7 @@ function reviewMetricCards(snapshot,model){
     {label:"Total Sheep Shorn",value:count,tone:reviewTone(count,target,false),detail:target==null?"": "Run target: "+reviewTargetLabel(target)},
     {label:"Rejects",value:reviewOfficial(snapshot,"rejected")},
     {label:"Official Count",value:reviewOfficial(snapshot,"accepted")},
+    reviewQualityCard(snapshot),
     {label:"Run Target Status",value:reviewSigned(status,Number.isInteger(status)?0:3),tone:status==null?"neutral":status>=0?"good":"bad",detail:status==null?"": "Timed sheep "+(status===0?"on target":status>0?"ahead of target":"behind target")},
     reviewAveragePace(model,60)
   ];
@@ -906,7 +940,7 @@ function buildReviewExport(type,selected,snapshot=null,comparison=reviewComparis
     ],[],"Confirmed fills; paired clean catches.");
     add("penDetail",prefix+" | Refill Graphs",[],[],[m.fillsChart,m.catchChart,m.refillIntervalChart]);
     add("penDetail",prefix+" | Refill and Correction Log",["Sheep #","Added","Official Time","Recorded as","Type","Since previous refill","Note"],reviewRefillRows(run,m));
-    add("refereeing",prefix+" | Refereeing Results",REVIEW_QUALITY_COLUMNS,reviewQualityRows(run));
+    add("refereeing",prefix+" | Refereeing Results",REVIEW_QUALITY_COLUMNS,reviewQualityRows(run),[],reviewQualityContext(run)+" "+REVIEW_QUALITY_EXPLANATION);
     add("markers",prefix+" | Markers & Events: Drink, Cutter & Comb",REVIEW_ACTIVITY_SUMMARY_COLUMNS,reviewActivityRows(m.activities.routine),[],"Solo catch averages exclude combined activities. Cutter count includes fresh cutters at full gear changes. Explicit Drink notes on gear changes are counted once. Intervals use associated shear starts; planned intervals are captured settings where available.");
     for(const group of m.activities.routine)add("markerDetail",prefix+" | "+group.label,REVIEW_EVENT_COLUMNS,group.entries.map(reviewEventRow));
     add("markers",prefix+" | Combined markers",REVIEW_SHARED_SUMMARY_COLUMNS,reviewActivityRows(m.activities.shared));

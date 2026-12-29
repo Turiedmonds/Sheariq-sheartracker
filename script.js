@@ -37,7 +37,7 @@ const APP_ZOOM_STORAGE_KEY = "sheariq.appZoomPercent";
 const APP_ZOOM_MIN_PERCENT = 50;
 const APP_ZOOM_MAX_PERCENT = 125;
 const APP_ZOOM_DEFAULT_PERCENT = 100;
-const SW_CACHE_NAME = "sheariq-shear-tracker-v26";
+const SW_CACHE_NAME = "sheariq-shear-tracker-v27";
 const SHEEP_NOTE_MAX_LENGTH = 200;
 const DEFAULT_AUTOSAVE_INTERVAL_SECONDS = 60;
 const SESSION_TRANSFER_APP = "SHEARiQ Shear Tracker";
@@ -10780,7 +10780,8 @@ function renderCompletedRunReport(container, snapshot, options = {}) {
   });
   sheepLog=appendReviewRunSection(grid,"Sheep Log",{collapsedByDefault:true,span:3,help:"Official shear start and finish, catch and shear durations, total time and saved notes. Seconds are shown where available."});
   appendReviewRunDataTable(sheepLog,["Sheep #","Start Time","End Time","Catch (s)","Shear (s)","Total (s)","Markers","Notes"],buildReviewRunSheepLogRows(snapshot),"No sheep captured for this run.");
-  const quality=appendReviewRunSection(grid,snapshot.tally?"Refereeing":"Legacy quality · derived counts only",{label:"Refereeing Results",help:"Official Count and Rejects appear only from confirmed entries. Older test sessions may have quality ratings without confirmed counts."});
+  const quality=appendReviewRunSection(grid,snapshot.tally?"Refereeing":"Legacy quality · derived counts only",{label:"Refereeing Results",help:REVIEW_QUALITY_EXPLANATION});
+  quality.appendChild(reviewElement("p","review-caption",reviewQualityContext(snapshot)));
   appendReviewRunDataTable(quality,REVIEW_QUALITY_COLUMNS,reviewQualityRows(snapshot),"No refereeing results recorded.");
   const audit=appendReviewRunSection(grid,"Timing audit",{collapsedByDefault:true,label:"Clock & Interruptions",help:"Recorded clock adjustments, official pauses and recovery events. Older saves may not have this history."});
   appendReviewRunDataTable(audit,["Official Time","Event"],(snapshot.timingNotes||[]).map(n=>[formatReviewRunDayClockSeconds(n.clock),n.message]),"No saved clock or interruption notes.");

@@ -24,16 +24,19 @@ function buildDayPdf(report) {
     const overview=report.sections.find(s=>s.title.includes("Performance overview")||s.title==="Record day");
     if(overview) {
       const pick=(...labels)=>overview.body.find(r=>labels.includes(r[0]));
-      const highlights=[pick("Total Sheep Shorn","Timed sheep","Sheep timed"),pick("Rejects"),pick("Official Count","Official accepted","Accepted by referees"),pick("Run Target Status","Run target","Day target")].filter(Boolean);
+      const highlights=[pick("Total Sheep Shorn","Timed sheep","Sheep timed"),pick("Rejects"),pick("Official Count","Official accepted","Accepted by referees"),pick("Latest Quality Rating"),pick("Run Target Status","Run target","Day target")].filter(Boolean);
       if(highlights.length) {
         room(24);const width=(182-4*(highlights.length-1))/highlights.length;
         highlights.forEach(([label,value],i)=>{
           const x=14+i*(width+4),parts=text(value).split(" (");
           pdf.setFillColor(245,242,239).roundedRect(x,y,width,22,2,2,"F");
-          pdf.setFont("helvetica","normal").setFontSize(7.5).setTextColor(...muted);pdf.text(text(label),x+3,y+5);
+          pdf.setFont("helvetica","normal").setFontSize(7.5).setTextColor(...muted);
+          while(pdf.getTextWidth(text(label))>width-6&&pdf.getFontSize()>6)pdf.setFontSize(pdf.getFontSize()-.25);
+          pdf.text(text(label),x+3,y+5);
           const targetStatus=pick("Run Target Status"),delta=targetStatus?Number(String(targetStatus[1]).split(" (")[0]):NaN;
           const tone=(label==="Run Target Status"||label==="Total Sheep Shorn")&&Number.isFinite(delta)?(delta>=0?colors.good:colors.bad):ink;
           pdf.setFont("helvetica","bold").setFontSize(14).setTextColor(...tone);
+          while(pdf.getTextWidth(parts[0])>width-6&&pdf.getFontSize()>8)pdf.setFontSize(pdf.getFontSize()-.5);
           pdf.text(pdf.splitTextToSize(parts[0],width-6),x+3,y+12);
           if(parts[1]){pdf.setFont("helvetica","normal").setFontSize(7).setTextColor(...muted);pdf.text(pdf.splitTextToSize(parts[1].replace(/\)$/,""),width-6),x+3,y+18);}
         });y+=28;
@@ -165,7 +168,7 @@ function buildDayPdf(report) {
       room(18);
       pdf.autoTable({
         startY:y-1,head:[section.columns.map(text)],
-        body:section.body.length?section.body.filter(row=>section!==report.sections.find(s=>s.title.includes("Performance overview"))||!["Total Sheep Shorn","Run Target Status","Official Count","Rejects"].includes(row[0])).map(row=>row.map(text)):[["No recorded data",...Array(section.columns.length-1).fill("")]],
+        body:section.body.length?section.body.filter(row=>section!==report.sections.find(s=>s.title.includes("Performance overview")||s.title==="Record day")||!["Total Sheep Shorn","Run Target Status","Official Count","Rejects","Latest Quality Rating"].includes(row[0])).map(row=>row.map(text)):[["No recorded data",...Array(section.columns.length-1).fill("")]],
         margin:{top:27,left:14,right:14,bottom:18},theme:"striped",rowPageBreak:"avoid",
         pageBreak:section.title.includes("15-Minute Results")?"avoid":"auto",
         styles:{fontSize:section.title.includes("Individual sheep log")?8:section.title.includes("15-Minute Results")?7.8:8.5,cellPadding:section.title.includes("Individual sheep log")||section.title.includes("15-Minute Results")?1.15:1.8,overflow:"linebreak",textColor:ink},

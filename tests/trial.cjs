@@ -328,10 +328,26 @@ async function test(){
     assert.equal(drinks.entries[0].clockSource,"Drink note / sheep finish");
     assert.equal(gear.other.length,1);assert.equal(gear.other[0].note,"Sheep did not go down porthole cleanly");
     assert.equal(gear.shared.reduce((sum,g)=>sum+g.entries.length,0),4);
+    assert.equal(reviewEventRow(cutters.entries[0]).at(-1),"Cutter Change + Drink");
+    assert.equal(reviewEventRow(cutters.entries.at(-1)).at(-1),"Sheep did not go down porthole cleanly");
     assert.equal(JSON.stringify(gearSnap),gearBefore);
     const metrics=reviewMetricCards({tally:{reported:1,accepted:160,rejected:3}},{sheep:Array(166),target:163,scheduled:7200,duration:7200});
-    assert.equal(metrics.map(m=>m.label).join("|"),"Total Sheep Shorn|Rejects|Official Count|Run Target Status|Average Sheep / Hour");
-    assert.equal(metrics[0].tone,"good");assert.equal(metrics[3].value,"+3");
+    assert.equal(metrics.map(m=>m.label).join("|"),"Total Sheep Shorn|Rejects|Official Count|Latest Quality Rating|Run Target Status|Average Sheep / Hour");
+    assert.equal(metrics[0].tone,"good");assert.equal(metrics[3].value,"Not confirmed");assert.equal(metrics[4].value,"+3");
+    const legacyQuality={periodNumber:3,qualityRating:"10.8",officialCountForPeriod:7};
+    assert.equal(reviewQualityCard({qualityRatings:[legacyQuality]}).value,"Not confirmed");
+    const received=(periodNumber,qualityRating,extra={})=>({manualResult:true,runIndex:0,periodNumber,qualityRating,officialCountForPeriod:40,rejected:0,...extra});
+    const qualities={tally:{reported:3},qualityRatings:[legacyQuality,received(2,"11",{officialWarning:true}),received(3,""),received(1,"10.8")]};
+    const beforeQuality=JSON.stringify(qualities),q=reviewQualitySummary(qualities);
+    assert.equal(q.mean,10.9);assert.equal(q.rated,2);assert.equal(q.reported,3);assert.equal(q.warnings,1);
+    assert.equal(reviewQualityCard(qualities).value,"11");
+    assert.equal(reviewQualityCard(qualities).detail,"Period 2 · Mean 10.90 · 2/3 rated");
+    assert.equal(reviewQualityRows(qualities)[0][2],"N/A");
+    assert.ok(reviewQualityRows(qualities)[0][5].includes("unconfirmed"));
+    assert.equal(reviewQualityRows(qualities)[1][2],40);
+    assert.equal(reviewQualityRows(qualities)[2][4],"N/A");
+    assert.equal(reviewQualityCard({qualityRatings:[received(1,"0")]}).value,"0");
+    assert.equal(JSON.stringify(qualities),beforeQuality);
     assert.equal(reviewAveragePace({sheep:Array(166),target:163,scheduled:7200,duration:7200},15).value,"20.75");
     assert.equal(reviewAveragePace({sheep:Array(160),target:163,scheduled:7200,duration:7200},5).tone,"bad");
     const markedAt=reviewActivityModel({sheep:[{...marked.sheep[0],manualMarkers:[{type:"drink",recordedOfficialClock:18045}]}]});
@@ -459,6 +475,7 @@ async function test(){
     elements.qualityRatingOfficialCountInput.value="51";
     saveQualityRatingFromForm();
     assert.equal(appState.completedRuns[0].tally.accepted,53);
+    assert.equal(reviewQualitySummary(appState.completedRuns[0]).reported,2);
     assert.equal(appState.completedRuns[0].sheep.length,55);
     assert.equal(dayProgress().accepted,54);
     confirmModal=async()=>true;
@@ -470,7 +487,8 @@ async function test(){
     const report=JSON.stringify(recordDayReport());
     assert.ok(report.includes("Reject 2 - Wool left"));
     assert.ok(!/unreported|through #|unexplained difference|estimated tally/i.test(report));
-    assert.equal(appState.completedRuns[0].tally.accepted,51)`);
+    assert.equal(appState.completedRuns[0].tally.accepted,51);
+    assert.equal(reviewQualityCard(appState.completedRuns[0]).value,"1.2")`);
   console.log("Referee periods, separate reasons, pace, late results, correction, deletion and restore passed");
   fresh()(`
     elements.targetSheepInput.value="700";begin();
@@ -594,6 +612,7 @@ async function test(){
     assert.ok(result.sections.some(s=>s.charts?.some(c=>c.kind==="targetBars")));
     assert.ok(result.sections.some(s=>s.columns.includes("Sheep (incl. part)")));
     assert.ok(result.sections.some(s=>s.body.some(row=>row[0]==="Total Sheep Shorn")));
+    assert.ok(result.sections.some(s=>s.body.some(row=>row[0]==="Latest Quality Rating"&&row[1].includes("Mean"))));
     assert.ok(!result.sections.some(s=>s.title.includes("Refereeing")));
     assert.equal(JSON.stringify(appState.completedRuns),beforeExport);
     result
@@ -606,7 +625,12 @@ async function test(){
     const snap={...getCompletedRunsForHistory()[0],runLengthSeconds:7200,effectiveElapsedSeconds:7200,runStartDayClockSeconds:18000,reviewTarget:{cycle:44.172},
       display:{reviewRows:Array.from({length:8},(_,i)=>[String(5+Math.floor(i/4)).padStart(2,"0")+":"+String(i%4*15).padStart(2,"0"),"","","","Strong recovery"])},
       sheep:Array.from({length:166},(_,i)=>({number:i+1,effectiveElapsedSeconds:(i+1)*43.4,shearDuration:36,catchDuration:7.4,fullCycle:43.4}))};
-    buildReviewExport("run",["overview","timing","quarters","pace"],snap)
+    snap.qualityRatings=[{periodNumber:3,qualityRating:"10.8",officialCountForPeriod:7},{periodNumber:4,qualityRating:"11",officialCountForPeriod:17}];
+    snap.tally={reported:0};
+    const qualityFixtureReport=buildReviewExport("run",["overview","timing","quarters","pace","refereeing"],snap);
+    assert.ok(qualityFixtureReport.sections[0].body.find(r=>r[0]==="Latest Quality Rating")[1].startsWith("Not confirmed"));
+    assert.ok(qualityFixtureReport.sections.find(s=>s.title.includes("Refereeing Results")).body.every(r=>r[5].includes("unconfirmed")));
+    qualityFixtureReport
   `);
   pdfScope.onmessage({data:fullQuarterReport});
   assert.equal(bytes.subarray(0,5).toString(),"%PDF-");
