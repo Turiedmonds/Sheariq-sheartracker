@@ -18,18 +18,19 @@ const messages=[],handlers={};let now=0;
 const origin="http://localhost:8080";
 const opener={closed:false,postMessage:(msg,target)=>messages.push({msg,target})};
 const scope={console,assert,innerWidth:1600,innerHeight:900,devicePixelRatio:1,
- performance:{now:()=>now},location:{origin},window:{opener},
+ performance:{timeOrigin:1700000000000,now:()=>now},location:{origin},window:{opener},
  document:{getElementById:node,documentElement:{dataset:{}},addEventListener:noop},
  localStorage:{getItem:()=>null,setItem:noop},
- addEventListener:(event,fn)=>handlers[event]=fn,setInterval:noop};
+ addEventListener:(event,fn)=>handlers[event]=fn,setInterval:noop,requestAnimationFrame:noop};
 const ctx=vm.createContext(scope);
+vm.runInContext(fs.readFileSync("display-clock.js","utf8"),ctx);
 vm.runInContext(fs.readFileSync("tv-display.js","utf8"),ctx);
 vm.runInContext("let rendered=[];const actualRender=render;render=d=>rendered.push(d);",ctx);
 const screen=node("screen"), title=node("connectionTitle"), detail=node("connectionDetail");
 function tick(ms){now+=ms;vm.runInContext("refreshFeed()",ctx);}
 function answer(i,source=opener,srcOrigin=origin){
  const request=messages[i].msg;
- handlers.message({source,origin:srcOrigin,data:{type:"sheariq-tv-response-v3",id:request.id,data:{id:request.id}}});
+ handlers.message({source,origin:srcOrigin,data:{type:"sheariq-tv-response-v4",id:request.id,data:{id:request.id,timingAnchor:{at:1700000000000+now}}}});
 }
 assert.equal(messages[0].target,origin);
 assert.ok(screen.classList.contains("stale"));
@@ -97,3 +98,36 @@ assert.ok(!node("alertBox").classList.contains("activity-active"));
 assert.ok(!node("drinkBox").classList.contains("activity-active"));
 assert.ok(!node("refillBox").classList.contains("refill-soon"));
 console.log("Paused TV text retained without active cues.");
+
+// Real receiver/frame painter under an independent TV monotonic clock.
+function frame(ms){now+=ms;vm.runInContext("timerFrame()",ctx);}
+function reply(a){
+ vm.runInContext("requestUpdate()",ctx);
+ const r=messages.at(-1).msg;
+ handlers.message({source:opener,origin,data:{type:"sheariq-tv-response-v4",id:r.id,data:{id:r.id,timingAnchor:a}}});
+}
+const at=()=>1700000000000+now;
+let a={at:at(),clock:25200,clockMoving:true,remaining:300,countdownMoving:true,inRun:true,
+ phase:"catch",sample:{total:4,catchTime:4,shearTime:0},required:44};
+reply(a);frame(17);assert.equal(node("current").textContent,"4.017s");
+frame(16);assert.equal(node("catchNow").textContent,"4.033s");
+assert.equal(node("shearNow").textContent,"0.000s");
+a={...a,at:at(),phase:"shear",sample:{total:4.033,catchTime:4.033,shearTime:0}};
+reply(a);frame(47);assert.equal(node("current").textContent,"4.080s");
+assert.equal(node("catchNow").textContent,"4.033s");
+assert.equal(node("shearNow").textContent,"0.047s");
+frame(1300);assert.ok(screen.classList.contains("stale"));
+assert.equal(node("current").textContent,"4.080s");
+reply(a);assert.ok(screen.classList.contains("stale")); // duplicate stale anchor cannot recover
+reply({...a,at:at()+1000});assert.ok(screen.classList.contains("stale"));
+a={...a,at:at(),clockMoving:false,countdownMoving:false,phase:null,sample:{total:5,catchTime:4.033,shearTime:.967}};
+reply(a);assert.ok(!screen.classList.contains("stale"));
+frame(800);assert.equal(node("current").textContent,"5.000s");
+a={...a,at:at(),clockMoving:true,countdownMoving:true,phase:"shear",validUntil:at()+50};
+reply(a);frame(75);assert.equal(node("current").textContent,"—");
+opener.closed=true;frame(1);assert.ok(screen.classList.contains("stale"));
+opener.closed=false;
+reply({...a,at:at(),validUntil:null,phase:null,breakActive:true,inRun:false,remaining:60,sample:{total:null,catchTime:null,shearTime:null}});
+frame(250);assert.equal(node("breakRemaining").textContent,"00:59");
+assert.equal(node("current").textContent,"—");
+console.log("TV smooth frame updates, phase changes, stale freeze, rejected anchors, pause, motor loss and break recovery passed.");

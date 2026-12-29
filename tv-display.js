@@ -1,7 +1,7 @@
 "use strict";
 const $=id=>document.getElementById(id);
 const screenEl=$("screen");
-let lastUpdate=null,lastData=null,lastGraphKey="",lastLogKey="";
+let lastUpdate=null,lastData=null,lastGraphKey="",lastLogKey="",frameAnchor=null;
 function applyTheme(mode){
  document.documentElement.dataset.theme=mode;
  const label=mode==="light"?"Switch to dark mode":"Switch to light mode";
@@ -24,7 +24,10 @@ document.addEventListener("fullscreenchange",()=>{
  $("fullscreen").setAttribute("aria-label",label);$("fullscreen").setAttribute("title",label);
  $("fullscreenIcon").setAttribute("href",active?"#tv-icon-exit":"#tv-icon-fullscreen");
 });
-function put(id,value,tone=""){const el=$(id);el.textContent=value==null||value===""?"—":value;el.classList.remove("good","bad","due","paused","live");if(tone)el.classList.add(tone);}
+function put(id,value,tone=""){const el=$(id),v=value==null||value===""?"—":value;
+ if(el.textContent!==String(v))el.textContent=v;
+ for(const c of ["good","bad","due","paused","live"])if(el.classList.contains(c)!==(tone===c))el.classList.toggle(c,tone===c);
+}
 function trend(id,change,tone){
  if(!change){put(id,"", "");$(id).textContent="";return;}
  put(id,(change.delta<0?"↓ ":"↑ ")+Math.abs(change.delta).toFixed(3)+" s "+(change.delta<0?"faster":"slower")+" · last 5",change.tone);
@@ -132,8 +135,24 @@ function render(d){
  if(graphKey!==lastGraphKey){put("paceFast",d.graphCounts?.on);put("paceSlow",d.graphCounts?.over);graph(d);lastGraphKey=graphKey;}
 
 }
-// The visible TV initiates each update. No extrapolated clocks: a delayed or
-// missing response must never make old figures appear live.
+// Only display digits are projected; the dashboard controls all state changes.
+function paintClockFrame(t=DisplayClock.now()){
+ if(!frameAnchor||!DisplayClock.fresh(frameAnchor,t)||!window.opener||window.opener.closed)return;
+ const a=frameAnchor,s=DisplayClock.project(a,t),p=DisplayClock.parts(s);
+ const tone=Number.isFinite(s.total)&&a.required>0?(s.total<=a.required?"good":"bad"):"";
+ put("clock",DisplayClock.official(s.clock));
+ if(a.inRun||a.breakActive)put("countdown",DisplayClock.countdown(s.remaining));
+ if(a.breakActive)put("breakRemaining",DisplayClock.countdown(s.remaining));
+ put("current",DisplayClock.seconds(p.total),tone);
+ put("catchNow",DisplayClock.seconds(p.catchTime));put("shearNow",DisplayClock.seconds(p.shearTime));
+ put("currentLeft",tone?DisplayClock.seconds(Math.abs(a.required-s.total))+" "+(tone==="good"?"left":"over"):"—",tone);
+}
+function timerFrame(){
+ updateConnectionStatus();
+ if(!screenEl.classList.contains("stale"))paintClockFrame();
+ requestAnimationFrame(timerFrame);
+}
+// The visible TV initiates each update. Expired anchors cannot appear live.
 const TV_REQUEST_MS=200,TV_REPLY_MAX_MS=1200,TV_DELAY_MS=1800,TV_LOST_MS=8000;
 let requestId=0,lastAcceptedId=0,startedAt=performance.now();
 const pendingRequests=new Map();
@@ -143,13 +162,13 @@ function requestUpdate(){
  if(!window.opener||window.opener.closed)return;
  const id=++requestId;
  pendingRequests.set(id,now);
- try{window.opener.postMessage({type:"sheariq-tv-request-v3",id},location.origin);}catch{pendingRequests.delete(id);}
+ try{window.opener.postMessage({type:"sheariq-tv-request-v4",id},location.origin);}catch{pendingRequests.delete(id);}
 }
 function updateConnectionStatus(){
  const age=performance.now()-(lastUpdate??startedAt),closed=!window.opener||window.opener.closed;
  const delayed=!closed&&age<TV_LOST_MS;
  const waiting=lastUpdate===null;
- const stale=closed||waiting||age>TV_DELAY_MS;
+ const stale=closed||waiting||age>TV_DELAY_MS||(frameAnchor&& !DisplayClock.fresh(frameAnchor));
  screenEl.classList.toggle("stale",stale);
  screenEl.classList.toggle("delayed",stale&&delayed);
  if(!stale)return;
@@ -158,13 +177,15 @@ function updateConnectionStatus(){
  $("connectionDetail").textContent=closed?"Open Live TV again from your operator dashboard.":ageText+" Keep the dashboard open. If it persists, bring it forward and select Live TV again.";
 }
 addEventListener("message",e=>{
- if(!window.opener||e.source!==window.opener||e.origin!==location.origin||e.data?.type!=="sheariq-tv-response-v3")return;
+ if(!window.opener||e.source!==window.opener||e.origin!==location.origin||e.data?.type!=="sheariq-tv-response-v4")return;
  const id=e.data.id,sent=pendingRequests.get(id),now=performance.now();
  pendingRequests.delete(id);
  if(sent===undefined||id<=lastAcceptedId||now-sent>TV_REPLY_MAX_MS)return;
  try{
-  render(e.data.data);lastAcceptedId=id;lastUpdate=now;
-  updateConnectionStatus();
+  const a=e.data.data.timingAnchor;
+  if(!DisplayClock.fresh(a))return;
+  render(e.data.data);frameAnchor=a;lastAcceptedId=id;lastUpdate=now;
+  updateConnectionStatus();paintClockFrame();
  }catch(err){console.warn("Invalid TV update",err);}
 });
 function refreshFeed(){updateConnectionStatus();requestUpdate();}
@@ -172,4 +193,4 @@ $("reconnect").addEventListener("click",()=>{if(window.opener&&!window.opener.cl
 addEventListener("focus",refreshFeed);
 addEventListener("pageshow",refreshFeed);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshFeed();});
-setInterval(refreshFeed,TV_REQUEST_MS);refreshFeed();
+setInterval(refreshFeed,TV_REQUEST_MS);refreshFeed();requestAnimationFrame(timerFrame);

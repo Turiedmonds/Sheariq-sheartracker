@@ -1095,9 +1095,12 @@ function liveTvSnapshot(){
   const pace=havePace?tvPaceDifference(tvRead("catchPrediction")):{text:"—",tone:""};
   const position=dashboardRunPosition?.run===appState.currentRunIndex?dashboardRunPosition.position:runTargetPosition(m,elapsed,duration);
   const runAhead=position.ahead,runAheadSeconds=position.seconds;
-  const sheepTiming=view?.sample&&isLiveSheepTimingKnown()?view.sample:{total:null,catchTime:null,shearTime:null};
+  const timingAnchor=view?.timingAnchor;
+  const projectedTiming=DisplayClock.project(timingAnchor);
+  const sheepTiming=projectedTiming&&isLiveSheepTimingKnown()?projectedTiming:{total:null,catchTime:null,shearTime:null};
+  const parts=formatLiveSheepTimingComponents(sheepTiming);
   const currentSeconds=inRun?sheepTiming.total:null;
-  const currentTone=paceTone(currentSeconds,m.requiredCycle);
+  const currentTone=paceTone(currentSeconds,timingAnchor?.required??m.requiredCycle);
   const lastRefill=getLatestPenFillEvent(getActivePenFillMarkerEventsForCurrentRun());
   const lastRefillText=lastRefill?("Sheep "+getPenFillDisplaySheepNumber(lastRefill)+" · +"+lastRefill.actualFillAmount):"—";
   const penState=inRun?getCurrentPenStateFromEvents():null;
@@ -1108,13 +1111,13 @@ function liveTvSnapshot(){
   return {event:getCurrentEventName()||"Record event",state,active,run:appState.currentRunIndex+1,runs:getScheduleSeconds().length,
     phase:appState.dayComplete?"finished":appState.breakActive?"break":appState.paused?"paused":active?"live":"waiting",
     breakLabel:appState.breakActive&&appState.paused?(breakInfo.label||"Break")+" · Paused":breakInfo.label,breakRemaining:breakInfo.remaining,breakNext:breakInfo.nextRun,breakStarts:breakInfo.nextRunStarts,breakWarning:breakInfo.warningText,
-    clock:tvRead("dayClock"),duration,elapsed,
-    countdown:appState.breakActive?breakInfo.remaining:inRun?tvRead("runCountdown"):"—",
+    clock:projectedTiming?DisplayClock.official(projectedTiming.clock):tvRead("dayClock"),duration,elapsed,timingAnchor,
+    countdown:appState.breakActive||inRun?DisplayClock.countdown(projectedTiming?.remaining):"—",
     countdownLabel:appState.breakActive?"Break remaining":"Run remaining",
     timed:m.physicalSheepDoneThisRun,dayTimed:getPhysicalDaySheepCount(),official:progress.reported?progress.accepted:null,rejected:progress.reported||progress.rejected?progress.rejected:null,
     rating:quality.latest?quality.latest.r.qualityRating:null,dayRating:quality.mean,warnings:quality.warnings,
-    current:Number.isFinite(currentSeconds)?Math.round(currentSeconds*1000)/1000:null,currentTone,catchNow:inRun&&Number.isFinite(sheepTiming.catchTime)?tvRead("currentCatch"):"—",shearNow:inRun&&Number.isFinite(sheepTiming.shearTime)?tvRead("currentShear"):"—",
-    currentLeft:Number.isFinite(currentSeconds)&&m.requiredCycle>0?formatSeconds(Math.abs(m.requiredCycle-currentSeconds))+" "+(currentSeconds<=m.requiredCycle?"left":"over"):"—",
+    current:Number.isFinite(currentSeconds)?Math.round(currentSeconds*1000)/1000:null,currentTone,catchNow:inRun&&Number.isFinite(sheepTiming.catchTime)?parts.catchTime:"—",shearNow:inRun&&Number.isFinite(sheepTiming.shearTime)?parts.shearTime:"—",
+    currentLeft:Number.isFinite(currentSeconds)&&timingAnchor?.required>0?formatSeconds(Math.abs(timingAnchor.required-currentSeconds))+" "+(currentSeconds<=timingAnchor.required?"left":"over"):"—",
     avgCatch:rows.length?appState.currentStats.avgCatch:null,avgShear:rows.length?appState.currentStats.avgShear:null,avgTotal:rows.length?appState.currentStats.avgCycle:null,
     hourly:rows.length?appState.currentStats.sheepPerHour:null,avgTotalTone:rows.length?paceTone(appState.currentStats.avgCycle,m.requiredCycle,0.05):"",
     runTarget,dayTarget:m.requiredDaySheep||null,required:m.requiredCycle||null,
@@ -1134,13 +1137,13 @@ function liveTvSnapshot(){
 // background operator window; a reloaded dashboard can answer again.
 let liveTvWindow=null;
 function handleLiveTvRequest(e){
-  if(e.origin!==window.location.origin||e.data?.type!=="sheariq-tv-request-v3"||
+  if(e.origin!==window.location.origin||e.data?.type!=="sheariq-tv-request-v4"||
      !Number.isSafeInteger(e.data.id)||e.data.id<1||!e.source)return;
   try{
     if(e.source.opener!==window||e.source.location.pathname!==new URL("./tv.html",window.location.href).pathname)return;
     // A live but stalled operator must not keep sending old readings as fresh.
-    if(!appState.paused&&(appState.runActive||appState.breakActive)&&(!dashboardTimingView||performance.now()-dashboardTimingView.updatedAt>1800))return;
-    e.source.postMessage({type:"sheariq-tv-response-v3",id:e.data.id,data:liveTvSnapshot()},e.origin);
+    if(!appState.paused&&(appState.runActive||appState.breakActive)&&!DisplayClock.fresh(dashboardTimingView?.timingAnchor))return;
+    e.source.postMessage({type:"sheariq-tv-response-v4",id:e.data.id,data:liveTvSnapshot()},e.origin);
   }catch(err){console.warn("TV feed unavailable",err);}
 }
 window.addEventListener("message",handleLiveTvRequest);

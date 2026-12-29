@@ -1,9 +1,10 @@
-const CACHE_NAME = 'sheariq-shear-tracker-v37';
+const CACHE_NAME = 'sheariq-shear-tracker-v38';
 const APP_SHELL = [
   './',
   './index.html',
   './tv.html',
   './tv-display.js',
+  './display-clock.js',
   './tv.css',
   './connection.html',
   './script.js',
@@ -37,7 +38,7 @@ self.addEventListener('activate', (event) => {
 
 function shouldRefreshFromNetwork(requestUrl, request) {
   if (request.mode === 'navigate') return true;
-  return requestUrl.pathname.endsWith("/tv-display.js") || requestUrl.pathname.endsWith("/tv.css") || requestUrl.pathname.endsWith("/day-pdf.js") || requestUrl.pathname.endsWith("/analysis.js") || requestUrl.pathname.endsWith("/review-ui.js") || requestUrl.pathname.endsWith("/")
+  return requestUrl.pathname.endsWith("/display-clock.js") || requestUrl.pathname.endsWith("/tv-display.js") || requestUrl.pathname.endsWith("/tv.css") || requestUrl.pathname.endsWith("/day-pdf.js") || requestUrl.pathname.endsWith("/analysis.js") || requestUrl.pathname.endsWith("/review-ui.js") || requestUrl.pathname.endsWith("/")
     || requestUrl.pathname.endsWith('/index.html')
     || requestUrl.pathname.endsWith('/connection.html')
     || requestUrl.pathname.endsWith('/script.js');

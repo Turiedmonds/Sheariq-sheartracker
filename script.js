@@ -37,7 +37,7 @@ const APP_ZOOM_STORAGE_KEY = "sheariq.appZoomPercent";
 const APP_ZOOM_MIN_PERCENT = 50;
 const APP_ZOOM_MAX_PERCENT = 125;
 const APP_ZOOM_DEFAULT_PERCENT = 100;
-const SW_CACHE_NAME = "sheariq-shear-tracker-v37";
+const SW_CACHE_NAME = "sheariq-shear-tracker-v38";
 const SHEEP_NOTE_MAX_LENGTH = 200;
 const DEFAULT_AUTOSAVE_INTERVAL_SECONDS = 60;
 const SESSION_TRANSFER_APP = "SHEARiQ Shear Tracker";
@@ -5949,10 +5949,10 @@ function getDiscardedResetElapsedMs() {
   return Number.isFinite(discardedResetElapsedMs) ? Math.max(discardedResetElapsedMs, 0) : 0;
 }
 
-function getEffectiveElapsedSeconds() {
+function getEffectiveElapsedSeconds(now = recordNow()) {
   let elapsedMs = Number(appState.effectiveElapsedBeforePauseMs) || 0;
   if (appState.runActive && !appState.paused && appState.effectiveResumeRealMs !== null) {
-    elapsedMs += Math.max(recordNow() - appState.effectiveResumeRealMs, 0);
+    elapsedMs += Math.max(now - appState.effectiveResumeRealMs, 0);
   }
   return Math.max(elapsedMs - getDiscardedResetElapsedMs(), 0) / 1000;
 }
@@ -6032,9 +6032,9 @@ function getDayClockSecondsForTimestamp(timestampMs) {
   return dayClockStartSeconds + ((timestamp - runStartTime) / 1000);
 }
 
-function getBreakRemainingSecondsFromDayClock(breakEndMs) {
+function getBreakRemainingSecondsFromDayClock(breakEndMs, now = recordNow()) {
   const nextRunStartDayClockSeconds = getDayClockSecondsForTimestamp(breakEndMs);
-  const currentDayClockSeconds = getCurrentDayClockSeconds();
+  const currentDayClockSeconds = getCurrentDayClockSeconds(now);
   if (!Number.isFinite(nextRunStartDayClockSeconds) || !Number.isFinite(currentDayClockSeconds)) return null;
   return Math.max(nextRunStartDayClockSeconds - currentDayClockSeconds, 0);
 }
@@ -6465,11 +6465,11 @@ function hasRunTimingStarted() {
     || appState.effectiveElapsedBeforePauseMs > 0;
 }
 
-function getRunCountdownSeconds() {
+function getRunCountdownSeconds(now = recordNow()) {
   if (!hasRunTimingStarted()) return 0;
   const runDurationSeconds = Number(getCurrentRunDurationSeconds());
   if (!Number.isFinite(runDurationSeconds) || runDurationSeconds <= 0) return 0;
-  return Math.max(runDurationSeconds - getEffectiveElapsedSeconds(), 0);
+  return Math.max(runDurationSeconds - getEffectiveElapsedSeconds(now), 0);
 }
 
 function getDefaultDayStartTime() {
@@ -6529,7 +6529,7 @@ function getBreakDisplayDetails(now = recordNow()) {
   const breakEndMs = breakStartedAtMs !== null && hasKnownDuration
     ? breakStartedAtMs + (breakInfo.durationSeconds * 1000)
     : null;
-  const dayClockRemainingSeconds = getBreakRemainingSecondsFromDayClock(breakEndMs);
+  const dayClockRemainingSeconds = getBreakRemainingSecondsFromDayClock(breakEndMs, now);
   const timestampRemainingSeconds = breakEndMs !== null ? Math.max((breakEndMs - now) / 1000, 0) : null;
   const remainingSeconds = Number.isFinite(dayClockRemainingSeconds) ? dayClockRemainingSeconds : timestampRemainingSeconds;
   const remaining = remainingSeconds !== null && !isEndOfDay ? formatCountdown(remainingSeconds) : "N/A";
@@ -6659,7 +6659,7 @@ function updateRunBadge() {
   setText(elements.runBadge, `Run ${Math.max(runNumber, 1)}`);
 }
 
-function getCurrentDayClockSeconds() {
+function getCurrentDayClockSeconds(now = recordNow()) {
   if (appState.dayComplete && Number.isFinite(appState.finalClock)) return appState.finalClock;
   if (appState.paused && Number.isFinite(appState.dayClockPausedSecondsFromMidnight)) {
     return appState.dayClockPausedSecondsFromMidnight;
@@ -6667,7 +6667,7 @@ function getCurrentDayClockSeconds() {
   if (appState.dayClockStartRealMs === null) {
     return null;
   }
-  const elapsedSeconds = (recordNow() - appState.dayClockStartRealMs) / 1000;
+  const elapsedSeconds = (now - appState.dayClockStartRealMs) / 1000;
   return appState.dayClockStartSecondsFromMidnight + elapsedSeconds;
 }
 
@@ -14821,11 +14821,11 @@ function getLiveSheepTimingSample(displayNowMs = getLiveDisplayNowMs()) {
 // to a sum that differs from the displayed total. Keep raw timing for pace.
 function formatLiveSheepTimingComponents(sample) {
   if(!Number.isFinite(sample.total))return {catchTime:"N/A",shearTime:"N/A"};
-  const totalMs=Math.round(sample.total*1000),catchMs=Math.min(totalMs,Math.round(sample.catchTime*1000));
-  return {catchTime:formatDurationValue(catchMs/1000),shearTime:formatDurationValue((totalMs-catchMs)/1000)};
+  const parts=DisplayClock.parts(sample);
+  return {catchTime:formatDurationValue(parts.catchTime),shearTime:formatDurationValue(parts.shearTime)};
 }
 
-function updateCurrentSheepTimeLeft(requiredCycle, displayNowMs = getLiveDisplayNowMs()) {
+function updateCurrentSheepTimeLeft(requiredCycle, displayNowMs = getLiveDisplayNowMs(), sample = getLiveSheepTimingSample(displayNowMs)) {
   if (!elements.currentSheepTimeLeft) return;
 
   elements.currentSheepTimeLeft.classList.remove(
@@ -14841,7 +14841,7 @@ function updateCurrentSheepTimeLeft(requiredCycle, displayNowMs = getLiveDisplay
     setText(elements.currentSheepTimeLeftLabel, "Current sheep time left");
   }
 
-  const currentSheepRuntime = getLiveSheepTimingSample(displayNowMs).total;
+  const currentSheepRuntime = sample.total;
   if (!Number.isFinite(requiredCycle) || requiredCycle <= 0 || !Number.isFinite(currentSheepRuntime)) {
     setText(elements.currentSheepTimeLeft, "N/A");
     elements.currentSheepTimeLeft.classList.add("on-pace-neutral");
@@ -14867,7 +14867,7 @@ function updateCurrentSheepTimeLeft(requiredCycle, displayNowMs = getLiveDisplay
   }
 }
 
-function updateTotalSheepTimeDisplay(requiredCycle, displayNowMs = getLiveDisplayNowMs()) {
+function updateTotalSheepTimeDisplay(requiredCycle, displayNowMs = getLiveDisplayNowMs(), sample = getLiveSheepTimingSample(displayNowMs)) {
   if (!elements.currentTotalSheepTime) return;
 
   elements.currentTotalSheepTime.classList.remove("on-pace-good", "on-pace-bad", "on-pace-neutral");
@@ -14878,7 +14878,7 @@ function updateTotalSheepTimeDisplay(requiredCycle, displayNowMs = getLiveDispla
     return;
   }
 
-  const totalSheepTime = getLiveSheepTimingSample(displayNowMs).total;
+  const totalSheepTime = sample.total;
   if (!Number.isFinite(totalSheepTime)) {
     setText(elements.currentTotalSheepTime, "N/A");
     elements.currentTotalSheepTime.classList.add("on-pace-neutral");
@@ -14912,8 +14912,10 @@ function updateLivePanel() {
   const autoStartedNextRun = maybeAutoStartNextRunAfterBreak(liveDisplayNowMs);
   if (autoStartedNextRun) return;
   const preparedForNextRunBreak = isPreparedForNextRunBreak();
-  const sheepTiming = getLiveSheepTimingSample(liveDisplayNowMs);
-  let countdownSeconds = getRunCountdownSeconds();
+  const tick = performance.now();
+  const sampleNow = appState.paused ? getLiveDisplayNowMs() : recordOrigin + tick;
+  const sheepTiming = getLiveSheepTimingSample(sampleNow);
+  let countdownSeconds = getRunCountdownSeconds(sampleNow);
   if (preparedForNextRunBreak) {
     const schedule = getScheduleForCurrentType();
     const nextRunIndex = Math.min(appState.currentRunIndex + 1, schedule.length - 1);
@@ -14922,10 +14924,6 @@ function updateLivePanel() {
 
   setText(elements.motorState, getMotorStateDisplay());
   updateModeStatusUI();
-  const displayedSheepTiming = formatLiveSheepTimingComponents(sheepTiming);
-  setText(elements.currentShear, displayedSheepTiming.shearTime);
-  setText(elements.currentCatch, displayedSheepTiming.catchTime);
-  updateTotalSheepTimeDisplay(calculateTargetMetrics().requiredCycle, liveDisplayNowMs);
   setText(elements.runClock, formatCountdown(preparedForNextRunBreak ? 0 : getEffectiveElapsedSeconds()));
   setText(elements.runCountdown, formatCountdown(countdownSeconds));
   updateQuarterDisplay();
@@ -14944,13 +14942,48 @@ function updateLivePanel() {
   const currentSheepNumber = !appState.runActive ? 0 : (appState.currentCycle.motorOn && appState.currentCycle.shearStart ? appState.sheep.length + 1 : appState.sheep.length);
   setText(elements.currentSheepNumber, String(currentSheepNumber));
   const target = calculateTargetMetrics();
-  updateCurrentSheepTimeLeft(target.requiredCycle, liveDisplayNowMs);
-  const elapsed=appState.breakActive||appState.dayComplete?getCurrentRunDurationSeconds():Math.max(0,getEffectiveElapsedSeconds());
+  const elapsed=appState.breakActive||appState.dayComplete?getCurrentRunDurationSeconds():Math.max(0,getEffectiveElapsedSeconds(sampleNow));
   publishRunTargetPosition(target,elapsed);
+  const breakInfo=getBreakDisplayDetails(sampleNow);
+  const inRun=appState.runActive&&!appState.breakActive&&!appState.dayComplete;
+  const running=!appState.paused&&!appState.dayComplete;
+  const clock=getCurrentDayClockSeconds(sampleNow);
+  const timingAnchor={at:performance.timeOrigin+tick, sample:sheepTiming,
+    clock, clockMoving:running&&Number.isFinite(clock),
+    remaining:appState.breakActive?breakInfo.remainingSeconds:inRun?countdownSeconds:null,
+    countdownMoving:running&&(inRun||appState.breakActive),
+    elapsed, runMoving:running&&inRun, inRun, breakActive:appState.breakActive&&!appState.dayComplete,
+    required:target.requiredCycle,
+    phase:running&&inRun&&Number.isFinite(sheepTiming.total)?(appState.currentCycle.motorOn&&appState.currentCycle.shearStart?"shear":"catch"):null,
+    validUntil:!appState.simulationMode&&lastSample!==null?performance.timeOrigin+lastSample+Math.max(1500,3*appState.connection.pollInterval):null};
   dashboardTimingView = {run:appState.currentRunIndex, sample:sheepTiming, elapsed,
     clock:elements.dayClock?.textContent, countdown:elements.runCountdown?.textContent,
-    breakInfo:getBreakDisplayDetails(), target, updatedAt:performance.now()};
+    breakInfo, target, updatedAt:tick, timingAnchor};
+  paintDashboardTimers(timingAnchor, DisplayClock.now());
 }
+
+// Both windows paint the same bounded operator sample, at their own refresh rate.
+function paintDashboardTimers(anchor, now) {
+  const sample=DisplayClock.project(anchor,now);
+  if(!sample)return;
+  const parts=formatLiveSheepTimingComponents(sample);
+  setText(elements.currentCatch,parts.catchTime);
+  setText(elements.currentShear,parts.shearTime);
+  updateTotalSheepTimeDisplay(anchor.required,undefined,sample);
+  updateCurrentSheepTimeLeft(anchor.required,undefined,sample);
+  if(Number.isFinite(sample.clock))setText(elements.dayClock,DisplayClock.official(sample.clock));
+  if(anchor.inRun){
+    setText(elements.runCountdown,DisplayClock.countdown(sample.remaining));
+    setText(elements.runClock,DisplayClock.countdown(sample.elapsed));
+  }
+  if(anchor.breakActive&&Number.isFinite(sample.remaining))setText(elements.breakRemaining,DisplayClock.countdown(sample.remaining));
+}
+function dashboardTimerFrame(){
+  const a=dashboardTimingView?.timingAnchor;
+  if(a&&DisplayClock.moving(a)&&dashboardTimingView.run===appState.currentRunIndex)paintDashboardTimers(a,DisplayClock.now());
+  requestAnimationFrame(dashboardTimerFrame);
+}
+if (isDashboardPage()) requestAnimationFrame(dashboardTimerFrame);
 
 function updateMarkerAverageDisplays() {
   const stats = buildResolvedMarkerStats(appState.sheep, appState.markerSettings);
@@ -15234,6 +15267,7 @@ async function pollShelly() {
     if (!result.ok || result.parsedState == null || result.responseTimeMs > limit ||
         (lastSample !== null && sample - lastSample > limit)) {
       interruptObservation("Shelly signal uncertain");
+      updateLivePanel();
       updateConnectionStatus({...result, ok:false, parsedState:null});
       return;
     }
@@ -15256,6 +15290,7 @@ async function pollShelly() {
       }
       interruptObservation("Motor already on");
       appState.observedHigh = true;
+      updateLivePanel();
       updateConnectionStatus({...result, debugText:MOTOR_ALREADY_ON_WARNING});
       return;
     }
@@ -15302,6 +15337,7 @@ async function pollShelly() {
   } catch (error) {
     if (generation !== pollGeneration) return;
     interruptObservation("Shelly disconnected");
+    updateLivePanel();
     updateConnectionStatus({
       ok: false,
       parsedState: null,
@@ -15356,7 +15392,9 @@ function startDayClockLoop() {
   if (appState.dayClockTimerId) {
     clearInterval(appState.dayClockTimerId);
   }
-  appState.dayClockTimerId = setInterval(updateDayClockDisplay, 1000);
+  appState.dayClockTimerId = setInterval(() => {
+    if (!dashboardTimingView?.timingAnchor?.clockMoving) updateDayClockDisplay();
+  }, 1000);
 }
 
 function startStatsLoop() {
@@ -15546,6 +15584,7 @@ function setPaused(paused, recovery = null) {
 
   updatePauseButtonUI();
   updatePenFillConfirmationControls();
+  updateLivePanel();
   autosaveState();
 }
 
@@ -17948,9 +17987,9 @@ function restoreSessionPayload(raw, options = {}) {
     setText(elements.totalSheep, String(appState.daySheep.length));
     updateRunBadge();
     updateDayClockDisplay();
-  } else {
-    updateLivePanel();
   }
+  // Manual restore is paused; publish its new boundary before stopping the loops.
+  updateLivePanel();
   updateStatsPanel();
   updatePauseButtonUI();
   renderShortcutSettings();

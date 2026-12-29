@@ -30,6 +30,7 @@ function fresh(storage=new Map()) {
   const ctx=vm.createContext(scope);
   const run=code=>vm.runInContext(code,ctx);
   run(fs.readFileSync("analysis.js","utf8"));
+  run(fs.readFileSync("display-clock.js","utf8"));
   run(fs.readFileSync("review-ui.js","utf8"));
   run(source);
   run(`
@@ -46,6 +47,51 @@ function fresh(storage=new Map()) {
   return run;
 }
 async function test(){
+  fresh()(`(()=>{
+    elements.runType.value="8";elements.dayStartTimeInput.value="07:00";
+    setSimulationMode(true);setSimulationRunLengthMode("test5");startRun();
+    assert.equal(getCurrentRunDurationSeconds(),300);
+    advance(4);
+    let a=dashboardTimingView.timingAnchor;
+    assert.equal(a.phase,"catch");assert.equal(a.sample.total,4);
+    t+=53;paintDashboardTimers(a,DisplayClock.now());
+    assert.equal(elements.currentCatch.textContent,"4.053s");
+    assert.equal(elements.currentTotalSheepTime.textContent,"4.053s");
+    assert.equal(liveTvSnapshot().current,4.053);
+    handleMotorOn();a=dashboardTimingView.timingAnchor;assert.equal(a.phase,"shear");
+    t+=75;paintDashboardTimers(a,DisplayClock.now());
+    assert.equal(elements.currentCatch.textContent,"4.053s");assert.equal(elements.currentShear.textContent,"0.075s");
+    assert.equal(liveTvSnapshot().shearNow,"0.075s");
+    correctClock(2);
+    assert.equal(dashboardTimingView.timingAnchor.sample.total,4.128);
+    assert.equal(dashboardTimingView.timingAnchor.clock,25206.128);
+    setPaused(true);a=dashboardTimingView.timingAnchor;
+    assert.equal(a.phase,null);assert.ok(!DisplayClock.moving(a));
+    const frozen=liveTvSnapshot();t+=60000;
+    assert.equal(liveTvSnapshot().current,frozen.current);
+    const saved=JSON.parse(JSON.stringify(getAutosavePayload()));
+    setPaused(false);assert.equal(dashboardTimingView.timingAnchor.phase,"shear");
+    advance(3);handleMotorOff();assert.equal(dashboardTimingView.timingAnchor.phase,"catch");
+    assert.equal(dashboardTimingView.timingAnchor.sample.total,0);
+    assert.ok(restoreSessionPayload(saved,{forcePaused:true,source:"manual"}));
+    assert.equal(liveTvSnapshot().current,frozen.current);
+    assert.equal(liveTvSnapshot().clock,frozen.clock);
+    assert.ok(Math.abs(dashboardTimingView.timingAnchor.at-DisplayClock.now())<1);
+    setPaused(false);advance(1);assert.equal(liveTvSnapshot().current,5.128);
+    handleMotorOff();
+    advance(getRunCountdownSeconds()+1);
+    a=dashboardTimingView.timingAnchor;assert.ok(a.breakActive);assert.equal(a.phase,null);
+    const left=a.remaining;t+=250;paintDashboardTimers(a,DisplayClock.now());
+    assert.equal(elements.breakRemaining.textContent,DisplayClock.countdown(left-.25));
+    setPaused(true);assert.ok(!DisplayClock.moving(dashboardTimingView.timingAnchor));
+  })()`);
+  for(const [mode,minutes] of [["test5",5],["test10",10],["test15",15],["custom",17]]){
+    fresh()(`elements.runType.value="8";setSimulationMode(true);setSimulationCustomMinutes(${minutes});
+      setSimulationRunLengthMode("${mode}");startRun();assert.equal(getCurrentRunDurationSeconds(),${minutes*60});
+      t+=250;const projected=DisplayClock.project(dashboardTimingView.timingAnchor);
+      assert.equal(projected.total,.25);assert.equal(projected.remaining,${minutes*60}-.25);`);
+  }
+  console.log("Shared dashboard timing anchor, all test run modes, motor edges, clock correction, manual restore and break passed");
   const legacy=new Map([["sheariq.penFillFinalTargetByRecordType",'{"strongWoolEwes":120,"strongWoolLambs":180}'],["unrelated","keep"]]);
   fresh(legacy)('migrateLegacyFinalRefillSettings();migrateLegacyFinalRefillSettings();assert.equal("finalFillTargetByRecordType" in appState,false)');
   assert.equal(legacy.has("sheariq.penFillFinalTargetByRecordType"),false);
@@ -492,7 +538,7 @@ async function test(){
     window.location.origin="http://localhost:8080";window.location.href="http://localhost:8080/index.html";
     let replies=[];
     const source={opener:window,location:{pathname:"/tv.html"},postMessage:(msg,origin)=>replies.push({msg,origin})};
-    const request={origin:window.location.origin,source,data:{type:"sheariq-tv-request-v3",id:1}};
+    const request={origin:window.location.origin,source,data:{type:"sheariq-tv-request-v4",id:1}};
     const beforeRequest=JSON.stringify(appState.sheep);
     handleLiveTvRequest(request);
     assert.equal(replies.length,1);assert.equal(replies[0].msg.id,1);

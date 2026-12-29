@@ -130,6 +130,30 @@ async function main(){
       await tv.setViewportSize({width,height});
       await tv.waitForFunction(()=>{const r=document.getElementById("screen").getBoundingClientRect();return r.left>=-1&&r.top>=-1&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1;});
     }
+    // Exercise both actual browser windows and their independent paint loops.
+    await page.evaluate(()=>{if(appState.currentCycle.motorOn)handleMotorOff();});
+    await tv.waitForFunction(()=>frameAnchor?.phase==="catch");
+    const samples=await tv.evaluate(()=>new Promise(resolve=>{
+      const values=[];let frames=0;
+      function step(){values.push(document.getElementById("current").textContent);if(++frames<12)requestAnimationFrame(step);else resolve(values);}
+      requestAnimationFrame(step);
+    }));
+    assert.ok(new Set(samples).size>5,"TV digits should move between feed replies");
+    await page.evaluate(()=>handleMotorOn());
+    await tv.waitForFunction(()=>frameAnchor?.phase==="shear");
+    const catchText=await tv.locator("#catchNow").textContent();
+    await tv.waitForTimeout(250);
+    assert.equal(await tv.locator("#catchNow").textContent(),catchText);
+    await page.evaluate(()=>setPaused(true));
+    await tv.waitForFunction(()=>lastData?.phase==="paused"&&!DisplayClock.moving(frameAnchor));
+    assert.equal(await tv.locator("#current").textContent(),await page.locator("#currentTotalSheepTime").textContent());
+    assert.equal(await tv.locator("#catchNow").textContent(),await page.locator("#currentCatch").textContent());
+    assert.equal(await tv.locator("#shearNow").textContent(),await page.locator("#currentShear").textContent());
+    await page.evaluate(()=>correctClock(3));
+    await tv.waitForTimeout(300);
+    assert.equal(await tv.locator("#clock").textContent(),await page.locator("#dayClock").textContent());
+    await page.evaluate(()=>{setPaused(false);handleMotorOff();});
+    await tv.waitForFunction(()=>frameAnchor?.phase==="catch");
     await page.evaluate(()=>finishRunAndEnterBreak());
     await tv.waitForFunction(()=>document.getElementById("screen").classList.contains("break-mode"));
     assert.equal(await tv.locator(".break-panel").isVisible(),true);
