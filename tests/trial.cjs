@@ -25,7 +25,7 @@ function fresh(storage=new Map()) {
       createDocumentFragment:element,createTextNode:element,body:element(),documentElement:element()},
     t:100, navigator:{},location:{protocol:"http:"},resizeHandlers:[],addEventListener:(name,fn)=>{if(name==="resize")scope.resizeHandlers.push(fn)},HTMLElement:class {},HTMLTableElement:class {},HTMLCanvasElement:class {},HTMLTextAreaElement:class {},HTMLTemplateElement:class {},HTMLInputElement:class {},HTMLButtonElement:class {},HTMLSelectElement:class {},
     setInterval:noop,clearInterval:noop,setTimeout:noop,clearTimeout:noop, requestAnimationFrame:noop,
-    structuredClone,URLSearchParams,TextEncoder,TextDecoder,atob,btoa,Blob};
+    structuredClone,URL,URLSearchParams,TextEncoder,TextDecoder,atob,btoa,Blob};
   scope.window=scope;
   const ctx=vm.createContext(scope);
   const run=code=>vm.runInContext(code,ctx);
@@ -122,11 +122,38 @@ async function test(){
     assert.equal(live.catchTrend.tone,"bad");assert.equal(live.shearTrend.tone,"good");
     assert.ok(Math.abs(live.catchTrend.delta-2)<0.01);
     assert.equal(tvRecentTrend(appState.sheep.slice(0,9),"catchDuration"),null);
-    advance(1);handleMotorOn();advance(1);
+    advance(1);
     let tv=liveTvSnapshot();
+    assert.equal(formatSeconds(tv.current),elements.currentTotalSheepTime.textContent);
+    assert.equal(tv.catchNow,elements.currentCatch.textContent);
+    assert.equal(tv.shearNow,elements.currentShear.textContent);
+    handleMotorOn();advance(1);
+    tv=liveTvSnapshot();
+    assert.equal(formatSeconds(tv.current),elements.currentTotalSheepTime.textContent);
+    assert.equal(tv.catchNow,elements.currentCatch.textContent);
+    assert.equal(tv.shearNow,elements.currentShear.textContent);
     assert.equal(tv.currentTone,"good");assert.ok(tv.current<tv.required);
     advance(60);tv=liveTvSnapshot();
     assert.equal(tv.currentTone,"bad");assert.ok(tv.current>tv.required);
+    assert.equal(formatSeconds(tv.current),elements.currentTotalSheepTime.textContent);
+    // Receiver request can reconnect after dashboard reload without a saved popup reference.
+    window.location.origin="http://localhost:8080";window.location.href="http://localhost:8080/index.html";
+    let replies=[];
+    const source={opener:window,location:{pathname:"/tv.html"},postMessage:(msg,origin)=>replies.push({msg,origin})};
+    const request={origin:window.location.origin,source,data:{type:"sheariq-tv-request-v2",id:1}};
+    const beforeRequest=JSON.stringify(appState.sheep);
+    handleLiveTvRequest(request);
+    assert.equal(replies.length,1);assert.equal(replies[0].msg.id,1);
+    assert.equal(replies[0].msg.data.current,tv.current);
+    handleLiveTvRequest({...request,origin:"http://other.invalid"});
+    handleLiveTvRequest({...request,source:{...source,opener:null}});
+    handleLiveTvRequest({...request,source:{...source,location:{pathname:"/index.html"}}});
+    assert.equal(replies.length,1);assert.equal(JSON.stringify(appState.sheep),beforeRequest);
+    // A responding dashboard cannot make an old motor reading appear current.
+    appState.simulationMode=false;appState.lastMotorState=true;lastSample=performance.now()-5000;
+    assert.equal(liveTvSnapshot().current,null);
+    updateLivePanel();assert.equal(elements.currentTotalSheepTime.textContent,"N/A");
+    appState.simulationMode=true;lastSample=null;
     handleMotorOff();
     const completed=appState.sheep.length;
     advance(getCurrentRunDurationSeconds()-getEffectiveElapsedSeconds()+1);

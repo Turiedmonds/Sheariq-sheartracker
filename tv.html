@@ -7,7 +7,7 @@
   <div class="clock-block"><label>Official time</label><strong id="clock">—</strong></div>
   <div class="controls"><button id="theme" type="button" aria-label="Switch to light mode">Light mode</button><button id="fullscreen" type="button" aria-label="Full screen">Full screen</button></div>
 </header>
-<section id="connection" role="status">Connecting to operator dashboard…</section>
+<section id="connection" role="status"><div><strong id="connectionTitle">Connecting to dashboard…</strong><small id="connectionDetail">Waiting for live figures.</small></div><button id="reconnect" type="button">Retry now</button></section>
 <section class="summary">
   <article><label>Sheep shorn this run</label><strong id="timed">—</strong><small id="runTarget">—</small></article>
   <article><label>Total sheep shorn today</label><strong id="dayTimed">—</strong><small id="dayTarget">—</small><small id="dayProjectionLine">Predicted today: <b id="projected">—</b></small></article>
@@ -45,7 +45,7 @@
 </section>
 <section class="reminders"><div class="notice"><label>Timing alert</label><strong id="alert">—</strong></div><div class="drink"><label>Next drink</label><strong id="drink">—</strong></div></section>
 <section class="bottom">
-  <article class="graph"><h2>Run pace <small>Seconds / sheep <i class="good">● Faster / on target</i><i class="bad">● Slower</i><i class="reference">– – Required</i></small></h2><canvas id="pace" width="1050" height="235" aria-label="Run pace graph"></canvas></article>
+  <article class="graph"><h2>Run pace <small>Seconds / sheep <i class="good">● <b id="paceFast">—</b> on / under</i><i class="bad">● <b id="paceSlow">—</b> over</i><i class="reference">– – Required</i></small></h2><canvas id="pace" width="1050" height="235" aria-label="Run pace graph"></canvas></article>
   <article class="log"><h2>Latest sheep <small>Seconds</small></h2><table><thead><tr><th>Sheep</th><th>Catch</th><th>Shear</th><th>Total</th></tr></thead><tbody id="log"></tbody></table></article>
 </section>
 </main><script src="tv-display.js"></script></body></html>

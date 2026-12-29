@@ -1,7 +1,7 @@
 "use strict";
 const $=id=>document.getElementById(id);
 const screenEl=$("screen");
-let lastUpdate=0,lastData=null;
+let lastUpdate=null,lastData=null,lastGraphKey="",lastLogKey="";
 function applyTheme(mode){
  document.documentElement.dataset.theme=mode;
  $("theme").textContent=mode==="light"?"Dark mode":"Light mode";
@@ -13,7 +13,7 @@ applyTheme(theme);
 $("theme").addEventListener("click",()=>{theme=theme==="dark"?"light":"dark";try{localStorage.setItem("sheariq-tv-theme",theme);}catch{}applyTheme(theme);});
 const num=(n,d=0)=>typeof n==="number"&&Number.isFinite(n)?n.toFixed(d):"—";
 const sec=n=>num(n,2)==="—"?"—":num(n,2)+" s";
-function resize(){screenEl.style.setProperty("--scale",Math.min(innerWidth/1600,innerHeight/900));}
+function resize(){screenEl.style.setProperty("--scale",Math.min(innerWidth/1600,innerHeight/900));if(lastData)graph(lastData);}
 addEventListener("resize",resize);resize();
 $("fullscreen").addEventListener("click",()=>document.documentElement.requestFullscreen?.().catch(()=>{}));
 function put(id,value,tone=""){const el=$(id);el.textContent=value==null||value===""?"—":value;el.classList.remove("good","bad","due","paused","live");if(tone)el.classList.add(tone);}
@@ -33,13 +33,19 @@ function projectedDifference(n,target){
  const diff=n-target;
  return {text:diff===0?"On target":Math.abs(diff)+" sheep "+(diff>0?"ahead":"behind"),tone:diff>=0?"good":"bad"};
 }
+function paceGraphRows(rows){return rows.filter(r=>Number.isFinite(r.elapsed)&&Number.isFinite(r.total)&&r.total>0);}
+function updatePaceCounts(rows,required){
+ const valid=paceGraphRows(rows);
+ const on=required>0?valid.filter(r=>r.total<=required).length:null;
+ put("paceFast",on);put("paceSlow",on===null?null:valid.length-on);
+}
 function graph(d){
  const c=$("pace"),w=c.clientWidth||1050,h=c.clientHeight||235;
  const ratio=Math.max(1,devicePixelRatio*Number(screenEl.style.getPropertyValue("--scale")||1));
  if(c.width!==Math.round(w*ratio)||c.height!==Math.round(h*ratio)){c.width=Math.round(w*ratio);c.height=Math.round(h*ratio);}
  const g=c.getContext("2d");g.setTransform(c.width/w,0,0,c.height/h,0,0);g.clearRect(0,0,w,h);
  const colors=getComputedStyle(document.documentElement);const color=k=>colors.getPropertyValue("--"+k).trim();
- const rows=d.rows.filter(r=>Number.isFinite(r.elapsed)&&Number.isFinite(r.total)&&r.total>0);
+ const rows=paceGraphRows(d.rows);
  const values=rows.map(r=>r.total);if(d.required>0)values.push(d.required);
  if(!values.length){g.fillStyle=color("muted");g.font="21px Arial";g.textAlign="center";g.fillText("Waiting for completed sheep",w/2,h/2);return;}
  const lo=Math.max(0,Math.floor((Math.min(...values)-2)/5)*5),hi=Math.max(lo+10,Math.ceil((Math.max(...values)+2)/5)*5);
@@ -68,7 +74,7 @@ function render(d){
  put("official",d.official);put("rejected","Rejects: "+(d.rejected??"—"));
  put("rating",d.rating);put("dayRating","Day average: "+num(d.dayRating,2)+(d.warnings?" · Warnings: "+d.warnings:""));
  for(const id of ["countdownLabel","countdown","catchNow","shearNow","currentLeft","pen","nextFill","lastRefill","drink","alert"])put(id,d[id]);
- put("current",sec(d.current),d.currentTone);
+ put("current",Number.isFinite(d.current)?d.current.toFixed(3)+"s":"—",d.currentTone);
  put("currentLeft",d.currentLeft,d.currentTone);
  put("penUntil",d.penDue?"REFILL NOW":num(d.penUntil),d.penDue?"bad":"");
  $("penUntilLabel").textContent=d.penDue?"Refill due":"Sheep until refill";
@@ -96,7 +102,52 @@ function render(d){
   const result=projectedDifference(d.timed,d.runTarget);
   put("breakResult",result.text,result.tone);
  }
- const log=$("log");log.replaceChildren();for(const r of d.rows.slice(-5).reverse()){const tr=document.createElement("tr");for(const v of [r.number,num(r.catch,2),num(r.shear,2),num(r.total,2)]){const td=document.createElement("td");td.textContent=v;tr.append(td);}if(d.required>0&&Number.isFinite(r.total))tr.lastElementChild.className=r.total<=d.required?"good":"bad";log.append(tr);}graph(d);
+ const recent=d.rows.slice(-5).reverse(), logKey=JSON.stringify([recent,d.required]);
+ if(logKey!==lastLogKey){
+  const log=$("log");log.replaceChildren();for(const r of recent){const tr=document.createElement("tr");for(const v of [r.number,num(r.catch,2),num(r.shear,2),num(r.total,2)]){const td=document.createElement("td");td.textContent=v;tr.append(td);}if(d.required>0&&Number.isFinite(r.total))tr.lastElementChild.className=r.total<=d.required?"good":"bad";log.append(tr);}lastLogKey=logKey;
+ }
+ const graphKey=JSON.stringify([d.run,d.rows,d.required,d.duration]);
+ if(graphKey!==lastGraphKey){updatePaceCounts(d.rows,d.required);graph(d);lastGraphKey=graphKey;}
+
 }
-addEventListener("message",e=>{if(!window.opener||e.source!==window.opener||e.origin!==location.origin||e.data?.type!=="sheariq-live-tv-v1")return;try{render(e.data.data);lastUpdate=Date.now();screenEl.classList.remove("stale");}catch(err){console.warn("Invalid TV update",err);}});
-setInterval(()=>{if(Date.now()-lastUpdate>3500){screenEl.classList.add("stale");$("connection").textContent=lastUpdate?"Display disconnected — check operator dashboard":"Waiting for operator dashboard — open Live TV from the dashboard";}},500);
+// The visible TV initiates each update. No extrapolated clocks: a delayed or
+// missing response must never make old figures appear live.
+const TV_REQUEST_MS=200,TV_REPLY_MAX_MS=1200,TV_DELAY_MS=1800,TV_LOST_MS=8000;
+let requestId=0,lastAcceptedId=0,startedAt=performance.now();
+const pendingRequests=new Map();
+function requestUpdate(){
+ const now=performance.now();
+ for(const [id,sent] of pendingRequests)if(now-sent>TV_REPLY_MAX_MS)pendingRequests.delete(id);
+ if(!window.opener||window.opener.closed)return;
+ const id=++requestId;
+ pendingRequests.set(id,now);
+ try{window.opener.postMessage({type:"sheariq-tv-request-v2",id},location.origin);}catch{pendingRequests.delete(id);}
+}
+function updateConnectionStatus(){
+ const age=performance.now()-(lastUpdate??startedAt),closed=!window.opener||window.opener.closed;
+ const delayed=!closed&&age<TV_LOST_MS;
+ const waiting=lastUpdate===null;
+ const stale=closed||waiting||age>TV_DELAY_MS;
+ screenEl.classList.toggle("stale",stale);
+ screenEl.classList.toggle("delayed",stale&&delayed);
+ if(!stale)return;
+ $("connectionTitle").textContent=closed?"Dashboard closed":delayed?(waiting?"Connecting to dashboard…":"Updates delayed — retrying automatically"):"Display disconnected — retrying automatically";
+ const ageText=waiting?"No live update received.":"Last update "+Math.floor(age/1000)+"s ago.";
+ $("connectionDetail").textContent=closed?"Open Live TV again from your operator dashboard.":ageText+" Keep the dashboard open. If it persists, bring it forward and select Live TV again.";
+}
+addEventListener("message",e=>{
+ if(!window.opener||e.source!==window.opener||e.origin!==location.origin||e.data?.type!=="sheariq-tv-response-v2")return;
+ const id=e.data.id,sent=pendingRequests.get(id),now=performance.now();
+ pendingRequests.delete(id);
+ if(sent===undefined||id<=lastAcceptedId||now-sent>TV_REPLY_MAX_MS)return;
+ try{
+  render(e.data.data);lastAcceptedId=id;lastUpdate=now;
+  updateConnectionStatus();
+ }catch(err){console.warn("Invalid TV update",err);}
+});
+function refreshFeed(){updateConnectionStatus();requestUpdate();}
+$("reconnect").addEventListener("click",()=>{if(window.opener&&!window.opener.closed){requestUpdate();}else updateConnectionStatus();});
+addEventListener("focus",refreshFeed);
+addEventListener("pageshow",refreshFeed);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshFeed();});
+setInterval(refreshFeed,TV_REQUEST_MS);refreshFeed();

@@ -37,7 +37,7 @@ const APP_ZOOM_STORAGE_KEY = "sheariq.appZoomPercent";
 const APP_ZOOM_MIN_PERCENT = 50;
 const APP_ZOOM_MAX_PERCENT = 125;
 const APP_ZOOM_DEFAULT_PERCENT = 100;
-const SW_CACHE_NAME = "sheariq-shear-tracker-v30";
+const SW_CACHE_NAME = "sheariq-shear-tracker-v31";
 const SHEEP_NOTE_MAX_LENGTH = 200;
 const DEFAULT_AUTOSAVE_INTERVAL_SECONDS = 60;
 const SESSION_TRANSFER_APP = "SHEARiQ Shear Tracker";
@@ -15473,6 +15473,19 @@ function getCurrentSheepRuntimeSeconds(displayNowMs = getLiveDisplayNowMs()) {
   return Math.max((now - catchStart) / 1000, 0);
 }
 
+// Shared display sample: the dashboard and TV use the same cycle clock.
+function getLiveSheepTimingSample(displayNowMs = getLiveDisplayNowMs()) {
+  const known = appState.runActive && !appState.breakActive && !appState.dayComplete &&
+    !appState.awaitingCatchBaseline && !appState.recoveryPending && !appState.uncertainRecoveryActive &&
+    (appState.simulationMode || (appState.lastMotorState !== null && lastSample !== null &&
+      performance.now()-lastSample <= Math.max(1500,3*appState.connection.pollInterval)));
+  const total = known ? getCurrentSheepRuntimeSeconds(displayNowMs) : null;
+  if (!Number.isFinite(total)) return {total:null,catchTime:null,shearTime:null};
+  const shearing = appState.currentCycle.motorOn && appState.currentCycle.shearStart;
+  return {total,catchTime:shearing?0:total,
+    shearTime:shearing?Math.max((displayNowMs-appState.currentCycle.shearStart)/1000,0):0};
+}
+
 function updateCurrentSheepTimeLeft(requiredCycle, displayNowMs = getLiveDisplayNowMs()) {
   if (!elements.currentSheepTimeLeft) return;
 
@@ -15489,7 +15502,7 @@ function updateCurrentSheepTimeLeft(requiredCycle, displayNowMs = getLiveDisplay
     setText(elements.currentSheepTimeLeftLabel, "Current sheep time left");
   }
 
-  const currentSheepRuntime = getCurrentSheepRuntimeSeconds(displayNowMs);
+  const currentSheepRuntime = getLiveSheepTimingSample(displayNowMs).total;
   if (!Number.isFinite(requiredCycle) || requiredCycle <= 0 || !Number.isFinite(currentSheepRuntime)) {
     setText(elements.currentSheepTimeLeft, "N/A");
     elements.currentSheepTimeLeft.classList.add("on-pace-neutral");
@@ -15526,11 +15539,7 @@ function updateTotalSheepTimeDisplay(requiredCycle, displayNowMs = getLiveDispla
     return;
   }
 
-  const liveSheepRuntime = appState.currentCycle.motorOn && appState.currentCycle.shearStart
-    ? getCurrentSheepRuntimeSeconds(displayNowMs)
-    : null;
-  const lastSheep = appState.sheep.length ? appState.sheep[appState.sheep.length - 1] : null;
-  const totalSheepTime = Number.isFinite(liveSheepRuntime) ? liveSheepRuntime : Number(lastSheep?.fullCycle);
+  const totalSheepTime = getLiveSheepTimingSample(displayNowMs).total;
   if (!Number.isFinite(totalSheepTime)) {
     setText(elements.currentTotalSheepTime, "N/A");
     elements.currentTotalSheepTime.classList.add("on-pace-neutral");
@@ -15551,13 +15560,7 @@ function updateLivePanel() {
   const autoStartedNextRun = maybeAutoStartNextRunAfterBreak(liveDisplayNowMs);
   if (autoStartedNextRun) return;
   const preparedForNextRunBreak = isPreparedForNextRunBreak();
-  const shearCurrent = !preparedForNextRunBreak && appState.currentCycle.motorOn && appState.currentCycle.shearStart
-    ? (liveDisplayNowMs - appState.currentCycle.shearStart) / 1000
-    : 0;
-
-  const catchCurrent = !preparedForNextRunBreak && appState.runActive && !appState.currentCycle.motorOn && appState.currentCycle.catchStart
-    ? (liveDisplayNowMs - appState.currentCycle.catchStart) / 1000
-    : 0;
+  const sheepTiming = getLiveSheepTimingSample(liveDisplayNowMs);
   let countdownSeconds = getRunCountdownSeconds();
   if (preparedForNextRunBreak) {
     const schedule = getScheduleForCurrentType();
@@ -15567,9 +15570,8 @@ function updateLivePanel() {
 
   setText(elements.motorState, getMotorStateDisplay());
   updateModeStatusUI();
-  const uncertain=appState.runActive && !appState.simulationMode && appState.lastMotorState===null;
-  setText(elements.currentShear, uncertain ? "N/A" : formatSeconds(shearCurrent));
-  setText(elements.currentCatch, uncertain || appState.awaitingCatchBaseline ? "N/A" : formatSeconds(catchCurrent));
+  setText(elements.currentShear, formatDurationValue(sheepTiming.shearTime));
+  setText(elements.currentCatch, formatDurationValue(sheepTiming.catchTime));
   updateTotalSheepTimeDisplay(calculateTargetMetrics().requiredCycle, liveDisplayNowMs);
   setText(elements.runClock, formatCountdown(preparedForNextRunBreak ? 0 : getEffectiveElapsedSeconds()));
   setText(elements.runCountdown, formatCountdown(countdownSeconds));

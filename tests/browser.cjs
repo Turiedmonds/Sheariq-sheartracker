@@ -129,9 +129,15 @@ async function main(){
     await tv.waitForFunction(()=>document.getElementById("screen").classList.contains("break-mode"));
     assert.equal(await tv.locator(".break-panel").isVisible(),true);
     assert.equal(await tv.locator(".reminders").isVisible(),false);
-    await page.evaluate(()=>clearInterval(liveTvInterval));
+    await page.evaluate(()=>removeEventListener("message",handleLiveTvRequest));
     await tv.waitForFunction(()=>document.getElementById("screen").classList.contains("stale"));
-    assert.match(await tv.locator("#connection").textContent(),/disconnected/i);
+    assert.match(await tv.locator("#connection").textContent(),/delayed/i);
+    await tv.waitForFunction(()=>document.getElementById("connectionTitle").textContent.includes("disconnected"),{},{timeout:12000});
+    await page.evaluate(()=>addEventListener("message",handleLiveTvRequest));
+    await tv.locator("#reconnect").click();
+    await tv.waitForFunction(()=>!document.getElementById("screen").classList.contains("stale"));
+    await tv.reload();
+    await tv.waitForFunction(()=>!document.getElementById("screen").classList.contains("stale"));
     await tv.close();
     assert.deepEqual(errors,[]);
     console.log("Browser review window controls, responsive grid, saved layout, snapshot isolation and PDF download passed.");

@@ -1070,9 +1070,8 @@ function liveTvSnapshot(){
   const pace=havePace?tvPaceDifference(tvRead("catchPrediction")):{text:"—",tone:""};
   const runAhead=havePace?m.paceSheepDoneThisRun-Math.min(elapsed,duration)/m.requiredCycle:null;
   const runAheadSeconds=runAhead===null?null:runAhead*m.requiredCycle;
-  const currentKnown=active&&!appState.awaitingCatchBaseline&&!appState.recoveryPending&&!appState.uncertainRecoveryActive
-    &&(appState.simulationMode||appState.lastMotorState!==null);
-  const currentSeconds=currentKnown?getCurrentSheepRuntimeSeconds():null;
+  const sheepTiming=getLiveSheepTimingSample();
+  const currentSeconds=inRun?sheepTiming.total:null;
   const currentTone=Number.isFinite(currentSeconds)&&m.requiredCycle>0?(currentSeconds<=m.requiredCycle?"good":"bad"):"";
   const lastRefill=getLatestPenFillEvent(getActivePenFillMarkerEventsForCurrentRun());
   const lastRefillText=lastRefill?("Sheep "+getPenFillDisplaySheepNumber(lastRefill)+" · +"+lastRefill.actualFillAmount):"—";
@@ -1088,8 +1087,8 @@ function liveTvSnapshot(){
     countdownLabel:appState.breakActive?"Break remaining":"Run remaining",
     timed:m.physicalSheepDoneThisRun,dayTimed:getPhysicalDaySheepCount(),official:progress.reported?progress.accepted:null,rejected:progress.reported?progress.rejected:null,
     rating:quality.latest?quality.latest.r.qualityRating:null,dayRating:quality.mean,warnings:quality.warnings,
-    current:Number.isFinite(currentSeconds)?currentSeconds:null,currentTone,catchNow:active?tvRead("currentCatch"):"—",shearNow:active?tvRead("currentShear"):"—",
-    currentLeft:Number.isFinite(currentSeconds)&&m.requiredCycle>0?Math.abs(m.requiredCycle-currentSeconds).toFixed(2)+" s "+(currentSeconds<=m.requiredCycle?"left":"over"):"—",
+    current:Number.isFinite(currentSeconds)?currentSeconds:null,currentTone,catchNow:inRun&&Number.isFinite(sheepTiming.catchTime)?formatSeconds(sheepTiming.catchTime):"—",shearNow:inRun&&Number.isFinite(sheepTiming.shearTime)?formatSeconds(sheepTiming.shearTime):"—",
+    currentLeft:Number.isFinite(currentSeconds)&&m.requiredCycle>0?formatSeconds(Math.abs(m.requiredCycle-currentSeconds))+" "+(currentSeconds<=m.requiredCycle?"left":"over"):"—",
     avgCatch:rows.length?appState.currentStats.avgCatch:null,avgShear:rows.length?appState.currentStats.avgShear:null,avgTotal:rows.length?appState.currentStats.avgCycle:null,
     hourly:rows.length?appState.currentStats.sheepPerHour:null,
     runTarget,dayTarget:m.requiredDaySheep||null,required:m.requiredCycle||null,
@@ -1102,16 +1101,21 @@ function liveTvSnapshot(){
     refill:active?tvRead("penFillEarlyReminder"):"—",
     drink:active?tvRead("nextDrinkCountdown"):"—",alert:active?tvRead("timingAlert"):"—",rows};
 }
-let liveTvWindow=null,liveTvInterval=null;
+// Pull updates from the visible TV. This does not rely on a timer in the
+// background operator window; a reloaded dashboard can answer again.
+let liveTvWindow=null;
+function handleLiveTvRequest(e){
+  if(e.origin!==window.location.origin||e.data?.type!=="sheariq-tv-request-v2"||
+     !Number.isSafeInteger(e.data.id)||e.data.id<1||!e.source)return;
+  try{
+    if(e.source.opener!==window||e.source.location.pathname!==new URL("./tv.html",window.location.href).pathname)return;
+    e.source.postMessage({type:"sheariq-tv-response-v2",id:e.data.id,data:liveTvSnapshot()},e.origin);
+  }catch(err){console.warn("TV feed unavailable",err);}
+}
+window.addEventListener("message",handleLiveTvRequest);
 function openLiveTv(){
   liveTvWindow=window.open("./tv.html","sheariq-tv","popup,width=1280,height=720");
   if(!liveTvWindow){window.alert("Allow pop-ups for SHEAR iQ to open the Live TV display.");return;}
   liveTvWindow.focus();
-  if(liveTvInterval!==null)clearInterval(liveTvInterval);
-  function send(){
-    if(!liveTvWindow||liveTvWindow.closed){clearInterval(liveTvInterval);liveTvInterval=null;return;}
-    try{liveTvWindow.postMessage({type:"sheariq-live-tv-v1",data:liveTvSnapshot()},window.location.origin);}catch(e){console.warn("TV feed unavailable",e);}
-  }
-  send();liveTvInterval=setInterval(send,500);
 }
 document.getElementById("tvDisplayBtn")?.addEventListener("click",openLiveTv);

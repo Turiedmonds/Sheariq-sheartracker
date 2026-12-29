@@ -1,0 +1,59 @@
+// TV receiver test using a controlled monotonic clock and fake browser windows.
+// Run: node tests/tv-feed.cjs
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const vm=require("node:vm");
+const noop=()=>{};
+const nodes=new Map();
+function node(id){
+ if(!nodes.has(id)){
+  const classes=new Set();
+  nodes.set(id,{textContent:"",hidden:false,style:{setProperty:noop,getPropertyValue:()=>1},
+   classList:{add(c){classes.add(c)},remove(...cs){cs.forEach(c=>classes.delete(c))},toggle(c,b){b?classes.add(c):classes.delete(c)},contains:c=>classes.has(c)},
+   setAttribute:noop,addEventListener:noop});
+ }
+ return nodes.get(id);
+}
+const messages=[],handlers={};let now=0;
+const origin="http://localhost:8080";
+const opener={closed:false,postMessage:(msg,target)=>messages.push({msg,target})};
+const scope={console,assert,innerWidth:1600,innerHeight:900,devicePixelRatio:1,
+ performance:{now:()=>now},location:{origin},window:{opener},
+ document:{getElementById:node,documentElement:{dataset:{}},addEventListener:noop},
+ localStorage:{getItem:()=>null,setItem:noop},
+ addEventListener:(event,fn)=>handlers[event]=fn,setInterval:noop};
+const ctx=vm.createContext(scope);
+vm.runInContext(fs.readFileSync("tv-display.js","utf8"),ctx);
+vm.runInContext("let rendered=[];render=d=>rendered.push(d);",ctx);
+const screen=node("screen"), title=node("connectionTitle"), detail=node("connectionDetail");
+function tick(ms){now+=ms;vm.runInContext("refreshFeed()",ctx);}
+function answer(i,source=opener,srcOrigin=origin){
+ const request=messages[i].msg;
+ handlers.message({source,origin:srcOrigin,data:{type:"sheariq-tv-response-v2",id:request.id,data:{id:request.id}}});
+}
+assert.equal(messages[0].target,origin);
+assert.ok(screen.classList.contains("stale"));
+answer(0);assert.ok(!screen.classList.contains("stale"));
+tick(200);answer(1);assert.ok(!screen.classList.contains("stale"));
+// A late, superseded or unrelated reply cannot hide a genuinely stale screen.
+tick(2200);assert.ok(screen.classList.contains("stale"));assert.match(title.textContent,/delayed/i);
+answer(1);assert.ok(screen.classList.contains("stale"));
+answer(2,{});assert.ok(screen.classList.contains("stale"));
+answer(2,opener,"http://other.invalid");assert.ok(screen.classList.contains("stale"));
+tick(9000);assert.match(title.textContent,/disconnected/i);
+answer(2);assert.ok(screen.classList.contains("stale"));
+answer(3);assert.ok(!screen.classList.contains("stale"));
+tick(200);tick(200);answer(5);answer(4);
+assert.equal(vm.runInContext("rendered.at(-1).id",ctx),messages[5].msg.id);
+opener.closed=true;tick(1);
+assert.match(title.textContent,/closed/i);assert.match(detail.textContent,/Open Live TV again/i);
+opener.closed=false;tick(200);answer(messages.length-1);
+assert.ok(!screen.classList.contains("stale"));
+// Counts cover exactly the points plotted, with equality on target.
+vm.runInContext('updatePaceCounts([{elapsed:1,total:40},{elapsed:2,total:44},{elapsed:3,total:45},{elapsed:null,total:32},{elapsed:4,total:0}],44)',ctx);
+assert.equal(node("paceFast").textContent,2);assert.equal(node("paceSlow").textContent,1);
+vm.runInContext("updatePaceCounts([],44)",ctx);
+assert.equal(node("paceFast").textContent,0);assert.equal(node("paceSlow").textContent,0);
+vm.runInContext("updatePaceCounts([],null)",ctx);
+assert.equal(node("paceFast").textContent,"—");assert.equal(node("paceSlow").textContent,"—");
+console.log("TV requests, late replies, disconnection/recovery, opener closure and graph counts passed.");
