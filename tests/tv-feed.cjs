@@ -30,7 +30,7 @@ const screen=node("screen"), title=node("connectionTitle"), detail=node("connect
 function tick(ms){now+=ms;vm.runInContext("refreshFeed()",ctx);}
 function answer(i,source=opener,srcOrigin=origin){
  const request=messages[i].msg;
- handlers.message({source,origin:srcOrigin,data:{type:"sheariq-tv-response-v4",id:request.id,data:{id:request.id,timingAnchor:{at:1700000000000+now}}}});
+ handlers.message({source,origin:srcOrigin,data:{type:"sheariq-tv-response-v5",id:request.id,data:{id:request.id,timingAnchor:{at:1700000000000+now}}}});
 }
 assert.equal(messages[0].target,origin);
 assert.ok(screen.classList.contains("stale"));
@@ -104,7 +104,7 @@ function frame(ms){now+=ms;vm.runInContext("timerFrame()",ctx);}
 function reply(a){
  vm.runInContext("requestUpdate()",ctx);
  const r=messages.at(-1).msg;
- handlers.message({source:opener,origin,data:{type:"sheariq-tv-response-v4",id:r.id,data:{id:r.id,timingAnchor:a}}});
+ handlers.message({source:opener,origin,data:{type:"sheariq-tv-response-v5",id:r.id,data:{id:r.id,timingAnchor:a}}});
 }
 const at=()=>1700000000000+now;
 let a={at:at(),clock:25200,clockMoving:true,remaining:300,countdownMoving:true,inRun:true,
@@ -131,3 +131,30 @@ reply({...a,at:at(),validUntil:null,phase:null,breakActive:true,inRun:false,rema
 frame(250);assert.equal(node("breakRemaining").textContent,"00:59");
 assert.equal(node("current").textContent,"—");
 console.log("TV smooth frame updates, phase changes, stale freeze, rejected anchors, pause, motor loss and break recovery passed.");
+
+// A genuine operator event is rendered once, with time and metadata, then expires even without another feed.
+const best={id:"sheep-42",seconds:34.808,dayNumber:42,run:2};
+const worst={id:"sheep-19",seconds:65.773,dayNumber:19,run:1};
+const record={...best,improvement:.500,expiresAt:at()+5000};
+scope.recordData={dailyExtremes:{fastest:best,slowest:worst},fastestHighlight:record};
+vm.runInContext("renderDailyExtremes(recordData)",ctx);
+assert.equal(node("dailyFastest").textContent,"34.808 s");assert.ok(node("dailyFastest").classList.contains("good"));
+assert.equal(node("dailySlowest").textContent,"65.773 s");assert.ok(!node("dailySlowest").classList.contains("bad"));
+assert.equal(node("dailyFastestDetail").textContent,"Sheep #42 · Run 2");
+assert.equal(node("dailySlowestDetail").textContent,"Sheep #19 · Run 1");
+assert.equal(node("highlightTime").textContent,"34.808 s");
+assert.equal(node("highlightImprovement").textContent,"0.500 s faster");
+assert.equal(node("fastestHighlight").hidden,false);
+frame(2500);
+vm.runInContext("renderDailyExtremes(recordData)",ctx);
+assert.equal(node("fastestHighlight").hidden,false);
+frame(2500);
+assert.equal(node("fastestHighlight").hidden,true);
+vm.runInContext("renderDailyExtremes(recordData)",ctx);
+assert.equal(node("fastestHighlight").hidden,true);
+assert.equal(node("dailyFastest").textContent,"34.808 s");
+vm.runInContext("renderDailyExtremes({})",ctx);
+assert.equal(node("dailyFastest").textContent,"—");
+assert.equal(node("fastestHighlight").hidden,true);
+assert.match(html,/Completed sheep only/);
+console.log("Daily extremes, timed fastest highlight, expiry and no replay passed.");

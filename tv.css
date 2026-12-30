@@ -63,3 +63,20 @@ label,small{display:block;color:var(--muted);font-size:17px;line-height:1.18}str
 .pen .pen-final{min-height:40px;gap:8px;font-size:17px}.pen .pen-final b{font-size:18px;white-space:normal}
 .pen .refill-notice{font-size:14px;margin-top:3px}
 .log td{font-size:18px}
+
+/* Daily records stay visible below the graph, with the celebration confined to this strip. */
+.completed-only{font-size:15px;margin-top:4px}
+.daily-extremes{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:12px;border-top:1px solid var(--edge);flex:0 0 52px;padding-top:5px;margin-top:3px}
+.daily-stat{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.daily-stat+.daily-stat{border-left:1px solid var(--edge);padding-left:12px}
+.daily-stat label,.daily-stat small{font-size:15px;white-space:nowrap}
+.daily-stat strong{font-size:26px;line-height:1.05;display:block}
+.fastest-highlight{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:14px;background:var(--card);border-top:2px solid var(--good);color:var(--good);padding:4px 10px;animation:fastest-fade 5s linear both}
+.fastest-highlight svg{width:30px;height:30px;flex:0 0 auto}
+.fastest-highlight strong{font-size:20px;white-space:nowrap}
+.fastest-highlight b{font-size:31px;white-space:nowrap}
+.fastest-highlight small{font-size:15px}
+#highlightImprovement{color:var(--good);font-weight:700;white-space:nowrap}
+@keyframes fastest-fade{0%{opacity:0}4%,80%{opacity:1}100%{opacity:0}}
+.stale .fastest-highlight{visibility:hidden}
+@media(prefers-reduced-motion:reduce){.fastest-highlight{animation:none}}

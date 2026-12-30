@@ -850,7 +850,7 @@
             </div>
             <div class="target-section-content panel-section-content">
               <div id="dayOutlook"></div>
-              <div class="panel-metric-row"><span class="panel-metric-label">Run time ahead / behind target</span><strong id="runTargetPosition" class="panel-metric-value">N/A</strong></div>
+              <div class="panel-metric-row"><span class="panel-metric-label">Time gained / lost so far</span><strong title="Completed timed sheep only: required cycle multiplied by completed sheep, minus their recorded catch and shear time. Not remaining time or a predicted tally." id="runTargetPosition" class="panel-metric-value">N/A</strong></div>
               <div class="panel-metric-row"><span id="currentSheepTimeLeftLabel" class="panel-metric-label">Current sheep time left</span><strong id="currentSheepTimeLeft" class="panel-metric-value">N/A</strong></div>
               <div class="panel-metric-row"><span id="timeSpareToBellLabel" class="panel-metric-label">Time to catch target sheep</span><strong id="timeSpareToBell" class="panel-metric-value">N/A</strong></div>
             </div>
@@ -1301,6 +1301,7 @@
         </ul>
         <h4>Run Target Status section</h4>
         <ul>
+          <li><strong>Time gained / lost so far:</strong> Compares completed catch and shear times with their required times. Updates after each completed sheep (or a timing/target correction), not during the current sheep. This is not the predicted time before the bell.</li>
           <li><strong>Time to catch target sheep:</strong> Shows whether the target sheep is projected to be caught/started before the end of the run, or missed by a time amount.</li>
           <li><strong>Current sheep time left:</strong> Shows how much time is left on the current sheep before it goes over the required average total time per sheep. Turns red and flashes when over time.</li>
         </ul>

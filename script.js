@@ -37,7 +37,7 @@ const APP_ZOOM_STORAGE_KEY = "sheariq.appZoomPercent";
 const APP_ZOOM_MIN_PERCENT = 50;
 const APP_ZOOM_MAX_PERCENT = 125;
 const APP_ZOOM_DEFAULT_PERCENT = 100;
-const SW_CACHE_NAME = "sheariq-shear-tracker-v38";
+const SW_CACHE_NAME = "sheariq-shear-tracker-v39";
 const SHEEP_NOTE_MAX_LENGTH = 200;
 const DEFAULT_AUTOSAVE_INTERVAL_SECONDS = 60;
 const SESSION_TRANSFER_APP = "SHEARiQ Shear Tracker";
@@ -6684,6 +6684,8 @@ function updateDayClockDisplay() {
 }
 
 function resetRunState() {
+  dailyFastestHighlight = null;
+  dashboardDailyExtremes = {fastest:null,slowest:null};
   resetReviewWindows();
   pollGeneration++;
   appState.timingNotes = [];
@@ -8172,11 +8174,21 @@ function applyMotorOffTransition(source = "unknown") {
     effectiveElapsedSeconds,
     ...(appState.currentCycle.interrupted ? { note: "Interrupted sheep • confirmed resumed; stoppage excluded" } : {})
   };
+  const previousBest = calculateLivePerformanceExtremes().fastest;
   appState.sheep.push(runEntry);
-  appState.daySheep.push({
-    ...runEntry,
-    number: dayNumber
-  });
+  const dayEntry = {...runEntry, number: dayNumber};
+  appState.daySheep.push(dayEntry);
+  // Celebrate only a newly completed, genuinely faster sheep (at displayed precision).
+  if (previousBest && validCompletedSheep(dayEntry)) {
+    const improvementMs = sheepTimingMilliseconds(previousBest) - sheepTimingMilliseconds(dayEntry);
+    if (improvementMs > 0) {
+      dailyFastestHighlight = {
+        id: dayEntry.id, seconds: sheepTimingMilliseconds(dayEntry)/1000,
+        dayNumber, run: appState.currentRunIndex+1, improvement: improvementMs/1000,
+        expiresAt: DisplayClock.now()+5000
+      };
+    }
+  }
 
   appState.currentCycle.motorOn = false;
   appState.currentCycle.shearStart = null;
@@ -8274,16 +8286,45 @@ function calculateAverages() {
   return appState.currentStats;
 }
 
+// Physical completed timings only; referee results do not alter recorded times.
+function validCompletedSheep(entry) {
+  return Number.isFinite(entry?.fullCycle) && entry.fullCycle > 0;
+}
+function sheepTimingMilliseconds(entry) {
+  return Math.round(entry.fullCycle*1000);
+}
 function calculateLivePerformanceExtremes() {
-  if (!appState.daySheep.length) {
-    return { fastest: null, slowest: null, last: null };
+  let fastest=null, slowest=null;
+  for (const entry of appState.daySheep) {
+    if (!validCompletedSheep(entry)) continue;
+    if (!fastest || sheepTimingMilliseconds(entry)<sheepTimingMilliseconds(fastest)) fastest=entry;
+    if (!slowest || sheepTimingMilliseconds(entry)>sheepTimingMilliseconds(slowest)) slowest=entry;
   }
-
-  const fastest = appState.daySheep.reduce((best, entry) => (best === null || entry.fullCycle < best.fullCycle ? entry : best), null);
-  const slowest = appState.daySheep.reduce((worst, entry) => (worst === null || entry.fullCycle > worst.fullCycle ? entry : worst), null);
-  const last = appState.daySheep[appState.daySheep.length - 1] || null;
-
-  return { fastest, slowest, last };
+  return {fastest, slowest, last:appState.daySheep.at(-1)||null};
+}
+function dailySheepSummary(entry) {
+  if (!entry) return null;
+  // Existing saved sessions carry the same IDs in the day log and run snapshots.
+  // When an older session lacks a matching run row, leave run attribution blank.
+  const matches = row => entry.id ? row.id===entry.id :
+    Number.isSafeInteger(entry.dayNumber) && row.dayNumber===entry.dayNumber;
+  const archived = [...appState.completedRuns,appState.latestCompletedRunSnapshot].filter(Boolean);
+  const past = archived.find(run=>run.sheep?.some(matches));
+  const runIndex = appState.sheep.some(matches) ? appState.currentRunIndex : past?.runIndex;
+  return {id:entry.id??null, seconds:sheepTimingMilliseconds(entry)/1000,
+    dayNumber:entry.dayNumber??entry.number??null,
+    run:Number.isSafeInteger(runIndex)&&runIndex>=0?runIndex+1:null};
+}
+function publishDailyExtremes(fastest,slowest) {
+  dashboardDailyExtremes = {fastest:dailySheepSummary(fastest),slowest:dailySheepSummary(slowest)};
+  const best = dashboardDailyExtremes.fastest;
+  // Undo, merge, reset, or correction can invalidate an announcement.
+  if (dailyFastestHighlight && (!best || best.id!==dailyFastestHighlight.id ||
+      best.seconds!==dailyFastestHighlight.seconds || best.dayNumber!==dailyFastestHighlight.dayNumber ||
+      DisplayClock.now()>=dailyFastestHighlight.expiresAt)) dailyFastestHighlight=null;
+}
+function liveFastestHighlight() {
+  return dailyFastestHighlight && DisplayClock.now()<dailyFastestHighlight.expiresAt ? dailyFastestHighlight : null;
 }
 
 function getCurrentFinalCatchPredictionAnchorRunSeconds(elapsedRunSeconds = getEffectiveElapsedSeconds()) {
@@ -10884,13 +10925,21 @@ function dayOutlook() {
     recent:change?.sustained ? forecast(change.latest) : null};
 }
 
-function runTargetPosition(target, elapsed, duration) {
-  const ahead=appState.sheep.length>0&&target.requiredCycle>0&&appState.currentStats.avgCycle>0
-    ? target.paceSheepDoneThisRun-Math.min(elapsed,duration)/target.requiredCycle : null;
-  const seconds=ahead===null?null:ahead*target.requiredCycle;
-  if(seconds===null)return {ahead,seconds,text:"N/A",tone:""};
+function runTargetPosition(target) {
+  const required = target.requiredCycle;
+  if (!Number.isFinite(required) || required<=0) return {ahead:null,seconds:null,text:"N/A",tone:""};
+  let seconds=0, count=0;
+  for (const entry of appState.sheep) {
+    if (!validCompletedSheep(entry)) continue;
+    seconds += required-entry.fullCycle;
+    count++;
+  }
+  if (!count) return {ahead:null,seconds:null,text:"N/A",tone:""};
+  // Not a countdown, tally forecast, or referee-clock buffer. Only completed cycles.
   const whole=Math.round(Math.abs(seconds));
-  return {ahead,seconds,text:whole?formatPenFillCountdownDisplay(whole)+" "+(seconds>0?"ahead":"behind"):"On target",tone:seconds>=0||!whole?"good":"bad"};
+  return {ahead:seconds/required,seconds,
+    text:whole?formatPenFillCountdownDisplay(whole)+" "+(seconds>0?"gained":"lost"):"On pace",
+    tone:whole?(seconds>0?"good":"bad"):""};
 }
 
 function outlookText(outlook = dayOutlook()) {
@@ -14898,8 +14947,10 @@ let dashboardTimingView = null;
 let dashboardDayOutlook = null;
 let dashboardStatsTarget = null;
 let dashboardRunPosition = null;
-function publishRunTargetPosition(target,elapsed) {
-  const position=runTargetPosition(target,elapsed,getCurrentRunDurationSeconds());
+let dashboardDailyExtremes = {fastest:null,slowest:null};
+let dailyFastestHighlight = null;
+function publishRunTargetPosition(target) {
+  const position=runTargetPosition(target);
   const field=document.getElementById("runTargetPosition");
   setText(field,position.text);
   field?.classList.remove("on-pace-good","on-pace-bad");
@@ -14943,7 +14994,7 @@ function updateLivePanel() {
   setText(elements.currentSheepNumber, String(currentSheepNumber));
   const target = calculateTargetMetrics();
   const elapsed=appState.breakActive||appState.dayComplete?getCurrentRunDurationSeconds():Math.max(0,getEffectiveElapsedSeconds(sampleNow));
-  publishRunTargetPosition(target,elapsed);
+  publishRunTargetPosition(target);
   const breakInfo=getBreakDisplayDetails(sampleNow);
   const inRun=appState.runActive&&!appState.breakActive&&!appState.dayComplete;
   const running=!appState.paused&&!appState.dayComplete;
@@ -14998,11 +15049,12 @@ function updateStatsPanel() {
   const requiredDayTotalSheep = parseRequiredTotalSheep();
   const requiredRunTotalSheep = calculateRequiredRunTotalSheep();
   const { fastest, slowest, last } = calculateLivePerformanceExtremes();
+  publishDailyExtremes(fastest,slowest);
 
   setText(elements.totalSheep, String(appState.daySheep.length));
   const progress = dayProgress();
   dashboardStatsTarget = {run:appState.currentRunIndex,target,updatedAt:performance.now()};
-  publishRunTargetPosition(target,appState.breakActive||appState.dayComplete?getCurrentRunDurationSeconds():dashboardTimingView?.run===appState.currentRunIndex?dashboardTimingView.elapsed:Math.max(0,getEffectiveElapsedSeconds()));
+  publishRunTargetPosition(target);
   dashboardDayOutlook = dayOutlook();
   setText(document.getElementById("dayOutlook"),outlookText(dashboardDayOutlook));
   setText(elements.officialSheepCount, progress.reported ? String(progress.accepted) : "N/A");
@@ -15015,8 +15067,8 @@ function updateStatsPanel() {
   setText(elements.avgCycle, formatSeconds(appState.currentStats.avgCycle));
   setText(elements.sheepPerHour, appState.currentStats.sheepPerHour.toFixed(2));
   updateMarkerAverageDisplays();
-  setText(elements.fastestSheepToday, fastest ? `#${fastest.number}: ${fastest.fullCycle.toFixed(3)}s` : "N/A");
-  setText(elements.slowestSheepToday, slowest ? `#${slowest.number}: ${slowest.fullCycle.toFixed(3)}s` : "N/A");
+  setText(elements.fastestSheepToday, fastest ? `#${fastest.number}: ${dashboardDailyExtremes.fastest.seconds.toFixed(3)}s` : "N/A");
+  setText(elements.slowestSheepToday, slowest ? `#${slowest.number}: ${dashboardDailyExtremes.slowest.seconds.toFixed(3)}s` : "N/A");
   const lastSheepNumberText = last ? ` (Sheep ${last.number})` : "";
   if (elements.lastCatchTimeLabel) {
     setText(elements.lastCatchTimeLabel, `Last catch time${lastSheepNumberText}:`);
@@ -17804,6 +17856,8 @@ function restoreSessionPayload(raw, options = {}) {
       !raw.state.currentCycle || typeof raw.state.currentCycle!=="object" ||
       !raw.state.target || typeof raw.state.target!=="object" ||
       (raw.state.runActive && !Number.isFinite(raw.state.runStartTime))) return false;
+  dailyFastestHighlight = null;
+  dashboardDailyExtremes = {fastest:null,slowest:null};
   resetReviewWindows();
   recordOrigin = savedAtMs - performance.now();
   const restoreTimeMs = savedAtMs;

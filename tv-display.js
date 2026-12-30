@@ -45,7 +45,8 @@ function graph(d){
  const x0=51,x1=w-20,y0=12,y1=h-36,span=Math.max(d.duration||1,...rows.map(r=>r.elapsed));
  const x=t=>x0+(x1-x0)*t/span,y=v=>y1-(y1-y0)*(v-lo)/(hi-lo);
  g.font="17px Arial";g.textAlign="right";
- for(let i=0;i<=4;i++){let v=lo+(hi-lo)*i/4;g.strokeStyle=color("grid");g.beginPath();g.moveTo(x0,y(v));g.lineTo(x1,y(v));g.stroke();g.fillStyle=color("muted");g.fillText(v.toFixed(1),x0-6,y(v)+5);}
+ const divisions=h<160?3:4;
+ for(let i=0;i<=divisions;i++){let v=lo+(hi-lo)*i/divisions;g.strokeStyle=color("grid");g.beginPath();g.moveTo(x0,y(v));g.lineTo(x1,y(v));g.stroke();g.fillStyle=color("muted");g.fillText(v.toFixed(1),x0-6,y(v)+5);}
  g.textAlign="center";for(let t=0;t<=span;t+=900){g.strokeStyle=color("grid");g.beginPath();g.moveTo(x(t),y0);g.lineTo(x(t),y1);g.stroke();g.fillStyle=color("muted");g.fillText(Math.round(t/60)+"m",x(t),h-8);}
  if(d.required>0){g.strokeStyle=color("reference");g.lineWidth=2;g.setLineDash([8,5]);g.beginPath();g.moveTo(x0,y(d.required));g.lineTo(x1,y(d.required));g.stroke();g.setLineDash([]);}
  g.lineWidth=1.6;g.strokeStyle=color("graph-line");g.beginPath();rows.forEach((r,i)=>i?g.lineTo(x(r.elapsed),y(r.total)):g.moveTo(x(r.elapsed),y(r.total)));g.stroke();
@@ -77,8 +78,39 @@ function renderActivityCues(d){
  $("alertBox").classList.toggle("activity-active",!!type);
  $("drinkBox").classList.toggle("activity-active",!!d.active&&!!d.drinkSoon);
 }
+let shownHighlightKey="",highlightExpiresAt=0;
+function sheepDetail(s){
+ return s&&Number.isSafeInteger(s.dayNumber)?"Sheep #"+s.dayNumber+(Number.isSafeInteger(s.run)?" · Run "+s.run:""):"—";
+}
+function renderDailyExtremes(d){
+ const fastest=d.dailyExtremes?.fastest,slowest=d.dailyExtremes?.slowest;
+ put("dailyFastest",sec(fastest?.seconds),fastest?"good":"");put("dailyFastestDetail",sheepDetail(fastest));
+ put("dailySlowest",sec(slowest?.seconds));put("dailySlowestDetail",sheepDetail(slowest));
+ const notice=$("fastestHighlight"),h=d.fastestHighlight,now=DisplayClock.now();
+ if(!h||!Number.isFinite(h.expiresAt)||now>=h.expiresAt||h.id!==fastest?.id){
+  notice.hidden=true;highlightExpiresAt=0;return;
+ }
+ const key=h.id+":"+h.expiresAt;
+ if(key!==shownHighlightKey){
+  shownHighlightKey=key;highlightExpiresAt=h.expiresAt;
+  put("highlightTime",sec(h.seconds));put("highlightDetail",sheepDetail(h));
+  put("highlightImprovement",sec(h.improvement)+" faster");
+  // Align the fade with the operator's event, not the receipt time.
+  notice.hidden=true;
+  // Restart only for a new record, including rapid simulation completions.
+  void notice.offsetWidth;
+  notice.style.setProperty("animation-delay",Math.min(0,h.expiresAt-now-5000)+"ms");
+  notice.hidden=false;
+ }
+}
+function expireFastestHighlight(now=DisplayClock.now()){
+ if(highlightExpiresAt&&now>=highlightExpiresAt){
+  $("fastestHighlight").hidden=true;highlightExpiresAt=0;
+ }
+}
 function render(d){
  lastData=d;
+ renderDailyExtremes(d);
  const isBreak=d.phase==="break"||d.phase==="finished";
  screenEl.classList.toggle("break-mode",isBreak);
  document.querySelector(".break-panel").hidden=!isBreak;
@@ -149,6 +181,7 @@ function paintClockFrame(t=DisplayClock.now()){
 }
 function timerFrame(){
  updateConnectionStatus();
+ if(highlightExpiresAt)expireFastestHighlight();
  if(!screenEl.classList.contains("stale"))paintClockFrame();
  requestAnimationFrame(timerFrame);
 }
@@ -162,7 +195,7 @@ function requestUpdate(){
  if(!window.opener||window.opener.closed)return;
  const id=++requestId;
  pendingRequests.set(id,now);
- try{window.opener.postMessage({type:"sheariq-tv-request-v4",id},location.origin);}catch{pendingRequests.delete(id);}
+ try{window.opener.postMessage({type:"sheariq-tv-request-v5",id},location.origin);}catch{pendingRequests.delete(id);}
 }
 function updateConnectionStatus(){
  const age=performance.now()-(lastUpdate??startedAt),closed=!window.opener||window.opener.closed;
@@ -177,7 +210,7 @@ function updateConnectionStatus(){
  $("connectionDetail").textContent=closed?"Open Live TV again from your operator dashboard.":ageText+" Keep the dashboard open. If it persists, bring it forward and select Live TV again.";
 }
 addEventListener("message",e=>{
- if(!window.opener||e.source!==window.opener||e.origin!==location.origin||e.data?.type!=="sheariq-tv-response-v4")return;
+ if(!window.opener||e.source!==window.opener||e.origin!==location.origin||e.data?.type!=="sheariq-tv-response-v5")return;
  const id=e.data.id,sent=pendingRequests.get(id),now=performance.now();
  pendingRequests.delete(id);
  if(sent===undefined||id<=lastAcceptedId||now-sent>TV_REPLY_MAX_MS)return;

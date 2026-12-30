@@ -125,6 +125,30 @@ async function main(){
     assert.equal(await tv.locator(".reminders > div").count(),2);
     assert.ok(await tv.locator("#clock").evaluate(e=>parseFloat(getComputedStyle(e).fontSize)>50));
     assert.ok(await tv.locator(".panels article").evaluateAll(cards=>cards.every(c=>c.scrollHeight<=c.clientHeight+2)));
+    assert.ok(await tv.locator(".graph").evaluate(c=>c.scrollHeight<=c.clientHeight+2));
+    assert.ok(await tv.locator("#pace").evaluate(c=>c.clientHeight>=110));
+    assert.equal(await tv.locator("#runAhead").textContent(),await page.locator("#runTargetPosition").textContent());
+    assert.equal(await tv.locator("#dailyFastest").textContent(),await page.evaluate(()=>dashboardDailyExtremes.fastest.seconds.toFixed(3)+" s"));
+    // Generate a completed sheep with a known faster total, without waiting for a real shear.
+    await page.evaluate(()=>{
+      const best=calculateLivePerformanceExtremes().fastest;
+      const quicker=best.fullCycle/2;
+      const now=recordNow();
+      appState.currentCycle.motorOn=true;appState.currentCycle.shearStart=now-quicker*900;
+      appState.currentCycle.catchStart=now-quicker*1000;
+      handleMotorOff();
+    });
+    await tv.locator("#fastestHighlight").waitFor({state:"visible"});
+    assert.equal(await tv.locator("#dailyFastest").textContent(),await tv.locator("#highlightTime").textContent());
+    assert.ok(await tv.locator("#fastestHighlight").evaluate(h=>{
+      const r=h.getBoundingClientRect(),strip=h.parentElement.getBoundingClientRect();
+      return r.top>=strip.top-1&&r.bottom<=strip.bottom+1;
+    }));
+    const gained=await tv.locator("#runAhead").textContent();
+    await tv.waitForTimeout(300);
+    assert.equal(await tv.locator("#runAhead").textContent(),gained);
+    await tv.locator("#fastestHighlight").waitFor({state:"hidden",timeout:7000});
+
 
     for(const [width,height] of [[1920,1080],[1280,720],[1024,768]]){
       await tv.setViewportSize({width,height});

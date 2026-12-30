@@ -1093,7 +1093,7 @@ function liveTvSnapshot(){
   const projectedText=tvRead("projectedTotal");
   const runProjected=(appState.breakActive||appState.dayComplete)?m.paceSheepDoneThisRun:havePace&&/^\d+$/.test(projectedText)?Number(projectedText):null;
   const pace=havePace?tvPaceDifference(tvRead("catchPrediction")):{text:"—",tone:""};
-  const position=dashboardRunPosition?.run===appState.currentRunIndex?dashboardRunPosition.position:runTargetPosition(m,elapsed,duration);
+  const position=dashboardRunPosition?.run===appState.currentRunIndex?dashboardRunPosition.position:runTargetPosition(m);
   const runAhead=position.ahead,runAheadSeconds=position.seconds;
   const timingAnchor=view?.timingAnchor;
   const projectedTiming=DisplayClock.project(timingAnchor);
@@ -1131,19 +1131,19 @@ function liveTvSnapshot(){
     refill:active?tvRead("penFillEarlyReminder"):"—",
     penAlert:active?dashboardPenAlert:"",
     drink:inRun?tvRead("nextDrinkCountdown"):"—",drinkSoon:drinkState?.mode==="due-now"||drinkState?.mode==="countdown"&&drinkState.secondsUntilNextDrink<=60,
-    alert:inRun?tvRead("timingAlert"):"—",alertType:active?tvTimingAlertType():"",rows,graphRows,graphCounts};
+    alert:inRun?tvRead("timingAlert"):"—",alertType:active?tvTimingAlertType():"",dailyExtremes:dashboardDailyExtremes,fastestHighlight:liveFastestHighlight(),rows,graphRows,graphCounts};
 }
 // Pull updates from the visible TV. This does not rely on a timer in the
 // background operator window; a reloaded dashboard can answer again.
 let liveTvWindow=null;
 function handleLiveTvRequest(e){
-  if(e.origin!==window.location.origin||e.data?.type!=="sheariq-tv-request-v4"||
+  if(e.origin!==window.location.origin||e.data?.type!=="sheariq-tv-request-v5"||
      !Number.isSafeInteger(e.data.id)||e.data.id<1||!e.source)return;
   try{
     if(e.source.opener!==window||e.source.location.pathname!==new URL("./tv.html",window.location.href).pathname)return;
     // A live but stalled operator must not keep sending old readings as fresh.
     if(!appState.paused&&(appState.runActive||appState.breakActive)&&!DisplayClock.fresh(dashboardTimingView?.timingAnchor))return;
-    e.source.postMessage({type:"sheariq-tv-response-v4",id:e.data.id,data:liveTvSnapshot()},e.origin);
+    e.source.postMessage({type:"sheariq-tv-response-v5",id:e.data.id,data:liveTvSnapshot()},e.origin);
   }catch(err){console.warn("TV feed unavailable",err);}
 }
 window.addEventListener("message",handleLiveTvRequest);
