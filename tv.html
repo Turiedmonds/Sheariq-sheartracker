@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SHEAR iQ – Live TV</title><link rel="stylesheet" href="tv.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SHEAR iQ – Live TV</title><link rel="icon" type="image/png" sizes="96x96" href="assets/favicon-96x96.png"><link rel="stylesheet" href="tv.css"></head>
 <body>
 <svg class="icon-library" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
   <symbol id="tv-icon-theme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor"/></symbol>
@@ -15,6 +15,7 @@
 <main id="screen" class="stale">
 <header>
   <div class="event-block"><div id="event">Record event</div><div class="status-row"><span id="state">Connecting</span></div></div>
+  <div class="tv-brand" role="img" aria-label="SHEAR iQ"><img class="brand-dark" src="assets/SHEAR_iQ_logo_white.png" alt=""><img class="brand-light" src="assets/SHEAR_iQ_logo_black.png" alt=""></div>
   <div class="clock-block"><label>Official time</label><strong id="clock">—</strong></div>
   <div class="controls"><button id="theme" type="button" aria-label="Switch to light mode" title="Switch to light mode"><svg aria-hidden="true"><use href="#tv-icon-theme"/></svg></button><button id="fullscreen" type="button" aria-label="Full screen" title="Full screen"><svg aria-hidden="true"><use id="fullscreenIcon" href="#tv-icon-fullscreen"/></svg></button></div>
 </header>
@@ -38,7 +39,7 @@
     <div class="line"><span>Sheep per hour</span><b id="hourly">—</b></div>
   </article>
   <article class="target"><h2>Run target &amp; pace</h2>
-    <div class="target-top"><div><label>Time gained / lost so far</label><strong id="runAhead">—</strong><small class="completed-only">Completed sheep only</small></div><div class="projected-block"><label>Predicted run total</label><strong id="runProjected">—</strong><small id="projectedStatus">—</small></div></div>
+    <div class="target-top"><div><label>Time gained / lost</label><strong id="runAhead">—</strong></div><div class="projected-block"><label>Predicted run total</label><strong id="runProjected">—</strong><small id="projectedStatus">—</small></div></div>
     <div class="catch-predictions"><div><label>Predicted target catch</label><strong id="targetCatch">—</strong><small id="targetMargin">—</small></div><div><label>Predicted final catch</label><strong id="finalCatch">—</strong><small id="finalCatchMargin">—</small></div></div>
     <div class="line pace-line"><span>Average time vs required</span><b id="paceDifference">—</b></div>
   </article>

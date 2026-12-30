@@ -116,10 +116,19 @@ async function main(){
     assert.equal(await tv.locator("#log .icon-drink").first().getAttribute("aria-label"),"Drink");
     await tv.locator("#theme").click();
     assert.equal(await tv.locator("html").getAttribute("data-theme"),"light");
+    assert.equal(await tv.locator("header .brand-light").isVisible(),true);
+    assert.equal(await tv.locator("header .brand-dark").isVisible(),false);
+    assert.ok(await tv.locator("header .brand-light").evaluate(e=>e.complete&&e.naturalWidth>0));
     await tv.locator("#theme").click();
     assert.equal(await tv.locator("html").getAttribute("data-theme"),"dark");
     assert.equal(await tv.locator(".graph h2").textContent().then(t=>t.includes("Event")),false);
-    assert.equal(await tv.locator("header img").count(),0);
+    assert.equal(await tv.locator("header .tv-brand img:visible").count(),1);
+    assert.equal(await tv.locator("header .brand-dark").isVisible(),true);
+    assert.ok(await tv.locator("header .brand-dark").evaluate(e=>e.complete&&e.naturalWidth>0));
+    assert.ok(await tv.locator("#clock").evaluate(e=>parseFloat(getComputedStyle(e).fontSize)>parseFloat(getComputedStyle(document.getElementById("event")).fontSize)*1.7));
+    assert.ok(await tv.locator(".summary label").first().evaluate(e=>parseFloat(getComputedStyle(e).fontSize)>=21&&parseInt(getComputedStyle(e).fontWeight)>=600));
+    assert.match(await tv.locator('link[rel="icon"]').getAttribute("href"),/favicon-96x96.png/);
+    assert.equal(await tv.locator(".target-top label").first().textContent(),"Time gained / lost");
     assert.equal(await tv.locator("#official").textContent(),"—");
     assert.ok((await tv.locator("#countdown").getAttribute("class")).includes("hero"));
     assert.equal(await tv.locator(".reminders > div").count(),2);
@@ -154,6 +163,30 @@ async function main(){
       await tv.setViewportSize({width,height});
       await tv.waitForFunction(()=>{const r=document.getElementById("screen").getBoundingClientRect();return r.left>=-1&&r.top>=-1&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1;});
     }
+    // Check stress content without interfering with the live dashboard/TV pair.
+    const preview=await browser.newPage({viewport:{width:1920,height:1080}});
+    await preview.goto("http://127.0.0.1:"+server.address().port+"/tv.html");
+    await preview.evaluate(()=>{
+      put("event","Paerata Whitespurs 2024 — long record attempt title");put("clock","12:59:59 PM");
+      put("runAhead","1234.567 s gained","good");put("runProjected","178 / 177");
+      put("targetCatch","Not reachable");put("targetMargin","1m 27s after the bell");
+      put("finalCatch","12:59:45 PM");put("finalCatchMargin","15s before bell");
+      put("paceDifference","0.378 s faster");put("pen","16");put("penUntil","REFILL NOW");
+      document.querySelector(".refill-count").classList.add("refill-compact");
+      put("nextFillAmount","15 sheep (−1)");put("nextFill","Sheep 123: in 6m 45s · 12:51:58 PM");
+      put("refillAdvice","Reduce next refill by 1");put("finalRefill","12:57:14 PM");
+      put("avgTotal","40.300 s");put("required","40.678 s");put("avgCatch","5.935 s");put("avgShear","34.365 s");
+      put("catchTrend","↓ 0.123 s faster · last 5");put("shearTrend","↑ 0.456 s slower · last 5");
+      put("timed","112");put("dayTimed","112");put("dayTarget","Target: 706");put("projected","714");
+      put("dailyFastest","33.420 s");put("dailyFastestDetail","Sheep #46 · Run 1");
+      put("dailySlowest","58.254 s");put("dailySlowestDetail","Sheep #61 · Run 1");
+    });
+    for(const theme of ["dark","light"]){
+      await preview.evaluate(theme=>applyTheme(theme),theme);
+      assert.ok(await preview.locator(".summary article,.panels article,.bottom article").evaluateAll(cards=>cards.every(c=>c.scrollHeight<=c.clientHeight+2&&c.scrollWidth<=c.clientWidth+2)),"All cards fit in "+theme);
+      assert.ok(await preview.locator("#pace").evaluate(c=>c.clientHeight>=110));
+    }
+    await preview.close();
     // Exercise both actual browser windows and their independent paint loops.
     await page.evaluate(()=>{if(appState.currentCycle.motorOn)handleMotorOff();});
     await tv.waitForFunction(()=>frameAnchor?.phase==="catch");

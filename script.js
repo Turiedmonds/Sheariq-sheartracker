@@ -37,7 +37,7 @@ const APP_ZOOM_STORAGE_KEY = "sheariq.appZoomPercent";
 const APP_ZOOM_MIN_PERCENT = 50;
 const APP_ZOOM_MAX_PERCENT = 125;
 const APP_ZOOM_DEFAULT_PERCENT = 100;
-const SW_CACHE_NAME = "sheariq-shear-tracker-v39";
+const SW_CACHE_NAME = "sheariq-shear-tracker-v40";
 const SHEEP_NOTE_MAX_LENGTH = 200;
 const DEFAULT_AUTOSAVE_INTERVAL_SECONDS = 60;
 const SESSION_TRANSFER_APP = "SHEARiQ Shear Tracker";
@@ -10936,10 +10936,11 @@ function runTargetPosition(target) {
   }
   if (!count) return {ahead:null,seconds:null,text:"N/A",tone:""};
   // Not a countdown, tally forecast, or referee-clock buffer. Only completed cycles.
-  const whole=Math.round(Math.abs(seconds));
+  const magnitude=Math.abs(seconds).toFixed(3);
+  const nonzero=Number(magnitude)>0;
   return {ahead:seconds/required,seconds,
-    text:whole?formatPenFillCountdownDisplay(whole)+" "+(seconds>0?"gained":"lost"):"On pace",
-    tone:whole?(seconds>0?"good":"bad"):""};
+    text:magnitude+" s"+(nonzero?(seconds>0?" gained":" lost"):""),
+    tone:nonzero?(seconds>0?"good":"bad"):""};
 }
 
 function outlookText(outlook = dayOutlook()) {

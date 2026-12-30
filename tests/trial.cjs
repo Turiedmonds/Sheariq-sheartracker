@@ -94,7 +94,7 @@ async function test(){
     cycle(4,req-6);
     let tv=liveTvSnapshot();
     assert.ok(Math.abs(tv.runAheadSeconds-2)<1e-8);
-    assert.equal(tv.timePosition.text,"2s gained");assert.equal(tv.timePosition.tone,"good");
+    assert.equal(tv.timePosition.text,"2.000 s gained");assert.equal(tv.timePosition.tone,"good");
     assert.equal(tv.dailyExtremes.fastest.dayNumber,1);
     assert.equal(tv.dailyExtremes.fastest.run,1);
     assert.equal(tv.fastestHighlight,null);
@@ -113,11 +113,11 @@ async function test(){
     assert.equal(liveTvSnapshot().timePosition.text,before);
     assert.equal(liveTvSnapshot().fastestHighlight,null);
     handleMotorOff();tv=liveTvSnapshot();
-    assert.equal(tv.timePosition.text,"On pace");
+    assert.equal(tv.timePosition.text,"0.000 s");
     assert.equal(tv.timePosition.tone,"");
     assert.equal(tv.dailyExtremes.slowest.dayNumber,3);
     cycle(4,req+1);tv=liveTvSnapshot();
-    assert.equal(tv.timePosition.text,"5s lost");assert.equal(tv.timePosition.tone,"bad");
+    assert.equal(tv.timePosition.text,"5.000 s lost");assert.equal(tv.timePosition.tone,"bad");
     assert.equal(tv.fastestHighlight,null);
     cycle(4,req-7);assert.equal(liveTvSnapshot().fastestHighlight,null); // equal best
     cycle(4,req-8);
@@ -159,6 +159,13 @@ async function test(){
     appState.sheep=[{fullCycle:0},{fullCycle:NaN},{fullCycle:null},{fullCycle:38}];
     assert.equal(runTargetPosition({requiredCycle:40}).seconds,2);
     assert.equal(runTargetPosition({requiredCycle:0}).seconds,null);
+    for(const [fullCycle,expected,tone] of [[39.622,"0.378 s gained","good"],[40.001,"0.001 s lost","bad"],[39.999,"0.001 s gained","good"],[40.0004,"0.000 s",""],[40,"0.000 s",""],[40.378,"0.378 s lost","bad"],[150.123,"110.123 s lost","bad"]]){
+      appState.sheep=[{fullCycle}];
+      const result=runTargetPosition({requiredCycle:40});
+      assert.equal(result.text,expected);assert.equal(result.tone,tone);
+      assert.ok(Math.abs(result.seconds-(40-fullCycle))<1e-10);
+    }
+    appState.sheep=[];assert.equal(runTargetPosition({requiredCycle:40}).text,"N/A");
   })()`);
   console.log("Completed-only pace, daily best/worst, celebration, pause/recovery, run transition, undo and merge passed");
   for(const [mode,minutes] of [["test5",5],["test10",10],["test15",15],["custom",17]]){

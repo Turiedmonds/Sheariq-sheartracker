@@ -88,6 +88,13 @@ assert.equal(node("nextFillAmount").textContent,"8 sheep");
 assert.equal(node("refillAdvice").textContent,"Normal refills");
 assert.equal(node("finalRefill").textContent,"To be determined");
 assert.equal(node("finalCatchMargin").textContent,"—");
+for (const [text,tone] of [["42.336 s gained","good"],["0.001 s lost","bad"],["0.000 s",""],["N/A",""]]){
+ scope.paceSample={phase:"live",run:2,rows:[],timePosition:{text,tone}};
+ vm.runInContext("actualRender(paceSample)",ctx);
+ assert.equal(node("runAhead").textContent,text);
+ assert.equal(node("runAhead").classList.contains("good"),tone==="good");
+ assert.equal(node("runAhead").classList.contains("bad"),tone==="bad");
+}
 console.log("TV simplified tally, final catch/margin, and next refill rendering passed.");
 
 // Paused crew still see the operator's text, with no active cue emphasis.
@@ -156,5 +163,15 @@ assert.equal(node("dailyFastest").textContent,"34.808 s");
 vm.runInContext("renderDailyExtremes({})",ctx);
 assert.equal(node("dailyFastest").textContent,"—");
 assert.equal(node("fastestHighlight").hidden,true);
-assert.match(html,/Completed sheep only/);
+assert.doesNotMatch(html,/Completed sheep only|Time gained \/ lost so far/);
+assert.match(html,/<label>Time gained \/ lost<\/label>/);
+for(const asset of ["SHEAR_iQ_logo_white.png","SHEAR_iQ_logo_black.png","favicon-96x96.png"]){
+ assert.ok(html.includes("assets/"+asset));
+ assert.ok(fs.existsSync("assets/"+asset));
+}
+const css=fs.readFileSync("tv.css","utf8");
+assert.match(css,/:root\[data-theme=light\] \.brand-dark\{display:none\}/);
+assert.match(css,/:root\[data-theme=light\] \.brand-light\{display:block\}/);
+assert.match(css,/\.summary label\{font-size:21px\}/);
+assert.match(css,/label\{color:var\(--label\);font-weight:650/);
 console.log("Daily extremes, timed fastest highlight, expiry and no replay passed.");

@@ -25,7 +25,7 @@ async function test(){
   const main=fs.readFileSync("script.js","utf8");
   assert.ok(main.includes(code.match(/sheariq-shear-tracker-v\d+/)[0]));
   for(const path of ["index.html","connection.html","tv.html","tv-display.js","display-clock.js","tv.css","analysis.js","review-ui.js","day-pdf.js","script.js","styles.css","vendor/jspdf.umd.min.js",
-    "vendor/jspdf.plugin.autotable.min.js",...JSON.parse(fs.readFileSync("manifest.json")).icons.map(i=>i.src)]){
+    "vendor/jspdf.plugin.autotable.min.js","assets/SHEAR_iQ_logo_black.png","assets/SHEAR_iQ_logo_white.png","assets/favicon-96x96.png",...JSON.parse(fs.readFileSync("manifest.json")).icons.map(i=>i.src)]){
     let response;
     listeners.fetch({request:new Request(origin+"/"+path),respondWith:promise=>response=promise});
     assert.deepEqual(await response,fs.readFileSync(path));

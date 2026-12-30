@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sheariq-shear-tracker-v39';
+const CACHE_NAME = 'sheariq-shear-tracker-v40';
 const APP_SHELL = [
   './',
   './index.html',
@@ -16,7 +16,10 @@ const APP_SHELL = [
   './vendor/jspdf.plugin.autotable.min.js',
   './manifest.json',
   './assets/ram-head.png',
-  './assets/shear-text.png'
+  './assets/shear-text.png',
+  './assets/SHEAR_iQ_logo_black.png',
+  './assets/SHEAR_iQ_logo_white.png',
+  './assets/favicon-96x96.png'
 ];
 
 self.addEventListener('install', (event) => {
