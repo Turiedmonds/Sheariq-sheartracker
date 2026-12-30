@@ -71,15 +71,14 @@ label,small{display:block;font-size:17px;line-height:1.18}label{color:var(--labe
 .pen .refill-notice{font-size:16px;margin-top:3px}
 .log td{font-size:19px}
 
-/* Daily records share the existing graph heading rather than consuming plot height. */
+/* Compact inset records are secondary to the graph title and legend. */
 .graph h2 .panel-title{flex-shrink:0}
-.daily-extremes{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:10px;flex:1 1 0;min-width:0;padding:0 6px}
-.daily-stat{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline;column-gap:6px;min-width:0}
-.daily-stat+.daily-stat{border-left:1px solid var(--edge);padding-left:10px}
-.daily-label{grid-column:1/-1;color:var(--label);font-size:16px;font-weight:600;line-height:1.18;white-space:nowrap}
-.daily-stat small{font-size:14px;white-space:nowrap;text-align:right}
-.daily-stat strong{font-size:24px;line-height:1.05;display:block;white-space:nowrap}
-.fastest-highlight{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:10px;background:var(--heading-bg);border-top:2px solid var(--good);color:var(--good);padding:0 6px;animation:fastest-fade 5s linear both}
+.daily-extremes{position:relative;display:flex;justify-content:center;align-items:stretch;gap:10px;flex:1 1 0;min-width:0;padding:0 6px}
+.daily-stat{display:grid;grid-template-columns:auto auto;justify-content:start;align-items:baseline;column-gap:7px;min-width:0;min-height:44px;padding:2px 9px;background:var(--card);border:1px solid var(--edge);border-radius:5px}
+.daily-label{grid-column:1/-1;color:var(--label);font-size:14px;font-weight:600;line-height:1.18;white-space:nowrap}
+.daily-stat small{font-size:13px;white-space:nowrap;text-align:left}
+.daily-stat strong{font-size:20px;line-height:1.05;display:block;white-space:nowrap}
+.fastest-highlight{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:10px;background:var(--card);border:1px solid var(--edge);border-top:2px solid var(--good);border-radius:5px;color:var(--good);padding:0 6px;animation:fastest-fade 5s linear both}
 .fastest-highlight svg{width:25px;height:25px;flex:0 0 auto}
 .fastest-highlight strong{font-size:17px;white-space:nowrap}
 .fastest-highlight b{font-size:25px;white-space:nowrap}

@@ -209,6 +209,10 @@ assert.match(css,/grid-template-rows:88px 125px 320px 45px minmax\(0,1fr\)/);
 assert.match(css,/\.graph\{padding-bottom:8px\}/);
 assert.match(html,/<article class="graph"><h2>[^]*?<span class="daily-extremes">[^]*?<\/h2><canvas id="pace"/);
 assert.doesNotMatch(css,/\.daily-extremes\{[^}]*flex:0 0 54px/);
+assert.match(css,/\.daily-stat\{[^}]*column-gap:7px;[^}]*background:var\(--card\);border:1px solid var\(--edge\);border-radius:5px/);
+assert.match(css,/\.daily-stat strong\{font-size:20px/);
+assert.match(css,/\.daily-label\{[^}]*font-size:14px/);
+assert.match(css,/\.daily-stat small\{font-size:13px;white-space:nowrap;text-align:left/);
 // Check both themes' foreground/background contrast from the actual CSS tokens.
 const palettes=Array.from(css.matchAll(/:root(?:\[data-theme=light\])?\{([^}]+)\}/g),m=>Object.fromEntries(Array.from(m[1].matchAll(/--([\w-]+):#([0-9a-f]{3}|[0-9a-f]{6})(?=;|$)/gi),v=>[v[1],v[2]])));
 function luminance(hex){

@@ -221,12 +221,14 @@ async function main(){
             graphLegendSeparate:rect(".graph .panel-title").right<=rect(".graph h2>small").left,
             recordsSeparate:rect(".graph .panel-title").right<=rect(".daily-extremes").left&&rect(".daily-extremes").right<=rect(".graph h2>small").left,
             recordsFit:[...document.querySelectorAll(".daily-stat")].every(e=>e.scrollWidth<=e.clientWidth+2),
+            recordsInset:[...document.querySelectorAll(".daily-stat")].every(e=>getComputedStyle(e).backgroundColor!==getComputedStyle(e.closest("h2")).backgroundColor&&parseFloat(getComputedStyle(e).borderRadius)>0),
+            recordsSecondary:parseFloat(getComputedStyle(document.getElementById("dailyFastest")).fontSize)<parseFloat(getComputedStyle(document.querySelector(".graph h2")).fontSize),
             logLegendSeparate:rect(".log .panel-title").right<=rect(".log h2 small").left,
             graphHeight:document.getElementById("pace").clientHeight,
             clipping:[...document.querySelectorAll(".summary article,.panels article,.bottom article")].filter(c=>c.scrollHeight>c.clientHeight+2||c.scrollWidth>c.clientWidth+2).map(c=>c.className)};
         });
         assert.equal(layout.headerCount,10);
-        assert.ok(layout.centred&&layout.leftAligned&&layout.sameFont&&layout.brandCentered&&layout.clockCentered&&layout.logoSeparate&&layout.graphLegendSeparate&&layout.recordsSeparate&&layout.recordsFit&&layout.logLegendSeparate,JSON.stringify(layout));
+        assert.ok(layout.centred&&layout.leftAligned&&layout.sameFont&&layout.brandCentered&&layout.clockCentered&&layout.logoSeparate&&layout.graphLegendSeparate&&layout.recordsSeparate&&layout.recordsFit&&layout.recordsInset&&layout.recordsSecondary&&layout.logLegendSeparate,JSON.stringify(layout));
         assert.deepEqual(layout.clipping,[],theme+" "+width+"x"+height);
         assert.ok(layout.graphHeight>=150);
         if(graphHeight===undefined)graphHeight=layout.graphHeight;
