@@ -181,7 +181,7 @@ assert.match(css,/label\{color:var\(--label\);font-weight:600/);
 assert.match(css,/\.summary article>h2,\.panels article>h2,\.bottom article>h2\{[^}]*background:var\(--heading-bg\);[^}]*border-bottom:1px solid var\(--edge\);text-align:center;flex-shrink:0;font-size:23px;font-weight:650;line-height:1.1/);
 assert.match(css,/header\{display:grid;grid-template-columns:minmax\(0,1fr\) 80px minmax\(0,1fr\)/);
 assert.match(css,/\.clock-block\{text-align:center/);
-assert.match(html,/<label>Est\. sheep in pen<\/label>/);
+assert.match(html,/<label title="Estimated pen count; confirm or correct on dashboard">Sheep in pen<\/label>/);
 assert.match(html,/<label id="penUntilLabel">Sheep till refill<\/label>/);
 assert.match(css,/\.bottom article>h2\{display:flex;justify-content:space-between;[^}]*text-align:left\}/);
 assert.match(css,/grid-template-rows:88px 125px 320px 45px minmax\(0,1fr\)/);
