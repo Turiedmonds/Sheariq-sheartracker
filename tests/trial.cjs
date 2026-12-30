@@ -780,6 +780,137 @@ async function test(){
   fresh()('begin();cycle();correctClock(7166);assert.ok(appState.breakActive);correctClock(1800);assert.equal(getCurrentDayClockSeconds(),34200)');
   fresh()('begin();advance(7200+1800+12);assert.equal(getEffectiveElapsedSeconds(),12)');
   console.log("Both schedules, cutoff, late finishes, break warnings, history and delayed restart passed");
+  // Screenshot-shaped checkpoint: Run 3 is already active/paused, not in the
+  // break. The captured run start is correct but the saved display clock and
+  // its real anchor are 15 seconds behind. The original exported file is not available.
+  for (const [type,start,run3,duration,break1,break2] of [
+    ["9","05:00",36900,6300,3600,1800], ["8","07:00",45000,7200,1800,3600]
+  ]) {
+    await fresh()(`(async()=>{
+      begin("${type}","${start}");cycle();advance(7200-34);
+      assert.ok(skipBreakForTesting());cycle();advance(getCurrentRunDurationSeconds()-34);
+      assert.ok(skipBreakForTesting());assert.equal(appState.currentRunIndex,2);
+      assert.equal(getCurrentDayClockSeconds(),${run3});setPaused(true);
+      const old=JSON.parse(JSON.stringify(getAutosavePayload()));
+      old.state.dayClockSnapshotSeconds-=15;
+      old.state.dayClockPausedSecondsFromMidnight-=15;
+      old.state.dayClockStartRealMs+=15000;
+      const history=JSON.stringify(old.state.daySheep);
+      const archived=JSON.stringify(old.state.completedRuns);
+      advance(120);
+      assert.ok(restoreSessionPayload(old,{source:"manual",forcePaused:true}));
+      assert.ok(appState.runActive&&appState.paused&&!appState.breakActive);
+      assert.equal(getEffectiveElapsedSeconds(),0);
+      assert.equal(getRunCountdownSeconds(),${duration});
+      assert.equal(getCurrentDayClockSeconds(),${run3});
+      assert.equal(elements.dayClock.textContent,DisplayClock.official(${run3}));
+      assert.equal(liveTvSnapshot().clock,elements.dayClock.textContent);
+      assert.equal(liveTvSnapshot().countdown,elements.runCountdown.textContent);
+      assert.equal(JSON.stringify(appState.daySheep),history);
+      assert.equal(JSON.stringify(appState.completedRuns),archived);
+      assert.ok(appState.timingNotes.at(-1).message.includes("reconciled"));
+      advance(15);assert.equal(getCurrentDayClockSeconds(),${run3});
+      setPaused(false);advance(15);
+      assert.equal(getEffectiveElapsedSeconds(),15);
+      assert.equal(getRunCountdownSeconds(),${duration}-15);
+      assert.equal(getCurrentDayClockSeconds(),${run3}+15);
+      correctClock(-5);assert.equal(getEffectiveElapsedSeconds(),10);
+      assert.equal(getCurrentDayClockSeconds(),${run3}+10);
+      assert.equal(liveTvSnapshot().clock,elements.dayClock.textContent);
+      advance(${duration}-10);assert.ok(appState.breakActive);
+      assert.equal(getCurrentDayClockSeconds(),${run3}+${duration});
+      assert.equal(getBreakDisplayDetails().remainingSeconds,${type==="8"?1800:3600});
+    })()`);
+    // A genuinely still-running break at 15 seconds before Run 3 is left a
+    // break, including a saved pause; no phantom catch or early start.
+    fresh()(`
+      begin("${type}","${start}");advance(7200);skipBreakForTesting();
+      advance(getCurrentRunDurationSeconds());advance(${break2}-15);setPaused(true);
+      let old=JSON.parse(JSON.stringify(getAutosavePayload()));
+      // Legacy physical timestamp anchors disagree with the saved official clock.
+      old.state.dayClockStartRealMs+=15000;
+      old.state.runStartTime+=15000;
+      old.state.breakStartedAtMs+=15000;
+      assert.ok(restoreSessionPayload(old,{source:"manual",forcePaused:true}));
+      assert.ok(appState.breakActive&&!appState.runActive);
+      assert.equal(getCurrentDayClockSeconds(),${run3}-15);
+      assert.equal(getBreakDisplayDetails().remainingSeconds,15);
+      advance(60);assert.equal(getBreakDisplayDetails().remainingSeconds,15);
+      setPaused(false);advance(14);assert.ok(appState.breakActive);
+      advance(1);assert.equal(appState.currentRunIndex,2);
+      assert.equal(getCurrentDayClockSeconds(),${run3});
+      assert.equal(getEffectiveElapsedSeconds(),0);
+    `);
+    // Undo a completed sheep in simulation, then complete the run and take its
+    // break. The rewound timestamp must not cause the following run to start late.
+    await fresh()(`(async()=>{
+      begin("${type}","${start}");cycle(5,10);confirmModal=async()=>true;
+      assert.ok((await undoLastSheep()).success);
+      assert.equal(getEffectiveElapsedSeconds(),0);
+      assert.equal(appState.runStartTime,appState.pauseStartedAtMs);
+      assert.equal(appState.officialRunEndTimeMs,appState.runStartTime+7200000);
+      advance(10);setPaused(false);cycle();advance(7200-34);
+      assert.ok(appState.breakActive);assert.equal(getBreakDisplayDetails().remainingSeconds,${break1});
+      advance(${break1});assert.equal(appState.currentRunIndex,1);
+      assert.equal(getEffectiveElapsedSeconds(),0);
+      assert.equal(getRunCountdownSeconds(),getCurrentRunDurationSeconds());
+    })()`);
+    // An explicitly early start must retain its real official starting label,
+    // including old saves created before this fix. Do not snap to nominal.
+    await fresh()(`(async()=>{
+      begin("${type}","${start}");advance(7200);skipBreakForTesting();
+      advance(getCurrentRunDurationSeconds());advance(${break2}-15);
+      appState.simulationMode=false;confirmModal=async()=>true;
+      await requestStartRun();assert.equal(appState.currentRunIndex,2);
+      assert.equal(getCurrentDayClockSeconds(),${run3}-15);
+      let raw=JSON.parse(JSON.stringify(getAutosavePayload()));
+      assert.ok(restoreSessionPayload(raw,{source:"manual",forcePaused:true}));
+      assert.equal(getCurrentDayClockSeconds(),${run3}-15);
+      assert.equal(getRunCountdownSeconds(),${duration});
+      setPaused(false);advance(15);assert.equal(getCurrentDayClockSeconds(),${run3});
+      assert.equal(getEffectiveElapsedSeconds(),15);
+    })()`);
+  }
+  // Finishing a run early is also an authorised schedule change. A simulation
+  // skip advances to the changed bell and preserves it through an autosave.
+  await fresh()(`(async()=>{
+    begin("9","05:00");advance(7185);
+    confirmModal=async()=>true;await handleFinishRunBreakClick();
+    assert.ok(appState.breakActive);assert.ok(skipBreakForTesting());
+    assert.equal(getCurrentDayClockSeconds(),28785);
+    advance(6300);assert.ok(skipBreakForTesting());
+    assert.equal(getCurrentDayClockSeconds(),36885);
+    advance(4);await resetCurrentSheepTiming();assert.ok(appState.paused);
+    assert.equal(getEffectiveElapsedSeconds(),0);
+    assert.equal(getCurrentDayClockSeconds(),36885);
+    setPaused(false);advance(15);correctClock(2);
+    const raw=JSON.parse(JSON.stringify(getAutosavePayload()));
+    raw.state.dayClockSnapshotSeconds-=15;
+    raw.state.dayClockStartRealMs+=15000;
+    assert.ok(restoreSessionPayload(raw,{source:"autosave"}));
+    assert.ok(!appState.paused);assert.equal(getEffectiveElapsedSeconds(),17);
+    assert.equal(getCurrentDayClockSeconds(),36902);
+    const second=JSON.parse(JSON.stringify(getAutosavePayload()));
+    assert.ok(restoreSessionPayload(second,{source:"manual",forcePaused:true}));
+    assert.equal(getCurrentDayClockSeconds(),36902);
+    assert.equal(getEffectiveElapsedSeconds(),17);
+    setPaused(false);advance(1);assert.equal(getCurrentDayClockSeconds(),36903);
+  })()`);
+  // Old saves without separate elapsed/clock fields must not borrow values
+  // from a different save previously open in the browser.
+  fresh()(`
+    begin("9","05:00");cycle();let old=JSON.parse(JSON.stringify(getAutosavePayload()));
+    delete old.state.effectiveElapsedBeforePauseMs;delete old.state.effectiveResumeRealMs;
+    delete old.state.dayClockSnapshotSeconds;delete old.state.dayClockPausedSecondsFromMidnight;
+    advance(100);setPaused(true);
+    assert.ok(restoreSessionPayload(old,{source:"manual",forcePaused:true}));
+    assert.equal(getEffectiveElapsedSeconds(),34);
+    assert.equal(getCurrentDayClockSeconds(),18034);
+    setPaused(false);advance(1);assert.equal(getEffectiveElapsedSeconds(),35);
+    assert.equal(getCurrentDayClockSeconds(),18035);
+  `);
+  console.log("Restored Run 3 clock mismatch, paused break, undo anchors, legacy saves, authorised early start and dashboard/TV parity passed on both schedules");
+
   await fresh()(`(async()=>{
     begin();cycle();appState.autoStartRuns=false;advance(7200-34);
     assert.ok(appState.breakActive);advance(1812);
