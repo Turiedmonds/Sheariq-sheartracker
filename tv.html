@@ -21,10 +21,10 @@
 </header>
 <section id="connection" role="status"><div><strong id="connectionTitle">Connecting to dashboard…</strong><small id="connectionDetail">Waiting for live figures.</small></div><button id="reconnect" type="button">Retry now</button></section>
 <section class="summary">
-  <article><label>Sheep shorn this run</label><strong id="timed">—</strong><small id="runTarget">—</small></article>
-  <article><label>Total sheep shorn today</label><strong id="dayTimed">—</strong><div class="day-target-row"><small id="dayTarget">—</small><small id="dayProjectionLine">Predicted total: <b id="projected">—</b></small></div></article>
-  <article><label>Official count today</label><strong id="official">—</strong><small id="rejected">Rejects: —</small></article>
-  <article><label>Latest quality rating</label><strong id="rating">—</strong><small id="dayRating">Day average: —</small></article>
+  <article><h2>Sheep shorn this run</h2><strong id="timed">—</strong><small id="runTarget">—</small></article>
+  <article><h2>Total sheep shorn</h2><strong id="dayTimed">—</strong><div class="day-target-row"><small id="dayTarget">—</small><small id="dayProjectionLine">Predicted total: <b id="projected">—</b></small></div></article>
+  <article><h2>Official count</h2><strong id="official">—</strong><small id="rejected">Rejects: —</small></article>
+  <article><h2>Quality rating</h2><strong id="rating">—</strong><small id="dayRating">Day average: —</small></article>
 </section>
 <section class="panels">
   <article class="timing"><h2>Timing</h2><label id="countdownLabel">Run remaining</label><strong class="hero" id="countdown">—</strong>
@@ -65,6 +65,6 @@
         <div><strong>NEW FASTEST SHEEP</strong><small id="highlightDetail">—</small></div><b id="highlightTime">—</b><small id="highlightImprovement">—</small>
       </div>
     </div></article>
-  <article class="log"><h2><span class="panel-title">Latest sheep</span><small>Seconds</small></h2><table><thead><tr><th>Sheep</th><th>Catch</th><th>Shear</th><th>Total</th></tr></thead><tbody id="log"></tbody></table></article>
+  <article class="log"><h2><span class="panel-title">Last five sheep</span><small>Seconds</small></h2><table><thead><tr><th>Sheep</th><th>Catch</th><th>Shear</th><th>Total</th></tr></thead><tbody id="log"></tbody></table></article>
 </section>
 </main><script src="display-clock.js"></script><script src="tv-display.js"></script></body></html>

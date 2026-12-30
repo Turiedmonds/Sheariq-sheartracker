@@ -258,10 +258,13 @@ async function test(){
     // Actual dashboard and TV agree on visibility and advice at the
     // screenshot countdowns; underlying sheep data are synthetic.
     advance(getCurrentRunDurationSeconds()-2588);updatePenFillForecastDisplay();
-    assert.equal(tvRead("penFillForecastFinal"),"To be determined");
-    assert.equal(liveTvSnapshot().finalRefill,"To be determined");
+    assert.equal(tvRead("penFillForecastFinal"),"Forecast in final 30 min");
+    assert.equal(liveTvSnapshot().finalRefill,"Forecast in final 30 min");
     assert.equal(liveTvSnapshot().refillAdvice,"Normal refills");
-    advance(2588-686);updatePenFillForecastDisplay();
+    advance(2588-1800);updatePenFillForecastDisplay();
+    assert.notEqual(tvRead("penFillForecastFinal"),"Forecast in final 30 min");
+    assert.equal(liveTvSnapshot().finalRefill,tvRead("penFillForecastFinal"));
+    advance(1800-686);updatePenFillForecastDisplay();
     assert.equal(liveTvSnapshot().finalRefill,tvRead("penFillForecastFinal"));
     assert.equal(liveTvSnapshot().refillAdvice,tvRead("penFillCrewAdvice"));
     assert.equal(liveTvSnapshot().nextFillAmount,tvRead("penFillNextAmount"));
@@ -277,6 +280,7 @@ async function test(){
     assert.equal(tv.finalCatch+" · "+tv.finalCatchMargin,tv.penFinalCatch);
     assert.equal(tv.finalCatch,tvRead("maxCatchTime"));
     assert.equal(tv.finalCatchMargin,tvRead("finalCatchMargin"));
+    assert.equal(tv.finalCatchMarginTone,"good");
     appState.predictedCatchClockMode="run";updatePenFillForecastDisplay();
     assert.match(liveTvSnapshot().finalCatch,/into run/);
     assert.equal(liveTvSnapshot().finalCatch+" · "+liveTvSnapshot().finalCatchMargin,liveTvSnapshot().penFinalCatch);
@@ -505,6 +509,7 @@ async function test(){
     assert.equal(live.finalCatchMargin,tvRead("finalCatchMargin"));
     assert.equal(tvRead("finalCatchBasis"),"Final catch margin");assert.equal(document.getElementById("finalCatchBasis").title,"Average pace estimate");
     assert.match(live.finalCatchMargin,/before bell/);
+    assert.equal(live.finalCatchMarginTone,"good");
     assert.equal(live.runProjected,Number(tvRead("projectedTotal")));
     assert.equal(live.hourly,appState.currentStats.sheepPerHour);
     assert.equal(live.projected,dashboardDayOutlook.projected);
@@ -647,7 +652,7 @@ async function test(){
     assert.equal(tv.timed,completed);assert.equal(tv.dayTimed,completed);
     assert.ok(Math.abs(tv.runAheadSeconds-appState.sheep.reduce((sum,e)=>sum+tv.required-e.fullCycle,0))<1e-8);
     assert.equal(tv.runProjected,completed);assert.equal(tv.current,null);
-    assert.equal(tv.finalCatch,"—");assert.equal(tv.finalCatchMargin,"—");
+    assert.equal(tv.finalCatch,"—");assert.equal(tv.finalCatchMargin,"—");assert.equal(tv.finalCatchMarginTone,"");
     assert.equal(tv.alert,"—");assert.equal(tv.drink,"—");
     appState.autoStartRuns=false;
     advance(getBreakDisplayDetails().remainingSeconds+1);
@@ -657,7 +662,7 @@ async function test(){
     tv=liveTvSnapshot();assert.equal(tv.run,2);assert.equal(tv.phase,"live");
     assert.equal(tv.timed,0);assert.equal(tv.dayTimed,completed);
     assert.equal(tv.rows.length,0);assert.equal(tv.catchTrend,null);
-    assert.equal(tv.finalCatch,"—");assert.equal(tv.finalCatchMargin,"—");
+    assert.equal(tv.finalCatch,"—");assert.equal(tv.finalCatchMargin,"—");assert.equal(tv.finalCatchMarginTone,"");
   `);
   console.log("TV live current cycle, sustained change, break accuracy and next-run reset passed");
   console.log("TV operator predictions, pen count, unavailable results and paused feed passed");

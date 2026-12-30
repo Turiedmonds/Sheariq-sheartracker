@@ -136,7 +136,7 @@ function render(d){
  const ahead=d.timePosition||{},projected=d.runPosition||{};
  put("runAhead",ahead.text,ahead.tone);put("runProjected",num(d.runProjected)+(Number.isFinite(d.runTarget)?" / "+num(d.runTarget):""),projected.tone);
  put("projectedStatus",projected.text,projected.tone);
- put("paceDifference",d.paceDifference,d.paceTone);put("targetCatch",d.targetCatch);put("targetMargin",d.targetMargin,d.marginTone);put("finalCatch",d.finalCatch);put("finalCatchMargin",d.finalCatchMargin);
+ put("paceDifference",d.paceDifference,d.paceTone);put("targetCatch",d.targetCatch);put("targetMargin",d.targetMargin,d.marginTone);put("finalCatch",d.finalCatch);put("finalCatchMargin",d.finalCatchMargin,d.finalCatchMarginTone);
  if(isBreak){
   const finished=d.phase==="finished";
   put("breakLabel",finished?"Record day complete":d.breakLabel||"Break");

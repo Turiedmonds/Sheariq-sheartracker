@@ -37,7 +37,7 @@ const APP_ZOOM_STORAGE_KEY = "sheariq.appZoomPercent";
 const APP_ZOOM_MIN_PERCENT = 50;
 const APP_ZOOM_MAX_PERCENT = 125;
 const APP_ZOOM_DEFAULT_PERCENT = 100;
-const SW_CACHE_NAME = "sheariq-shear-tracker-v41";
+const SW_CACHE_NAME = "sheariq-shear-tracker-v42";
 const SHEEP_NOTE_MAX_LENGTH = 200;
 const DEFAULT_AUTOSAVE_INTERVAL_SECONDS = 60;
 const SESSION_TRANSFER_APP = "SHEARiQ Shear Tracker";
@@ -3984,7 +3984,7 @@ function planFinalFillStrategy(options = {}) {
   const changed=reductions.some(Boolean);
   const status=remaining<=0?"noFutureFill":!planning?"notPlanningYet":!next?"noFutureFill":changed?"recommendReduction":
     !result.finalCatchInUsefulWindow?"noGoodPlan":"onTarget";
-  const forecastStatus=remaining<=0?"Run ended":!planning?"To be determined in final 30 min":!next?"No further safe refill forecast":
+  const forecastStatus=remaining<=0?"Run ended":!planning?"Forecast in final 30 min":!next?"No further safe refill forecast":
     !input.timingKnown?"Timing unavailable":!input.profile.available?"Learning catch advantage":!input.profile.useful?"No measured catch advantage":
       result.finalCatchInUsefulWindow?"Final catch within measured advantage":"Final catch outside measured advantage";
   const crewAdvice=!next?(remaining<=0?"Run ended":planning?"No more refills forecast":"Normal refills"):
@@ -14696,7 +14696,14 @@ function updateSharedFinalCatchDisplay(planner, elapsed=getEffectiveElapsedSecon
   const time=prediction.time;
   const display=formatFinalCatchForecast(time,elapsed,duration,clock,appState.predictedCatchClockMode);
   setText(elements.maxCatchTime,display.text);
-  setText(document.getElementById("finalCatchMargin"),display.margin);
+  const marginField=document.getElementById("finalCatchMargin");
+  setText(marginField,display.margin);
+  if(marginField){
+    // Only the selected, valid pre-bell forecast receives the positive cue.
+    const valid=display.margin!=="N/A";
+    marginField.dataset.tone=valid?"good":"";
+    marginField.classList.toggle("target-status-ahead",valid);
+  }
   const basis=document.getElementById("finalCatchBasis");
   setText(basis,"Final catch margin");
   if(basis)basis.title=prediction.source||"No forecast available";
@@ -14797,7 +14804,7 @@ function updatePenFillForecastDisplay() {
   if (!Number.isFinite(avgCycleSeconds) || avgCycleSeconds <= 0) {
     setForecastDisplay(
       "Waiting for pace data",
-      getRunCountdownSeconds()>FINAL_FILL_ANALYSIS_START_SECONDS?"To be determined":"Waiting for pace data",
+      getRunCountdownSeconds()>FINAL_FILL_ANALYSIS_START_SECONDS?"Forecast in final 30 min":"Waiting for pace data",
       "Waiting for pace data",
       { status: "waiting", message: "N/A" },
       buildPlanner(),
@@ -14823,7 +14830,7 @@ function updatePenFillForecastDisplay() {
   const currentClock=getCurrentDayClockSeconds();
   const clockAt=t=>Number.isFinite(currentClock)&&Number.isFinite(t)?formatPenFillClockAmPm(currentClock+t-elapsedSeconds):"N/A";
   const nextText=next?(next.isCurrentFill?"Sheep "+next.sheepNumber+": Refill now":"Sheep "+next.sheepNumber+": in "+formatPenFillCountdownDisplay(next.effectiveElapsedSeconds-elapsedSeconds)+" · "+clockAt(next.effectiveElapsedSeconds)):"No more refills expected";
-  const finalText=!planner.planning&&remainingRunSeconds>0?"To be determined":!planner.timingKnown&&remainingRunSeconds>0?"Waiting for timing":!planner.profileAvailable&&remainingRunSeconds>0?"Waiting for catch data":final?clockAt(final.effectiveElapsedSeconds)+" · Sheep "+final.sheepNumber:"N/A";
+  const finalText=!planner.planning&&remainingRunSeconds>0?"Forecast in final 30 min":!planner.timingKnown&&remainingRunSeconds>0?"Waiting for timing":!planner.profileAvailable&&remainingRunSeconds>0?"Waiting for catch data":final?clockAt(final.effectiveElapsedSeconds)+" · Sheep "+final.sheepNumber:"N/A";
   const finalCatchDisplay=formatFinalCatchForecast(planner.finalCatch?.time,elapsedSeconds,runDurationSeconds,currentClock,appState.predictedCatchClockMode);
   const catchText=planner.profileAvailable&&planner.timingKnown&&!appState.awaitingCatchBaseline&&!appState.recoveryPending&&!appState.uncertainRecoveryActive&&planner.finalCatch&&planner.finalCatch.time>=elapsedSeconds&&finalCatchDisplay.text!=="N/A"?finalCatchDisplay.text+" · "+finalCatchDisplay.margin:"N/A";
   const amount=next?next.fillAmount+" sheep"+(next.reduction?" · "+next.reduction+" less than normal":""):"N/A";

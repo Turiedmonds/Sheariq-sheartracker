@@ -1330,7 +1330,8 @@ body.layout-edit-on .panel:hover .resize-handle {
 }
 
 #timeSpareToBellLabel.target-status-ahead,
-#timeSpareToBell.target-status-ahead {
+#timeSpareToBell.target-status-ahead,
+#finalCatchMargin.target-status-ahead {
   color: #15803d;
 }
 

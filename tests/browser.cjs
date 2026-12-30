@@ -126,7 +126,7 @@ async function main(){
     assert.equal(await tv.locator("header .brand-dark").isVisible(),true);
     assert.ok(await tv.locator("header .brand-dark").evaluate(e=>e.complete&&e.naturalWidth>0));
     assert.ok(await tv.locator("#clock").evaluate(e=>parseFloat(getComputedStyle(e).fontSize)>parseFloat(getComputedStyle(document.getElementById("event")).fontSize)*1.7));
-    assert.ok(await tv.locator(".summary label").first().evaluate(e=>parseFloat(getComputedStyle(e).fontSize)>=21&&parseInt(getComputedStyle(e).fontWeight)>=600));
+    assert.ok(await tv.locator(".summary article>h2").first().evaluate(e=>parseFloat(getComputedStyle(e).fontSize)>=21&&parseInt(getComputedStyle(e).fontWeight)>=600));
     assert.match(await tv.locator('link[rel="icon"]').getAttribute("href"),/favicon-96x96.png/);
     assert.equal(await tv.locator(".target-top label").first().textContent(),"Time gained / lost");
     assert.equal(await tv.locator("#official").textContent(),"—");
@@ -170,18 +170,18 @@ async function main(){
       put("event","Paerata Whitespurs 2024 — long record attempt title");put("clock","12:59:59 PM");
       put("runAhead","1234.567 s gained","good");put("runProjected","178 / 177");
       put("targetCatch","Not reachable");put("targetMargin","1m 27s after the bell");
-      put("finalCatch","12:59:45 PM");put("finalCatchMargin","15s before bell");
+      put("finalCatch","12:59:45 PM");put("finalCatchMargin","15s before bell","good");
       put("paceDifference","0.378 s faster");put("pen","16");put("penUntil","REFILL NOW");
       document.querySelector(".refill-count").classList.add("refill-compact");
       put("nextFillAmount","15 sheep (−1)");put("nextFill","Sheep 123: in 6m 45s · 12:51:58 PM");
-      put("refillAdvice","Reduce next refill by 1");put("finalRefill","12:57:14 PM");
+      put("refillAdvice","Normal refills");put("finalRefill","Forecast in final 30 min");
       put("avgTotal","40.300 s");put("required","40.678 s");put("avgCatch","5.935 s");put("avgShear","34.365 s");
       put("catchTrend","↓ 0.123 s faster · last 5");put("shearTrend","↑ 0.456 s slower · last 5");
       put("timed","112");put("dayTimed","112");put("dayTarget","Target: 706");put("projected","714");
       put("dailyFastest","33.420 s");put("dailyFastestDetail","Sheep #46 · Run 1");
       put("dailySlowest","58.254 s");put("dailySlowestDetail","Sheep #61 · Run 1");
     });
-    // All main strips must be centered, with a different background and no
+    // Top and middle strips are centered; bottom titles are left aligned, with no overlap and no
     // extra grid rows, at 1080p, 720p and letterboxed non-widescreen sizes.
     await preview.evaluate(()=>{
       document.getElementById("screen").classList.remove("stale");
@@ -198,8 +198,8 @@ async function main(){
         const layout=await preview.evaluate(()=>{
           const rect=selector=>document.querySelector(selector).getBoundingClientRect();
           const centre=r=>(r.left+r.right)/2;
-          const headers=[...document.querySelectorAll(".summary article>label,.panels article>h2,.bottom article>h2")];
-          const centred=headers.every(h=>{
+          const headers=[...document.querySelectorAll(".summary article>h2,.panels article>h2,.bottom article>h2")];
+          const centred=headers.slice(0,8).every(h=>{
             const card=h.parentElement.getBoundingClientRect();
             const title=h.querySelector(".panel-title")||h;
             return Math.abs(centre(title.getBoundingClientRect())-centre(card))<2&&
@@ -207,7 +207,14 @@ async function main(){
               getComputedStyle(h).backgroundColor!==getComputedStyle(h.parentElement).backgroundColor&&
               parseFloat(getComputedStyle(h).borderBottomWidth)>0;
           });
-          return {centred,headerCount:headers.length,
+          const leftAligned=headers.slice(8).every(h=>{
+            const title=h.querySelector(".panel-title");
+            const card=h.parentElement;
+            const scale=card.getBoundingClientRect().width/card.offsetWidth;
+            return getComputedStyle(h).textAlign==="left"&&Math.abs(title.getBoundingClientRect().left-card.getBoundingClientRect().left-16*scale)<2;
+          });
+          const fontKey=h=>{const s=getComputedStyle(h);return [s.fontFamily,s.fontSize,s.fontWeight,s.lineHeight].join("|");};
+          return {centred,leftAligned,sameFont:headers.every(h=>fontKey(h)===fontKey(headers[0])),headerCount:headers.length,
             brandCentered:Math.abs(centre(rect(".tv-brand"))-centre(rect("#screen")))<2,
             clockCentered:Math.abs(centre(rect(".clock-block label"))-centre(rect("#clock")))<2,
             logoSeparate:rect(".event-block").right<=rect(".tv-brand").left&&rect(".tv-brand").right<=rect(".header-right").left,
@@ -217,7 +224,7 @@ async function main(){
             clipping:[...document.querySelectorAll(".summary article,.panels article,.bottom article")].filter(c=>c.scrollHeight>c.clientHeight+2||c.scrollWidth>c.clientWidth+2).map(c=>c.className)};
         });
         assert.equal(layout.headerCount,10);
-        assert.ok(layout.centred&&layout.brandCentered&&layout.clockCentered&&layout.logoSeparate&&layout.graphLegendSeparate&&layout.logLegendSeparate,JSON.stringify(layout));
+        assert.ok(layout.centred&&layout.leftAligned&&layout.sameFont&&layout.brandCentered&&layout.clockCentered&&layout.logoSeparate&&layout.graphLegendSeparate&&layout.logLegendSeparate,JSON.stringify(layout));
         assert.deepEqual(layout.clipping,[],theme+" "+width+"x"+height);
         assert.ok(layout.graphHeight>=110);
         if(graphHeight===undefined)graphHeight=layout.graphHeight;

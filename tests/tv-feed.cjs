@@ -74,20 +74,23 @@ assert.match(html,/Predicted final catch<\/label><strong id="finalCatch"[^]*?id=
 assert.doesNotMatch(html,/id="(?:penFinalCatch|lastRefill)"|10s margin|Final catch at average pace/);
 scope.document.querySelector=()=>node("breakPanel");
 node("log").replaceChildren=noop;
-vm.runInContext('graph=()=>{};actualRender({phase:"live",run:2,rows:[],dayTarget:732,projected:723,dayPosition:{tone:"bad"},graphCounts:{on:55,over:69},graphRows:[],finalCatch:"9:44:28 AM",finalCatchMargin:"32s before bell",nextFillAmount:"7 sheep · 1 less than normal",refillAdvice:"Reduced refill"})',ctx);
+vm.runInContext('graph=()=>{};actualRender({phase:"live",run:2,rows:[],dayTarget:732,projected:723,dayPosition:{tone:"bad"},graphCounts:{on:55,over:69},graphRows:[],finalCatch:"9:44:28 AM",finalCatchMargin:"32s before bell",finalCatchMarginTone:"good",nextFillAmount:"7 sheep · 1 less than normal",refillAdvice:"Reduced refill"})',ctx);
 assert.equal(node("projected").textContent,"723");
 assert.equal(node("paceFast").textContent,55);assert.equal(node("paceSlow").textContent,69);
 assert.ok(node("projected").classList.contains("bad"));
 assert.equal(node("finalCatch").textContent,"9:44:28 AM");
 assert.equal(node("finalCatchMargin").textContent,"32s before bell");
+assert.ok(node("finalCatchMargin").classList.contains("good"));
+assert.ok(!node("finalCatch").classList.contains("good"));
 assert.equal(node("nextFillAmount").textContent,"7 sheep (−1)");
 assert.equal(node("refillAdvice").textContent,"Reduced refill");
-vm.runInContext('actualRender({phase:"live",run:2,rows:[],dayTarget:732,projected:745,dayPosition:{tone:"good"},nextFillAmount:"8 sheep",refillAdvice:"Normal refills",finalRefill:"To be determined"})',ctx);
+vm.runInContext('actualRender({phase:"live",run:2,rows:[],dayTarget:732,projected:745,dayPosition:{tone:"good"},nextFillAmount:"8 sheep",refillAdvice:"Normal refills",finalRefill:"Forecast in final 30 min"})',ctx);
 assert.ok(node("projected").classList.contains("good"));
 assert.equal(node("nextFillAmount").textContent,"8 sheep");
 assert.equal(node("refillAdvice").textContent,"Normal refills");
-assert.equal(node("finalRefill").textContent,"To be determined");
+assert.equal(node("finalRefill").textContent,"Forecast in final 30 min");
 assert.equal(node("finalCatchMargin").textContent,"—");
+assert.ok(!node("finalCatchMargin").classList.contains("good"));
 for (const [text,tone] of [["42.336 s gained","good"],["0.001 s lost","bad"],["0.000 s",""],["N/A",""]]){
  scope.paceSample={phase:"live",run:2,rows:[],timePosition:{text,tone}};
  vm.runInContext("actualRender(paceSample)",ctx);
@@ -172,14 +175,15 @@ for(const asset of ["SHEAR_iQ_logo_white.png","SHEAR_iQ_logo_black.png","favicon
 const css=fs.readFileSync("tv.css","utf8");
 assert.match(css,/:root\[data-theme=light\] \.brand-dark\{display:none\}/);
 assert.match(css,/:root\[data-theme=light\] \.brand-light\{display:block\}/);
-assert.match(css,/\.summary label\{font-size:21px;[^}]*\}/);
+for(const heading of ["Sheep shorn this run","Total sheep shorn","Official count","Quality rating"])assert.ok(html.includes("<h2>"+heading+"</h2>"));
+assert.match(html,/>Last five sheep<\/span>/);
 assert.match(css,/label\{color:var\(--label\);font-weight:600/);
-assert.match(css,/\.summary article>label,\.panels article>h2,\.bottom article>h2\{[^}]*background:var\(--heading-bg\);[^}]*border-bottom:1px solid var\(--edge\);text-align:center/);
+assert.match(css,/\.summary article>h2,\.panels article>h2,\.bottom article>h2\{[^}]*background:var\(--heading-bg\);[^}]*border-bottom:1px solid var\(--edge\);text-align:center;flex-shrink:0;font-size:23px;font-weight:650;line-height:1.1/);
 assert.match(css,/header\{display:grid;grid-template-columns:minmax\(0,1fr\) 80px minmax\(0,1fr\)/);
 assert.match(css,/\.clock-block\{text-align:center/);
 assert.match(html,/<label>Est\. sheep in pen<\/label>/);
 assert.match(html,/<label id="penUntilLabel">Sheep till refill<\/label>/);
-assert.match(css,/\.bottom h2 \.panel-title\{grid-column:2\}/);
+assert.match(css,/\.bottom article>h2\{display:flex;justify-content:space-between;[^}]*text-align:left\}/);
 assert.match(css,/grid-template-rows:88px 125px 320px 45px minmax\(0,1fr\)/);
 // Check both themes' foreground/background contrast from the actual CSS tokens.
 const palettes=Array.from(css.matchAll(/:root(?:\[data-theme=light\])?\{([^}]+)\}/g),m=>Object.fromEntries(Array.from(m[1].matchAll(/--([\w-]+):#([0-9a-f]{3}|[0-9a-f]{6})(?=;|$)/gi),v=>[v[1],v[2]])));
@@ -209,5 +213,5 @@ for(const theme of ["dark","light"]){
   assert.ok(1600*scale<=width+1e-8&&900*scale<=height+1e-8);
  }
 }
-console.log("Both theme palettes, centered header/label contract, pen wording and fixed screen scaling passed.");
+console.log("Both theme palettes, matching header typography and alignment contract, pen wording and fixed screen scaling passed.");
 console.log("Daily extremes, timed fastest highlight, expiry and no replay passed.");
