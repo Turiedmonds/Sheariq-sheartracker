@@ -62,7 +62,7 @@ function renderRefillCue(d){
  const due=!!d.penDue||d.penAlert==="now";
  const soon=d.penAlert==="soon";
  put("penUntil",due?(d.active?"REFILL NOW":"Due"):num(d.penUntil));
- $("penUntilLabel").textContent=due?"Refill due":"Sheep until refill";
+ $("penUntilLabel").textContent=due?"Refill due":"Sheep till refill";
  const box=$("penUntil").parentElement;
  box.classList.toggle("refill-due",d.penAlert==="now"&&d.active);
  box.classList.toggle("refill-soon",soon&&d.active&&!due);

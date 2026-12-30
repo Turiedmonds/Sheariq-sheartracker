@@ -16,8 +16,8 @@
 <header>
   <div class="event-block"><div id="event">Record event</div><div class="status-row"><span id="state">Connecting</span></div></div>
   <div class="tv-brand" role="img" aria-label="SHEAR iQ"><img class="brand-dark" src="assets/SHEAR_iQ_logo_white.png" alt=""><img class="brand-light" src="assets/SHEAR_iQ_logo_black.png" alt=""></div>
-  <div class="clock-block"><label>Official time</label><strong id="clock">—</strong></div>
-  <div class="controls"><button id="theme" type="button" aria-label="Switch to light mode" title="Switch to light mode"><svg aria-hidden="true"><use href="#tv-icon-theme"/></svg></button><button id="fullscreen" type="button" aria-label="Full screen" title="Full screen"><svg aria-hidden="true"><use id="fullscreenIcon" href="#tv-icon-fullscreen"/></svg></button></div>
+  <div class="header-right"><div class="clock-block"><label>Official time</label><strong id="clock">—</strong></div>
+  <div class="controls"><button id="theme" type="button" aria-label="Switch to light mode" title="Switch to light mode"><svg aria-hidden="true"><use href="#tv-icon-theme"/></svg></button><button id="fullscreen" type="button" aria-label="Full screen" title="Full screen"><svg aria-hidden="true"><use id="fullscreenIcon" href="#tv-icon-fullscreen"/></svg></button></div></div>
 </header>
 <section id="connection" role="status"><div><strong id="connectionTitle">Connecting to dashboard…</strong><small id="connectionDetail">Waiting for live figures.</small></div><button id="reconnect" type="button">Retry now</button></section>
 <section class="summary">
@@ -44,7 +44,7 @@
     <div class="line pace-line"><span>Average time vs required</span><b id="paceDifference">—</b></div>
   </article>
   <article class="pen"><h2>Pen refill</h2>
-    <div class="pen-count"><div><label>Estimated sheep in pen</label><strong id="pen">—</strong></div><div class="refill-count"><label id="penUntilLabel">Sheep until refill</label><strong id="penUntil">—</strong></div></div>
+    <div class="pen-count"><div><label>Est. sheep in pen</label><strong id="pen">—</strong></div><div class="refill-count"><label id="penUntilLabel">Sheep till refill</label><strong id="penUntil">—</strong></div></div>
     <div class="next-refill"><label>Next refill</label><strong id="nextFillAmount">—</strong><small id="nextFill">—</small><small id="refillAdvice">—</small></div>
     <div class="line pen-final"><span>Final refill</span><b id="finalRefill">—</b></div><div id="refill" class="refill-notice"></div>
   </article>
@@ -56,7 +56,7 @@
 </section>
 <section class="reminders"><div class="notice" id="alertBox"><svg id="alertIcon" class="event-icon" hidden aria-hidden="true"><use id="alertIconUse"/></svg><label>Timing alert</label><strong id="alert">—</strong></div><div class="drink" id="drinkBox"><svg class="event-icon icon-drink" aria-hidden="true"><use href="#tv-icon-drink"/></svg><label>Next drink</label><strong id="drink">—</strong></div></section>
 <section class="bottom">
-  <article class="graph"><h2>Run pace <small>Seconds / sheep <i class="good">● <b id="paceFast">—</b> on / under</i><i class="bad">● <b id="paceSlow">—</b> over</i><i class="reference">– – Required</i></small></h2><canvas id="pace" width="1050" height="235" aria-label="Run pace graph"></canvas>
+  <article class="graph"><h2><span class="panel-title">Run pace</span><small>Seconds / sheep <i class="good">● <b id="paceFast">—</b> on / under</i><i class="bad">● <b id="paceSlow">—</b> over</i><i class="reference">– – Required</i></small></h2><canvas id="pace" width="1050" height="235" aria-label="Run pace graph"></canvas>
     <div class="daily-extremes">
       <div class="daily-stat"><div><label>Fastest sheep today</label><strong id="dailyFastest">—</strong></div><small id="dailyFastestDetail">—</small></div>
       <div class="daily-stat"><div><label>Slowest sheep today</label><strong id="dailySlowest">—</strong></div><small id="dailySlowestDetail">—</small></div>
@@ -65,6 +65,6 @@
         <div><strong>NEW FASTEST SHEEP</strong><small id="highlightDetail">—</small></div><b id="highlightTime">—</b><small id="highlightImprovement">—</small>
       </div>
     </div></article>
-  <article class="log"><h2>Latest sheep <small>Seconds</small></h2><table><thead><tr><th>Sheep</th><th>Catch</th><th>Shear</th><th>Total</th></tr></thead><tbody id="log"></tbody></table></article>
+  <article class="log"><h2><span class="panel-title">Latest sheep</span><small>Seconds</small></h2><table><thead><tr><th>Sheep</th><th>Catch</th><th>Shear</th><th>Total</th></tr></thead><tbody id="log"></tbody></table></article>
 </section>
 </main><script src="display-clock.js"></script><script src="tv-display.js"></script></body></html>

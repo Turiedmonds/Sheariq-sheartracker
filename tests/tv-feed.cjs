@@ -54,17 +54,17 @@ assert.ok(!screen.classList.contains("stale"));
 node("penUntil").parentElement=node("refillBox");
 function cue(d){scope.sample=d;vm.runInContext("renderRefillCue(sample);renderActivityCues(sample)",ctx);}
 cue({active:true,penUntil:3,penAlert:"",refill:"—",alertType:"",drinkSoon:false});
-assert.equal(node("penUntil").textContent,"3");assert.ok(!node("refillBox").classList.contains("refill-soon"));
+assert.equal(node("penUntil").textContent,"3");assert.equal(node("penUntilLabel").textContent,"Sheep till refill");assert.ok(!node("refillBox").classList.contains("refill-soon"));
 cue({active:true,penUntil:2,penAlert:"soon",refill:"—",alertType:"cutter",drinkSoon:true});
 assert.ok(node("refillBox").classList.contains("refill-soon"));assert.ok(node("alertBox").classList.contains("activity-active"));assert.ok(node("drinkBox").classList.contains("activity-active"));
 cue({active:true,penUntil:8,penAlert:"now",refill:"—",alertType:"comb"});
-assert.equal(node("penUntil").textContent,"REFILL NOW");assert.ok(node("refillBox").classList.contains("refill-due"));assert.ok(!node("refillBox").classList.contains("refill-soon"));
+assert.equal(node("penUntil").textContent,"REFILL NOW");assert.equal(node("penUntilLabel").textContent,"Refill due");assert.ok(node("refillBox").classList.contains("refill-due"));assert.ok(!node("refillBox").classList.contains("refill-soon"));
 cue({active:false,penUntil:0,penDue:true,penAlert:"",refill:"—",alertType:"drink",drinkSoon:true});
 assert.equal(node("penUntil").textContent,"Due");assert.ok(!node("refillBox").classList.contains("refill-due"));assert.ok(!node("alertBox").classList.contains("activity-active"));
 cue({active:true,penUntil:0,penDue:true,penAlert:"",refill:"—"});
 assert.ok(!node("refillBox").classList.contains("refill-due"));
 cue({active:true,penUntil:8,penAlert:"",refill:"—"});
-assert.equal(node("penUntil").textContent,"8");assert.ok(!node("refillBox").classList.contains("refill-due"));
+assert.equal(node("penUntil").textContent,"8");assert.equal(node("penUntilLabel").textContent,"Sheep till refill");assert.ok(!node("refillBox").classList.contains("refill-due"));
 console.log("TV requests, late replies, disconnection/recovery, opener closure, graph counts and activity/refill cues passed.");
 
 // Layout contract plus actual summary/forecast rendering, with canvas stubbed.
@@ -172,6 +172,42 @@ for(const asset of ["SHEAR_iQ_logo_white.png","SHEAR_iQ_logo_black.png","favicon
 const css=fs.readFileSync("tv.css","utf8");
 assert.match(css,/:root\[data-theme=light\] \.brand-dark\{display:none\}/);
 assert.match(css,/:root\[data-theme=light\] \.brand-light\{display:block\}/);
-assert.match(css,/\.summary label\{font-size:21px\}/);
-assert.match(css,/label\{color:var\(--label\);font-weight:650/);
+assert.match(css,/\.summary label\{font-size:21px;[^}]*\}/);
+assert.match(css,/label\{color:var\(--label\);font-weight:600/);
+assert.match(css,/\.summary article>label,\.panels article>h2,\.bottom article>h2\{[^}]*background:var\(--heading-bg\);[^}]*border-bottom:1px solid var\(--edge\);text-align:center/);
+assert.match(css,/header\{display:grid;grid-template-columns:minmax\(0,1fr\) 80px minmax\(0,1fr\)/);
+assert.match(css,/\.clock-block\{text-align:center/);
+assert.match(html,/<label>Est\. sheep in pen<\/label>/);
+assert.match(html,/<label id="penUntilLabel">Sheep till refill<\/label>/);
+assert.match(css,/\.bottom h2 \.panel-title\{grid-column:2\}/);
+assert.match(css,/grid-template-rows:88px 125px 320px 45px minmax\(0,1fr\)/);
+// Check both themes' foreground/background contrast from the actual CSS tokens.
+const palettes=Array.from(css.matchAll(/:root(?:\[data-theme=light\])?\{([^}]+)\}/g),m=>Object.fromEntries(Array.from(m[1].matchAll(/--([\w-]+):#([0-9a-f]{3}|[0-9a-f]{6})(?=;|$)/gi),v=>[v[1],v[2]])));
+function luminance(hex){
+ const rgb=(hex.length===3?Array.from(hex,x=>x+x).join(""):hex).match(/../g).map(x=>parseInt(x,16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);
+ return rgb[0]*.2126+rgb[1]*.7152+rgb[2]*.0722;
+}
+function contrast(a,b){const [lo,hi]=[luminance(a),luminance(b)].sort((x,y)=>x-y);return (hi+.05)/(lo+.05);}
+assert.equal(palettes.length,2);
+for(const p of palettes){
+ assert.ok(contrast(p["heading-text"],p["heading-bg"])>=7);
+ assert.ok(contrast(p.label,p.card)>=7);
+ assert.ok(contrast(p.label,p.soft)>=7);
+ assert.notEqual(p["heading-bg"],p.card);
+}
+// Exercise the actual TV scaling and theme functions at common display sizes.
+// The fake DOM validates calculations, not browser-rendered text bounds.
+let scale;
+screen.style.setProperty=(key,value)=>{if(key==="--scale")scale=value;};
+for(const theme of ["dark","light"]){
+ vm.runInContext('applyTheme("'+theme+'")',ctx);
+ assert.equal(scope.document.documentElement.dataset.theme,theme);
+ for(const [width,height,expected] of [[1920,1080,1.2],[1280,720,.8],[1024,768,.64],[2560,1440,1.6],[900,1600,.5625]]){
+  scope.innerWidth=width;scope.innerHeight=height;
+  vm.runInContext("resize()",ctx);
+  assert.equal(scale,expected);
+  assert.ok(1600*scale<=width+1e-8&&900*scale<=height+1e-8);
+ }
+}
+console.log("Both theme palettes, centered header/label contract, pen wording and fixed screen scaling passed.");
 console.log("Daily extremes, timed fastest highlight, expiry and no replay passed.");

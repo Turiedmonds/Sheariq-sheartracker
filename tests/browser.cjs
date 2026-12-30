@@ -181,10 +181,48 @@ async function main(){
       put("dailyFastest","33.420 s");put("dailyFastestDetail","Sheep #46 · Run 1");
       put("dailySlowest","58.254 s");put("dailySlowestDetail","Sheep #61 · Run 1");
     });
+    // All main strips must be centered, with a different background and no
+    // extra grid rows, at 1080p, 720p and letterboxed non-widescreen sizes.
+    await preview.evaluate(()=>{
+      document.getElementById("screen").classList.remove("stale");
+      put("paceFast",100);put("paceSlow",129);
+      put("dayRating","Day average: 10.90 · Warnings: 1");
+      document.getElementById("log").innerHTML=Array.from({length:5},(_,i)=>'<tr><td>'+(112-i)+'</td><td>5.579</td><td>33.462</td><td>39.041</td></tr>').join("");
+    });
+    let graphHeight;
     for(const theme of ["dark","light"]){
       await preview.evaluate(theme=>applyTheme(theme),theme);
-      assert.ok(await preview.locator(".summary article,.panels article,.bottom article").evaluateAll(cards=>cards.every(c=>c.scrollHeight<=c.clientHeight+2&&c.scrollWidth<=c.clientWidth+2)),"All cards fit in "+theme);
-      assert.ok(await preview.locator("#pace").evaluate(c=>c.clientHeight>=110));
+      for(const [width,height] of [[1920,1080],[1280,720],[1024,768],[2560,1440]]){
+        await preview.setViewportSize({width,height});
+        await preview.waitForFunction(()=>{const r=document.getElementById("screen").getBoundingClientRect();return r.left>=-1&&r.top>=-1&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1;});
+        const layout=await preview.evaluate(()=>{
+          const rect=selector=>document.querySelector(selector).getBoundingClientRect();
+          const centre=r=>(r.left+r.right)/2;
+          const headers=[...document.querySelectorAll(".summary article>label,.panels article>h2,.bottom article>h2")];
+          const centred=headers.every(h=>{
+            const card=h.parentElement.getBoundingClientRect();
+            const title=h.querySelector(".panel-title")||h;
+            return Math.abs(centre(title.getBoundingClientRect())-centre(card))<2&&
+              getComputedStyle(h).textAlign==="center"&&
+              getComputedStyle(h).backgroundColor!==getComputedStyle(h.parentElement).backgroundColor&&
+              parseFloat(getComputedStyle(h).borderBottomWidth)>0;
+          });
+          return {centred,headerCount:headers.length,
+            brandCentered:Math.abs(centre(rect(".tv-brand"))-centre(rect("#screen")))<2,
+            clockCentered:Math.abs(centre(rect(".clock-block label"))-centre(rect("#clock")))<2,
+            logoSeparate:rect(".event-block").right<=rect(".tv-brand").left&&rect(".tv-brand").right<=rect(".header-right").left,
+            graphLegendSeparate:rect(".graph .panel-title").right<=rect(".graph h2 small").left,
+            logLegendSeparate:rect(".log .panel-title").right<=rect(".log h2 small").left,
+            graphHeight:document.getElementById("pace").clientHeight,
+            clipping:[...document.querySelectorAll(".summary article,.panels article,.bottom article")].filter(c=>c.scrollHeight>c.clientHeight+2||c.scrollWidth>c.clientWidth+2).map(c=>c.className)};
+        });
+        assert.equal(layout.headerCount,10);
+        assert.ok(layout.centred&&layout.brandCentered&&layout.clockCentered&&layout.logoSeparate&&layout.graphLegendSeparate&&layout.logLegendSeparate,JSON.stringify(layout));
+        assert.deepEqual(layout.clipping,[],theme+" "+width+"x"+height);
+        assert.ok(layout.graphHeight>=110);
+        if(graphHeight===undefined)graphHeight=layout.graphHeight;
+        assert.equal(layout.graphHeight,graphHeight,"Graph space remains fixed across modes/sizes");
+      }
     }
     await preview.close();
     // Exercise both actual browser windows and their independent paint loops.
