@@ -27,6 +27,27 @@ vm.runInContext(fs.readFileSync("display-clock.js","utf8"),ctx);
 vm.runInContext(fs.readFileSync("tv-display.js","utf8"),ctx);
 vm.runInContext("let rendered=[];const actualRender=render;render=d=>rendered.push(d);",ctx);
 const screen=node("screen"), title=node("connectionTitle"), detail=node("connectionDetail");
+// The chart must render every individual point on the unchanged full-run axis.
+const plotArcs=[],plotLabels=[],plotStrokes=[];
+const pen={setTransform:noop,clearRect:noop,beginPath:noop,moveTo:noop,lineTo:noop,
+ setLineDash:noop,stroke(){plotStrokes.push({width:this.lineWidth,color:this.strokeStyle});},
+ arc(x,y,r){plotArcs.push({x,y,r,color:this.fillStyle});},fill:noop,
+ fillText(text,x,y){plotLabels.push({text,x,y});}};
+Object.assign(node("pace"),{clientWidth:1100,clientHeight:136,getContext:()=>pen});
+scope.getComputedStyle=()=>({getPropertyValue:key=>key});
+for(const [n,duration] of [[1,7200],[112,7200],[177,7200],[142,6300],[200,7200]]){
+ plotArcs.length=plotLabels.length=plotStrokes.length=0;
+ scope.graphSample={duration,required:40,graphRows:Array.from({length:n},(_,i)=>({elapsed:(i+1)*duration/(n===112?177:n),total:i%2?45:35,tone:i%2?"bad":"good"}))};
+ vm.runInContext("graph(graphSample)",ctx);
+ assert.equal(plotArcs.length,n);
+ assert.ok(plotArcs.every((p,i)=>p.r===2.8&&p.color===(i%2?"--bad":"--good")));
+ assert.ok(plotArcs.every((p,i)=>p.x===59+(1100-24-59)*scope.graphSample.graphRows[i].elapsed/duration));
+ assert.ok(plotArcs.every(p=>p.y>=9&&p.y<=136-26));
+ assert.ok(plotLabels.some(p=>p.text===duration/60+"m"));
+ assert.ok(plotStrokes.filter(p=>p.color==="--grid").every(p=>p.width===1));
+ assert.ok(plotStrokes.some(p=>p.color==="--reference"&&p.width===2));
+}
+console.log("Full-run graph: every individual sheep, fixed full-run time axis, smaller points and subtle gridlines passed.");
 function tick(ms){now+=ms;vm.runInContext("refreshFeed()",ctx);}
 function answer(i,source=opener,srcOrigin=origin){
  const request=messages[i].msg;
@@ -185,6 +206,9 @@ assert.match(html,/<label title="Estimated pen count; confirm or correct on dash
 assert.match(html,/<label id="penUntilLabel">Sheep till refill<\/label>/);
 assert.match(css,/\.bottom article>h2\{display:flex;justify-content:space-between;[^}]*text-align:left\}/);
 assert.match(css,/grid-template-rows:88px 125px 320px 45px minmax\(0,1fr\)/);
+assert.match(css,/\.graph\{padding-bottom:8px\}/);
+assert.match(html,/<article class="graph"><h2>[^]*?<span class="daily-extremes">[^]*?<\/h2><canvas id="pace"/);
+assert.doesNotMatch(css,/\.daily-extremes\{[^}]*flex:0 0 54px/);
 // Check both themes' foreground/background contrast from the actual CSS tokens.
 const palettes=Array.from(css.matchAll(/:root(?:\[data-theme=light\])?\{([^}]+)\}/g),m=>Object.fromEntries(Array.from(m[1].matchAll(/--([\w-]+):#([0-9a-f]{3}|[0-9a-f]{6})(?=;|$)/gi),v=>[v[1],v[2]])));
 function luminance(hex){

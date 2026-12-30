@@ -56,15 +56,15 @@
 </section>
 <section class="reminders"><div class="notice" id="alertBox"><svg id="alertIcon" class="event-icon" hidden aria-hidden="true"><use id="alertIconUse"/></svg><label>Timing alert</label><strong id="alert">—</strong></div><div class="drink" id="drinkBox"><svg class="event-icon icon-drink" aria-hidden="true"><use href="#tv-icon-drink"/></svg><label>Next drink</label><strong id="drink">—</strong></div></section>
 <section class="bottom">
-  <article class="graph"><h2><span class="panel-title">Run pace</span><small>Seconds / sheep <i class="good">● <b id="paceFast">—</b> on / under</i><i class="bad">● <b id="paceSlow">—</b> over</i><i class="reference">– – Required</i></small></h2><canvas id="pace" width="1050" height="235" aria-label="Run pace graph"></canvas>
-    <div class="daily-extremes">
-      <div class="daily-stat"><div><label>Fastest sheep today</label><strong id="dailyFastest">—</strong></div><small id="dailyFastestDetail">—</small></div>
-      <div class="daily-stat"><div><label>Slowest sheep today</label><strong id="dailySlowest">—</strong></div><small id="dailySlowestDetail">—</small></div>
-      <div id="fastestHighlight" class="fastest-highlight" hidden role="status">
+  <article class="graph"><h2><span class="panel-title">Run pace</span>
+    <span class="daily-extremes">
+      <span class="daily-stat"><span class="daily-label">Fastest sheep today</span><strong id="dailyFastest">—</strong><small id="dailyFastestDetail">—</small></span>
+      <span class="daily-stat"><span class="daily-label">Slowest sheep today</span><strong id="dailySlowest">—</strong><small id="dailySlowestDetail">—</small></span>
+      <span id="fastestHighlight" class="fastest-highlight" hidden role="status">
         <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M9 4h14v8a7 7 0 0 1-14 0Zm0 2H4v4a6 6 0 0 0 6 6m13-10h5v4a6 6 0 0 1-6 6M16 19v7m-6 2h12" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/></svg>
-        <div><strong>NEW FASTEST SHEEP</strong><small id="highlightDetail">—</small></div><b id="highlightTime">—</b><small id="highlightImprovement">—</small>
-      </div>
-    </div></article>
+        <span><strong>NEW FASTEST SHEEP</strong><small id="highlightDetail">—</small></span><span><b id="highlightTime">—</b><small id="highlightImprovement">—</small></span>
+      </span>
+    </span><small>Seconds / sheep <i class="good">● <b id="paceFast">—</b> on / under</i><i class="bad">● <b id="paceSlow">—</b> over</i><i class="reference">– – Required</i></small></h2><canvas id="pace" width="1050" height="235" aria-label="Run pace graph"></canvas></article>
   <article class="log"><h2><span class="panel-title">Last five sheep</span><small>Seconds</small></h2><table><thead><tr><th>Sheep</th><th>Catch</th><th>Shear</th><th>Total</th></tr></thead><tbody id="log"></tbody></table></article>
 </section>
 </main><script src="display-clock.js"></script><script src="tv-display.js"></script></body></html>

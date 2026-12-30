@@ -42,15 +42,15 @@ function graph(d){
  const values=rows.map(r=>r.total);if(d.required>0)values.push(d.required);
  if(!values.length){g.fillStyle=color("muted");g.font="600 21px Arial";g.textAlign="center";g.fillText("Waiting for completed sheep",w/2,h/2);return;}
  const lo=Math.max(0,Math.floor((Math.min(...values)-2)/5)*5),hi=Math.max(lo+10,Math.ceil((Math.max(...values)+2)/5)*5);
- const x0=59,x1=w-24,y0=12,y1=h-36,span=Math.max(d.duration||1,...rows.map(r=>r.elapsed));
+ const x0=59,x1=w-24,y0=9,y1=h-26,span=Math.max(d.duration||1,...rows.map(r=>r.elapsed));
  const x=t=>x0+(x1-x0)*t/span,y=v=>y1-(y1-y0)*(v-lo)/(hi-lo);
- g.font="600 18px Arial";g.textAlign="right";
+ g.font="600 18px Arial";g.textAlign="right";g.lineWidth=1;
  const divisions=h<160?3:4;
  for(let i=0;i<=divisions;i++){let v=lo+(hi-lo)*i/divisions;g.strokeStyle=color("grid");g.beginPath();g.moveTo(x0,y(v));g.lineTo(x1,y(v));g.stroke();g.fillStyle=color("label");g.fillText(v.toFixed(1),x0-6,y(v)+5);}
- g.textAlign="center";for(let t=0;t<=span;t+=900){g.strokeStyle=color("grid");g.beginPath();g.moveTo(x(t),y0);g.lineTo(x(t),y1);g.stroke();g.fillStyle=color("label");g.fillText(Math.round(t/60)+"m",x(t),h-8);}
+ g.textAlign="center";for(let t=0;t<=span;t+=900){g.strokeStyle=color("grid");g.beginPath();g.moveTo(x(t),y0);g.lineTo(x(t),y1);g.stroke();g.fillStyle=color("label");g.fillText(Math.round(t/60)+"m",x(t),h-5);}
  if(d.required>0){g.strokeStyle=color("reference");g.lineWidth=2;g.setLineDash([8,5]);g.beginPath();g.moveTo(x0,y(d.required));g.lineTo(x1,y(d.required));g.stroke();g.setLineDash([]);}
  g.lineWidth=1.6;g.strokeStyle=color("graph-line");g.beginPath();rows.forEach((r,i)=>i?g.lineTo(x(r.elapsed),y(r.total)):g.moveTo(x(r.elapsed),y(r.total)));g.stroke();
- for(const r of rows){g.fillStyle=color(r.tone||"muted");g.beginPath();g.arc(x(r.elapsed),y(r.total),3.4,0,Math.PI*2);g.fill();}
+ for(const r of rows){g.fillStyle=color(r.tone||"muted");g.beginPath();g.arc(x(r.elapsed),y(r.total),2.8,0,Math.PI*2);g.fill();}
 }
 const EVENT_LABELS=Object.freeze({drink:"Drink",cutter:"Cutter change",comb:"Comb / handpiece change",penRefill:"Pen refill","last-quarter":"Last quarter"});
 function createEventIcon(type){

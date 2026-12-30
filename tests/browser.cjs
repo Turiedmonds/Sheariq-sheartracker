@@ -218,15 +218,17 @@ async function main(){
             brandCentered:Math.abs(centre(rect(".tv-brand"))-centre(rect("#screen")))<2,
             clockCentered:Math.abs(centre(rect(".clock-block label"))-centre(rect("#clock")))<2,
             logoSeparate:rect(".event-block").right<=rect(".tv-brand").left&&rect(".tv-brand").right<=rect(".header-right").left,
-            graphLegendSeparate:rect(".graph .panel-title").right<=rect(".graph h2 small").left,
+            graphLegendSeparate:rect(".graph .panel-title").right<=rect(".graph h2>small").left,
+            recordsSeparate:rect(".graph .panel-title").right<=rect(".daily-extremes").left&&rect(".daily-extremes").right<=rect(".graph h2>small").left,
+            recordsFit:[...document.querySelectorAll(".daily-stat")].every(e=>e.scrollWidth<=e.clientWidth+2),
             logLegendSeparate:rect(".log .panel-title").right<=rect(".log h2 small").left,
             graphHeight:document.getElementById("pace").clientHeight,
             clipping:[...document.querySelectorAll(".summary article,.panels article,.bottom article")].filter(c=>c.scrollHeight>c.clientHeight+2||c.scrollWidth>c.clientWidth+2).map(c=>c.className)};
         });
         assert.equal(layout.headerCount,10);
-        assert.ok(layout.centred&&layout.leftAligned&&layout.sameFont&&layout.brandCentered&&layout.clockCentered&&layout.logoSeparate&&layout.graphLegendSeparate&&layout.logLegendSeparate,JSON.stringify(layout));
+        assert.ok(layout.centred&&layout.leftAligned&&layout.sameFont&&layout.brandCentered&&layout.clockCentered&&layout.logoSeparate&&layout.graphLegendSeparate&&layout.recordsSeparate&&layout.recordsFit&&layout.logLegendSeparate,JSON.stringify(layout));
         assert.deepEqual(layout.clipping,[],theme+" "+width+"x"+height);
-        assert.ok(layout.graphHeight>=110);
+        assert.ok(layout.graphHeight>=150);
         if(graphHeight===undefined)graphHeight=layout.graphHeight;
         assert.equal(layout.graphHeight,graphHeight,"Graph space remains fixed across modes/sizes");
       }
